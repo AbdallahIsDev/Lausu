@@ -42,6 +42,8 @@ REQUIRED_NAMESPACED_CODES: frozenset[str] = frozenset(
         "client.onboarding_already_complete",
         "server.file_locked",
         "server.model_switch_failed",
+        "server.translation_disk_space_insufficient",
+        "server.translation_download_failed",
     }
 )
 
@@ -77,6 +79,8 @@ LEGACY_ALIASES: dict[str, str] = {
     "disallowed_window": "",
     "sidecar_disconnected": "",
     "not_found": "client.not_found",
+    "translation_disk_space_insufficient": "server.translation_disk_space_insufficient",
+    "translation_download_failed": "server.translation_download_failed",
 }
 
 

@@ -464,7 +464,9 @@ export interface OfflinePackDownloadFailedEvent {
  */
 export interface OfflinePackVerifiedEvent {
 	type: "offline_pack_verified";
-	data: { version: string; sha256: string };
+	// Two live emitters: the checksum pass carries version + sha256, the
+	// idle-reload re-trigger carries only the reason for the host spawn.
+	data: { version: string; sha256: string } | { reason: string };
 }
 
 /**

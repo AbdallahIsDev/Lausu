@@ -498,5 +498,52 @@ class TestPythonPublishedEventParity:
         )
 
 
+# Published but deliberately outside the typed union: documented in the
+# "Server-only push events" table of docs/ipc-reference.md, delivered through
+# the string overload because no renderer consumer needs compile-time typo
+# detection yet.
+_SERVER_ONLY_PUBLISHED_EVENTS: frozenset[str] = frozenset({"dictation_lost"})
+
+
+class TestPublishedEventRuntimeAcceptance:
+    """The dev-time gate must accept every name real publishers can emit."""
+
+    def test_dev_gate_accepts_every_published_event(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from voice_typer.server import event_bus
+
+        monkeypatch.setattr(event_bus, "_DEBUG_EVENTS", True)
+        seen: list[str] = []
+
+        def subscriber(event: dict) -> None:
+            seen.append(str(event["type"]))
+
+        event_bus.subscribe(subscriber)
+        try:
+            for name in sorted(_python_published_event_types()):
+                event_bus.publish({"type": name, "data": {}})
+        finally:
+            event_bus.unsubscribe(subscriber)
+        assert set(seen) == _python_published_event_types()
+
+    def test_dev_gate_still_rejects_a_truly_unknown_event(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from voice_typer.server import event_bus
+
+        monkeypatch.setattr(event_bus, "_DEBUG_EVENTS", True)
+        with pytest.raises(AssertionError, match="Unknown event type"):
+            event_bus.publish({"type": "not_a_registered_event"})
+
+    def test_published_events_are_typed_or_documented_server_only(self) -> None:
+        published = _python_published_event_types()
+        untyped = published - _ts_python_push_event_types() - _SERVER_ONLY_PUBLISHED_EVENTS
+        assert not untyped, (
+            "Published events missing from the TS PythonPushEvent union and "
+            f"not documented as server-only: {sorted(untyped)}."
+        )
+        doc = (REPO_ROOT / "docs" / "ipc-reference.md").read_text(encoding="utf-8")
+        section = doc.split("## Server-only push events", 1)[1].split("\n## ", 1)[0]
+        undocumented = {name for name in _SERVER_ONLY_PUBLISHED_EVENTS if f"`{name}`" not in section}
+        assert not undocumented, f"Server-only events missing from docs/ipc-reference.md: {sorted(undocumented)}"
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--no-cov"])

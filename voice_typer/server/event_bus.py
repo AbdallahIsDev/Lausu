@@ -130,7 +130,8 @@ Pinned by ``tests/test_event_types_parity.py``.
   ``offline_pack_download_started``, ``offline_pack_download_progress``
   (silent, no UI surface today), ``offline_pack_download_completed``,
   ``offline_pack_download_failed`` (retry budgets exhausted).
-* Offline-pack integrity: ``offline_pack_verified``,
+* Offline-pack integrity: ``offline_pack_verified`` (``{version, sha256}``
+  from checksum, ``{reason}`` from the idle-reload host re-trigger),
   ``offline_pack_missing``, ``offline_pack_corrupt``,
   ``offline_pack_ready`` (worker started AND prewarmed),
   ``offline_pack_outdated`` (``{version, min_proto_version}``,
@@ -171,7 +172,7 @@ server):
   former is a per-transition signal with just ``status``; the latter
   is the connect-time snapshot with a ``message`` field.
 
-Total: 63 events, the live count is ``len(EVENT_TYPES)`` and this
+Total: 66 events, the live count is ``len(EVENT_TYPES)`` and this
 sentence is kept in lockstep with it by
 ``tests/test_event_bus.py::TestCanonicalCatalogue
 ::test_catalogue_total_count_updated``. Update this docstring whenever
@@ -296,6 +297,12 @@ EVENT_TYPES: frozenset[str] = frozenset(
         # CUDA install job progress (cuda_install/service.py): sticky toast
         # contract for the device-switch flow.
         "cuda_progress",
+        # Runtime-pack / worker lifecycle (§7.4): already wired through the
+        # Rust allowlist and the renderer union; registered here so the
+        # dev-time assertion gate cannot reject the real publishers.
+        "offline_pack_verified",
+        "worker_crashed",
+        "worker_unloaded",
     }
 )
 

@@ -93,6 +93,10 @@ class ErrorCodes:
     PROVIDER_AUTH_REQUIRED = "server.provider_auth_required"
     PROVIDER_UNAVAILABLE = "server.provider_unavailable"
     PROVIDER_RUNTIME_ERROR = "server.provider_runtime_error"
+    # Translation model download failures (consent-gated Stage B): the
+    # renderer maps these to a retry/download action, never a raw exception.
+    TRANSLATION_DISK_SPACE_INSUFFICIENT = "server.translation_disk_space_insufficient"
+    TRANSLATION_DOWNLOAD_FAILED = "server.translation_download_failed"
 
 
 class LegacyErrorCodes:
@@ -126,6 +130,10 @@ class LegacyErrorCodes:
     DISALLOWED_COMMAND = "disallowed_command"
     DISALLOWED_WINDOW = "disallowed_window"
     SIDECAR_DISCONNECTED = "sidecar_disconnected"
+    # Translation download row still branches on these bare codes; the
+    # namespaced forms above are canonical for new consumers.
+    TRANSLATION_DISK_SPACE_INSUFFICIENT = "translation_disk_space_insufficient"
+    TRANSLATION_DOWNLOAD_FAILED = "translation_download_failed"
 
 
 def _class_str_values(cls: type) -> frozenset[str]:

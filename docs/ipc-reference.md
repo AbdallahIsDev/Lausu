@@ -42,7 +42,7 @@ host-dispatched / host-only set (`heartbeat`, `relaunch_ack`,
 `allowed_commands()` are host-internal (invoked by the Rust host via
 `dispatch_inner` or host-supervised shutdown), never by the renderer.
 
-## Commands (110 total: 105 renderer-reachable + 5 host-dispatched: shutdown, tray_click, heartbeat, relaunch_ack, bubble_host_hidden)
+## Commands (111 total: 106 renderer-reachable + 5 host-dispatched: shutdown, tray_click, heartbeat, relaunch_ack, bubble_host_hidden)
 
 Grouped by namespace. "✓" in the Allowlist column means the command is
 in `allowed_commands()` (renderer-reachable); "—" means host-dispatched
@@ -155,6 +155,7 @@ runtime). Packs live under `<HF cache>/tts/{bin,models}/<engine>`.
 |---------|---------|-----------|-------|
 | `transcribe_offline` | `_handle_transcribe_offline` | ✓ | Master plan §7.4: slim core forwards this request to the runtime-pack worker over the worker's dedicated WS hop. The worker may take seconds to minutes to transcribe, so the result is returned asynchronously via the `transcribe_offline_result` push event rather than a synchronous response. |
 | `check_offline_pack_update` | `_handle_check_offline_pack_update` | ✓ | Auto-update feature (docs/auto-update-feature.md): runtime-pack manifest check against GitHub Releases + always-on background download (no consent gate). |
+| `cancel_offline_pack_download` | `_handle_cancel_offline_pack_download` | ✓ | Instant control: flag the active pack transfer for cancellation at the next chunk; publishes `offline_pack_download_failed` reason `cancelled`. |
 
 ### Media transcription (ADR-0023 universal media-to-text, local files first)
 
@@ -374,7 +375,7 @@ list: events not in the union fall through to the `string` overload of
 | `offline_pack_download_progress` | `OfflinePackDownloadProgressEvent` | `{ version: string, progress: number, downloaded_bytes: number, total_bytes: number, speed_bytes_per_sec: number, eta_seconds: number }` Emitted ~1 Hz while the pack is downloading (currently silent, no UI surface, surfaced for diagnostics). |
 | `offline_pack_download_completed` | `OfflinePackDownloadCompletedEvent` | `{ version: string, sha256: string }` Download finished; verification is the next step (`offline_pack_verified` / `offline_pack_corrupt`). |
 | `offline_pack_download_failed` | `OfflinePackDownloadFailedEvent` | `{ version: string, reason: string, attempts: number }` Download gave up after exhausting the §8.2 / §8.7 retry budgets (corruption recovery + GitHub rate-limit backoff). |
-| `offline_pack_verified` | `OfflinePackVerifiedEvent` | `{ version: string, sha256: string }` SHA256 + signature (Windows Authenticode / macOS notarization) both pass; the renderer's "Pack status" badge flips green. |
+| `offline_pack_verified` | `OfflinePackVerifiedEvent` | `{ version: string, sha256: string }` from the checksum pass, or `{ reason: string }` from the idle-reload host re-trigger. SHA256 verification passes (signature check is not wired); the renderer's "Pack status" badge flips green. |
 | `offline_pack_missing` | `OfflinePackMissingEvent` | `{ version: string, path: string }` Expected pack file not found at startup (user deleted it, or a cleaner / AV quarantined it). |
 | `offline_pack_corrupt` | `OfflinePackCorruptEvent` | `{ version: string, path: string, reason: string }` SHA256 mismatch or signature verification failed (background checksum §8.16). |
 | `offline_pack_ready` | `OfflinePackReadyEvent` | `{ version: string, worker_pid: number }` Worker process started AND prewarmed the ASR engine (Phase 2 of the worker lifecycle per §6.2); queued `transcribe_offline` requests can now be dispatched. |

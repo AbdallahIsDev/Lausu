@@ -133,6 +133,10 @@ export type ErrorCodes =
 	| "server.provider_auth_required"
 	| "server.provider_unavailable"
 	| "server.provider_runtime_error"
+	// Translation model download failures, namespaced forms of the bare
+	// codes the download row still branches on for backward compatibility.
+	| "server.translation_disk_space_insufficient"
+	| "server.translation_download_failed"
 	// Renderer-synthesized codes (from Tauri host supervisor events)
 	| "respawn_exhausted"
 	// Rust-host dispatch cap codes. The Tauri `#[tauri::command]`

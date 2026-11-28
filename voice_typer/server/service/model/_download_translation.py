@@ -10,7 +10,7 @@ the artifact goes to the shared HF hub cache via
 from __future__ import annotations
 
 import threading
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from voice_typer.server.branding import APP_NAME
 from voice_typer.server.service._download_helpers import DownloadOutcome
@@ -91,7 +91,7 @@ class TranslationDownloadMixin:
         helpers.push_progress(event_bus, model_name, 0, f"Starting {spec.label} download...")
         download_id = self._register_download(model_name)
         errors: list[BaseException] = []
-        verdicts: list[tuple[bool, str, object]] = []
+        verdicts: list[tuple[bool, str, tuple[type, BaseException, Any] | None]] = []
 
         def transfer() -> None:
             try:

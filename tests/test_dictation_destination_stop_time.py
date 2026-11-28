@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import json
+import logging
+import sys
 import time
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -134,6 +136,35 @@ def _install_fake_desktop(
     monkeypatch.setattr(ctypes, "create_unicode_buffer", _make_unicode_buf)
 
     return {"user32": mock_user32, "kernel32": mock_kernel32}
+
+
+def _ready_bridge_status() -> dict:
+    """A bridge snapshot that passes the real all-of page-ready gate.
+
+    Since the readiness gate landed, a live WebSocket alone is not enough:
+    the probe must also report a hydrated, quiet tab with a stable mic
+    control. Faking only ``_post`` let the real status probe decide the
+    cycle was lost before the transcript could be delivered.
+    """
+    return {
+        "browser": "connected",
+        "page": "ok",
+        "state": "idle",
+        "micCount": 1,
+        "selectorsReady": True,
+        "hasTab": True,
+        "readiness": {
+            "browser": "up",
+            "tab": "ready",
+            "content_script": "present",
+            "control": "present",
+            "signed_in": "unknown",
+            "document_ready": True,
+            "control_stable": True,
+            "tab_quiet_ms": 1000,
+            "reason": "ready",
+        },
+    }
 
 
 def _make_gemini_http_response(text: str):
@@ -327,10 +358,7 @@ class TestStopTimeDestinationGeminiPath:
             assert env.clipboard["text"] == " dictated words"
             assert app.history_db.get_latest_text() == "Dictated words"
             expected_status = _i18n_t("state.dictation_pipeline.done_in_clipboard", count=len("Dictated words"))
-            assert any(
-                call.args == (AppState.IDLE, expected_status)
-                for call in app.tray.set_state.call_args_list
-            )
+            assert any(call.args == (AppState.IDLE, expected_status) for call in app.tray.set_state.call_args_list)
         finally:
             _close_app(app)
 
@@ -349,6 +377,7 @@ class TestStopTimeDestinationGeminiPath:
 
         deferred_events: list[dict] = []
         orig_publish = event_bus.publish
+
         def _record_publish(evt):
             if evt.get("type") == "paste_deferred":
                 deferred_events.append(evt)
@@ -469,6 +498,7 @@ class TestStopTimeDestinationAnthropicBridgePath:
         monkeypatch.setattr(session, "_publish_state", lambda _s: None)
         monkeypatch.setattr(session, "_session_events", lambda *, start: None)
         monkeypatch.setattr(session, "_clear_prompt_box", lambda: None)
+        monkeypatch.setattr(session, "_status", _ready_bridge_status)
         monkeypatch.setattr(session, "_post", lambda path, timeout=0.0: {"text": "  Dictated  ", "duration_s": 1.0})
 
         # User starts in A, switches to B, switches to C, then stops in C.
@@ -499,6 +529,7 @@ class TestStopTimeDestinationAnthropicBridgePath:
         monkeypatch.setattr(session, "_publish_state", lambda _s: None)
         monkeypatch.setattr(session, "_session_events", lambda *, start: None)
         monkeypatch.setattr(session, "_clear_prompt_box", lambda: None)
+        monkeypatch.setattr(session, "_status", _ready_bridge_status)
 
         def _slow_bridge_stop(path: str, timeout: float = 0.0) -> dict:
             assert path == "/stop"
@@ -516,6 +547,54 @@ class TestStopTimeDestinationAnthropicBridgePath:
         assert env.set_foreground_calls == []
         assert env.clipboard["text"] == " dictated"
         assert app.history_db.add_transcription.call_args.args[0] == "Dictated"
+
+    def test_translation_log_labels_asr_output_and_pasted_counts(self, monkeypatch, caplog):
+        """The old single count was the raw ASR length, not the pasted text."""
+        from types import SimpleNamespace
+
+        env = _FakeDesktopEnv(
+            {0x1001: _FakeWindow(0x1001, 101, "app_a.exe", "")},
+            initial_hwnd=0x1001,
+        )
+        _install_fake_desktop(monkeypatch, env)
+        app = self._make_plugin_app()
+        app.config.translation_enabled = True
+        app.config.translation_target_language = "en"
+        app.config.language = "ar"
+
+        translated = "Dictated translated text"
+
+        def _fake_translate(text, config, target_lang, spoken_lang, *, app=None):
+            assert app is not None
+            return translated
+
+        monkeypatch.setitem(
+            sys.modules,
+            "voice_typer.server.translation.service",
+            SimpleNamespace(translate_text=_fake_translate),
+        )
+
+        session = anthropic_plugin.PluginSession(app)
+        session._active = True
+        session._t0 = time.monotonic() - 1.0
+        session._cycle = 9
+        monkeypatch.setattr(session, "_stop_meter", lambda: None)
+        monkeypatch.setattr(session, "_publish_state", lambda _s: None)
+        monkeypatch.setattr(session, "_session_events", lambda *, start: None)
+        monkeypatch.setattr(session, "_clear_prompt_box", lambda: None)
+        monkeypatch.setattr(session, "_status", _ready_bridge_status)
+        monkeypatch.setattr(session, "_post", lambda path, timeout=0.0: {"text": "Dictated", "duration_s": 1.0})
+
+        with caplog.at_level(logging.INFO, logger="voice_typer.internal_plugin.anthropic_stt"):
+            assert session.stop() is True
+
+        line = next(r.message for r in caplog.records if "[PLUGIN] delivered" in r.message)
+        assert "asr_chars=8" in line
+        assert f"output_chars={len(translated)}" in line
+        assert f"paste_chars={len(env.clipboard['text'])}" in line
+        assert "translated=True" in line
+        assert env.clipboard["text"] == translated
+        assert app.history_db.add_transcription.call_args.args[0] == translated
 
 
 class TestMergeOverlapContracts:
@@ -537,9 +616,7 @@ class TestMergeOverlapContracts:
         app.history_db.add_transcription.return_value = 1
         return app
 
-    def test_overlap_i_ensure_tab_window_pending_snapshot_survives_not_overwritten_and_never_reused(
-        self, monkeypatch
-    ):
+    def test_overlap_i_ensure_tab_window_pending_snapshot_survives_not_overwritten_and_never_reused(self, monkeypatch):
         windows = {
             0x1001: _FakeWindow(0x1001, 101, "app_a.exe", "alpha"),
             0x2002: _FakeWindow(0x2002, 202, "app_b.exe", ""),
@@ -553,6 +630,7 @@ class TestMergeOverlapContracts:
         monkeypatch.setattr(session, "_publish_state", lambda _s: None)
         monkeypatch.setattr(session, "_session_events", lambda *, start: None)
         monkeypatch.setattr(session, "_clear_prompt_box", lambda: None)
+        monkeypatch.setattr(session, "_status", _ready_bridge_status)
         monkeypatch.setattr(session, "_ensure_daemon", lambda: True)
         monkeypatch.setattr(session, "_ensure_browser", lambda timeout=None: True)
         monkeypatch.setattr(anthropic_plugin, "LevelMeter", lambda _app: MagicMock())
@@ -606,9 +684,7 @@ class TestMergeOverlapContracts:
         assert session._stop_requested is False
         assert env.sendinputs == [(0x1001, 4)]
 
-    def test_overlap_ii_translation_with_app_kwarg_preserves_stop_time_prefix_context(
-        self, monkeypatch
-    ):
+    def test_overlap_ii_translation_with_app_kwarg_preserves_stop_time_prefix_context(self, monkeypatch):
         from tools.internal_plugins._common import delivery
         from voice_typer.server.clipboard_target_safety import (
             StopTimeTargetSnapshot,
@@ -660,9 +736,7 @@ class TestMergeOverlapContracts:
         assert app.history_db.add_transcription.call_args.args[0] == "Translated Phrase"
         assert app.history_db.add_transcription.call_args.kwargs["original_text"] == "النص الأصلي"
 
-    def test_overlap_iii_tab_resolution_disagreeing_with_os_focus_loses_to_os_stop_target(
-        self, monkeypatch
-    ):
+    def test_overlap_iii_tab_resolution_disagreeing_with_os_focus_loses_to_os_stop_target(self, monkeypatch):
         windows = {
             0x9999: _FakeWindow(0x9999, 999, "chrome.exe", "chrome prompt "),
             0x3003: _FakeWindow(0x3003, 303, "notepad.exe", "target field"),
@@ -678,6 +752,7 @@ class TestMergeOverlapContracts:
         monkeypatch.setattr(session, "_publish_state", lambda _s: None)
         monkeypatch.setattr(session, "_session_events", lambda *, start: None)
         monkeypatch.setattr(session, "_clear_prompt_box", lambda: None)
+        monkeypatch.setattr(session, "_status", _ready_bridge_status)
         monkeypatch.setattr(session, "_ensure_daemon", lambda: True)
         monkeypatch.setattr(session, "_ensure_browser", lambda timeout=None: True)
         monkeypatch.setattr(anthropic_plugin, "LevelMeter", lambda _app: MagicMock())
@@ -702,9 +777,7 @@ class TestMergeOverlapContracts:
         assert env.sendinputs == [(0x3003, 4)]
         assert env.set_foreground_calls == []
 
-    def test_anthropic_post_stop_switch_with_save_restore_on_aborts_and_keeps_clipboard(
-        self, monkeypatch
-    ):
+    def test_anthropic_post_stop_switch_with_save_restore_on_aborts_and_keeps_clipboard(self, monkeypatch):
         from voice_typer.server.clipboard_snapshot import ClipboardSnapshot
 
         windows = {
@@ -730,6 +803,7 @@ class TestMergeOverlapContracts:
         monkeypatch.setattr(session, "_publish_state", lambda _s: None)
         monkeypatch.setattr(session, "_session_events", lambda *, start: None)
         monkeypatch.setattr(session, "_clear_prompt_box", lambda: None)
+        monkeypatch.setattr(session, "_status", _ready_bridge_status)
 
         deferred_events: list[dict] = []
         orig_publish = event_bus.publish

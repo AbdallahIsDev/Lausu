@@ -20,7 +20,7 @@ from tools.internal_plugins._common import daemon as _daemon_common
 from tools.internal_plugins._common.bridge.daemon_client import DaemonClient
 from tools.internal_plugins._common.bridge.install_paths import legacy_profile_dir, profile_dir
 from tools.internal_plugins._common.daemon import BridgeError
-from tools.internal_plugins._common.delivery import deliver_transcription
+from tools.internal_plugins._common.delivery import DeliveryCounts, deliver_transcription
 from tools.internal_plugins._common.level_meter import LevelMeter
 from tools.internal_plugins._common.status import set_cycle_state
 
@@ -1157,18 +1157,36 @@ class PluginSession:
             return
         t_deliver = time.monotonic()
         if target_snapshot is not None and _accepts_kwarg(self._deliver, "target_snapshot"):
-            self._deliver(text, duration, target_snapshot=target_snapshot)
+            counts = self._deliver(text, duration, target_snapshot=target_snapshot)
         else:
-            self._deliver(text, duration)
-        self._log.info(
-            "[PLUGIN] delivered %d chars (cycle=#%d, captured=%s, platform=%s, delivery=%s)%s",
-            len(text),
-            cycle,
-            self._copy.duration(captured) if captured is not None else self._copy.duration(duration),
-            self._copy.duration(elapsed) if elapsed is not None else " n/a",
-            self._copy.duration(time.monotonic() - t_deliver),
-            self._copy.duration((captured or 0.0) + (elapsed or 0.0)),
-        )
+            counts = self._deliver(text, duration)
+        # The clipboard's "Copied N chars" is the pasted text after
+        # translation + delivery formatting; this line used to print the
+        # raw browser transcript length under the word "delivered", which
+        # made a translation look like truncation.
+        if counts is None:
+            self._log.info(
+                "[PLUGIN] delivered (cycle=#%d, captured=%s, platform=%s, delivery=%s)%s",
+                cycle,
+                self._copy.duration(captured) if captured is not None else self._copy.duration(duration),
+                self._copy.duration(elapsed) if elapsed is not None else " n/a",
+                self._copy.duration(time.monotonic() - t_deliver),
+                self._copy.duration((captured or 0.0) + (elapsed or 0.0)),
+            )
+        else:
+            self._log.info(
+                "[PLUGIN] delivered asr_chars=%d output_chars=%d paste_chars=%d translated=%s "
+                "(cycle=#%d, captured=%s, platform=%s, delivery=%s)%s",
+                counts.asr_chars,
+                counts.output_chars,
+                counts.paste_chars,
+                counts.translated,
+                cycle,
+                self._copy.duration(captured) if captured is not None else self._copy.duration(duration),
+                self._copy.duration(elapsed) if elapsed is not None else " n/a",
+                self._copy.duration(time.monotonic() - t_deliver),
+                self._copy.duration((captured or 0.0) + (elapsed or 0.0)),
+            )
         self._clear_prompt_box()
 
     def _watch_platform(self) -> None:
@@ -1279,13 +1297,13 @@ class PluginSession:
         *,
         target_snapshot: Any = None,
         method: str | None = None,
-    ) -> None:
+    ) -> DeliveryCounts | None:
         kwargs = {}
         if target_snapshot is not None and _accepts_kwarg(deliver_transcription, "target_snapshot"):
             kwargs["target_snapshot"] = target_snapshot
         if method is not None and _accepts_kwarg(deliver_transcription, "method"):
             kwargs["method"] = method
-        deliver_transcription(self._app, text, duration, self._copy.MODEL_LABEL, log, **kwargs)
+        return deliver_transcription(self._app, text, duration, self._copy.MODEL_LABEL, log, **kwargs)
 
     def _session_events(self, *, start: bool) -> None:
         from voice_typer.server import event_bus

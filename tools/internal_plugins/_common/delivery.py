@@ -12,7 +12,18 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any
+
+
+@dataclass(frozen=True)
+class DeliveryCounts:
+    """Character counts at each delivery stage, for unambiguous logs."""
+
+    asr_chars: int
+    output_chars: int
+    paste_chars: int
+    translated: bool
 
 
 def deliver_transcription(
@@ -23,8 +34,9 @@ def deliver_transcription(
     log: logging.Logger,
     target_snapshot: Any = None,
     method: str | None = None,
-) -> None:
+) -> DeliveryCounts:
     """Paste the padded text, store the decoded text, publish the events."""
+    asr_text = text
     # Per-phase timings: delivery was seen taking 0.3s on one dictation and
     # 2.9-3.6s on others with identical text. One DEBUG line splits the four
     # phases so the next slow report is diagnosable from the log alone
@@ -120,4 +132,10 @@ def deliver_transcription(
         (t_paste - t_caret) * 1000,
         (t_history - t_paste) * 1000,
         (t_history - t0) * 1000,
+    )
+    return DeliveryCounts(
+        asr_chars=len(asr_text),
+        output_chars=len(text),
+        paste_chars=len(paste_text),
+        translated=original_text is not None,
     )
