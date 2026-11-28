@@ -2247,6 +2247,8 @@
 		}
 	},
 	"pack": {
+		"cancel": "取消",
+		"failReasonCancelled": "下载已取消，未做任何更改。",
 		"failReasonOffline": "没有网络连接，无法下载离线包。",
 		"failReasonManifestUnavailable": "更新清单不可用。在发布之前，本地听写无法使用。",
 		"failReasonDiskFull": "磁盘空间不足，无法下载离线包。",
@@ -2254,6 +2256,14 @@
 		"failReasonLocked": "另一个实例正在更新离线包，请稍后重试。",
 		"failReasonInstall": "离线包安装失败，请重试。",
 		"failReasonInternal": "离线包更新失败，请重试。",
+		"failReasonHashMismatch": "下载的语音包未通过完整性校验，已丢弃。请重试。",
+		"failReasonIncompatible": "该离线包与此应用版本不兼容，需要下载兼容版本。",
+		"failReasonRateLimited": "下载尝试次数过多，请稍等几分钟后重试。",
+		"retry": "重试",
+		"neededDescription": "本地听写需要离线语音引擎（约 118 MB），它会自动下载。",
+		"waitingForPack": "离线引擎就绪前，本地听写不可用。",
+		"installing": "正在安装离线引擎…",
+		"downloadingDetailed": "正在下载语音包 {percent}% — {speed}，剩余 {eta}",
 		"preparingOfflineEngine": "正在准备离线引擎…",
 		"preparingOfflineEngineAria": "正在准备离线引擎。状态：{status}",
 		"downloadingOfflineEngine": "正在下载离线引擎，已完成 {percent}%",

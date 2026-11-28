@@ -239,6 +239,7 @@ const _SERVER_REGISTRY_MINUS_PYTHON_ONLY = {
 	force_cancel_transcription: true,
 	transcribe_offline: true,
 	check_offline_pack_update: true, // auto-update feature (docs/auto-update-feature.md)
+	cancel_offline_pack_download: true,
 	media_transcribe_start: true, // ADR-0023 universal media-to-text jobs
 	media_transcribe_cancel: true,
 	media_transcribe_status: true,

@@ -8,7 +8,8 @@
 // PROBLEMS as ONE sticky toast (fixed sonner id, replaced in place,
 // never auto-dismissed):
 //   - downloading / verifying: info toast (live percent while
-//     downloading), Details action jumps to the About page.
+//     downloading), Cancel stops the transfer at the next chunk, Details
+//     jumps to the About page.
 //   - outdated (stale pack refused at launch): warning toast, same
 //     Details action; a fresh download replaces it when it starts.
 //   - missing: a NON-persistent info line (the download toast takes
@@ -23,22 +24,43 @@
 // always dismisses (sonner global); nothing re-fires until the next
 // pack event.
 
-import { usePythonEvent } from "@/hooks/usePython";
+import { usePython, usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
 import { useSnackbar } from "./useSnackbar";
 
 /** Sonner id: all pack-update states replace this one toast. */
 export const PACK_UPDATE_TOAST_ID = "pack-update";
 
+function formatSpeed(bytesPerSec: number): string {
+	const mb = bytesPerSec / (1024 * 1024);
+	return `${mb >= 1 ? mb.toFixed(1) : Math.max(1, Math.round(bytesPerSec / 1024))} MB/s`;
+}
+
+function formatEta(seconds: number): string {
+	const total = Math.max(1, Math.round(seconds));
+	if (total < 60) return `${total}s`;
+	const minutes = Math.floor(total / 60);
+	return `${minutes}m ${String(total % 60).padStart(2, "0")}s`;
+}
+
 export function usePackUpdateToast(
 	t: TranslateFn,
 	onViewDetails: () => void,
 ): void {
 	const { showSnack, clearSnack } = useSnackbar();
+	const { call } = usePython();
 
 	const detailsAction = {
 		label: t("pack.viewDetails"),
 		onClick: onViewDetails,
+	};
+	const retryAction = {
+		label: t("pack.retry"),
+		onClick: () => void call("check_offline_pack_update", {}),
+	};
+	const cancelAction = {
+		label: t("pack.cancel"),
+		onClick: () => void call("cancel_offline_pack_download", {}),
 	};
 
 	usePythonEvent(
@@ -48,7 +70,8 @@ export function usePackUpdateToast(
 				id: PACK_UPDATE_TOAST_ID,
 				description: t("pack.downloadingOfflineEngine", { percent: "0" }),
 				persistent: true,
-				action: detailsAction,
+				action: cancelAction,
+				cancel: detailsAction,
 			});
 			return undefined;
 		},
@@ -67,11 +90,29 @@ export function usePackUpdateToast(
 				description:
 					pct === null
 						? t("pack.downloadingOfflineEngine", { percent: "…" })
-						: t("pack.downloadingOfflineEngine", {
-								percent: String(pct),
-							}),
+						: (() => {
+								const speed = data?.speed_bytes_per_sec;
+								const eta = data?.eta_seconds;
+								if (
+									typeof speed === "number" &&
+									Number.isFinite(speed) &&
+									speed > 0 &&
+									typeof eta === "number" &&
+									Number.isFinite(eta)
+								) {
+									return t("pack.downloadingDetailed", {
+										percent: String(pct),
+										speed: formatSpeed(speed),
+										eta: formatEta(eta),
+									});
+								}
+								return t("pack.downloadingOfflineEngine", {
+									percent: String(pct),
+								});
+							})(),
 				persistent: true,
-				action: detailsAction,
+				action: cancelAction,
+				cancel: detailsAction,
 			});
 			return undefined;
 		},
@@ -84,7 +125,8 @@ export function usePackUpdateToast(
 				id: PACK_UPDATE_TOAST_ID,
 				description: t("pack.updateVerifying"),
 				persistent: true,
-				action: detailsAction,
+				action: cancelAction,
+				cancel: detailsAction,
 			});
 			return undefined;
 		},
@@ -96,9 +138,13 @@ export function usePackUpdateToast(
 		return undefined;
 	});
 
-	const fail = (message: string): void => {
+	const fail = (message: string, withRetry = false): void => {
 		clearSnack(PACK_UPDATE_TOAST_ID);
-		showSnack(message, "error");
+		showSnack(
+			message,
+			"error",
+			withRetry ? { action: retryAction } : undefined,
+		);
 	};
 
 	// The backend publishes a normalized machine reason (`offline`,
@@ -111,7 +157,11 @@ export function usePackUpdateToast(
 		disk_full: "pack.failReasonDiskFull",
 		fetch_failed: "pack.failReasonFetch",
 		locked: "pack.failReasonLocked",
+		sha256_mismatch: "pack.failReasonHashMismatch",
+		incompatible_version: "pack.failReasonIncompatible",
+		rate_limited: "pack.failReasonRateLimited",
 		install_failed: "pack.failReasonInstall",
+		cancelled: "pack.failReasonCancelled",
 		internal_error: "pack.failReasonInternal",
 	};
 
@@ -120,13 +170,13 @@ export function usePackUpdateToast(
 		(data?: Record<string, unknown>): (() => void) | undefined => {
 			const reason = typeof data?.reason === "string" ? data.reason : "";
 			const key = FAILURE_REASON_KEYS[reason] ?? "pack.updateFailed";
-			fail(t(key));
+			fail(t(key), true);
 			return undefined;
 		},
 	);
 
 	usePythonEvent("offline_pack_corrupt", (): (() => void) | undefined => {
-		fail(t("pack.updateFailed"));
+		fail(t("pack.failReasonHashMismatch"), true);
 		return undefined;
 	});
 
@@ -147,7 +197,7 @@ export function usePackUpdateToast(
 	usePythonEvent("offline_pack_missing", (): (() => void) | undefined => {
 		showSnack(t("pack.updateTitle"), "info", {
 			id: PACK_UPDATE_TOAST_ID,
-			description: t("pack.preparingOfflineEngine"),
+			description: t("pack.neededDescription"),
 			action: detailsAction,
 		});
 		return undefined;

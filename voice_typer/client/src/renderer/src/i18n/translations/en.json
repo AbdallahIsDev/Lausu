@@ -2247,6 +2247,8 @@
 		}
 	},
 	"pack": {
+		"cancel": "Cancel",
+		"failReasonCancelled": "Download cancelled. No changes were made.",
 		"failReasonOffline": "No internet connection. The offline pack could not be downloaded.",
 		"failReasonManifestUnavailable": "The update manifest is unavailable. Local dictation will not work until it is published.",
 		"failReasonDiskFull": "Not enough disk space to download the offline pack.",
@@ -2254,6 +2256,14 @@
 		"failReasonLocked": "Another instance is updating the offline pack. Try again shortly.",
 		"failReasonInstall": "The offline pack could not be installed. Try again.",
 		"failReasonInternal": "The offline pack update failed. Try again.",
+		"failReasonHashMismatch": "The downloaded pack failed its integrity check and was discarded. Try again.",
+		"failReasonIncompatible": "The offline pack does not work with this app version. A compatible pack is required.",
+		"failReasonRateLimited": "Too many download attempts. Wait a few minutes and try again.",
+		"retry": "Retry",
+		"neededDescription": "Local dictation needs the offline speech engine (~118 MB). It downloads automatically.",
+		"waitingForPack": "Local dictation is unavailable until the offline engine is ready.",
+		"installing": "Installing offline engine…",
+		"downloadingDetailed": "Downloading voice pack {percent}% — {speed}, {eta} remaining",
 		"preparingOfflineEngine": "Preparing offline engine…",
 		"preparingOfflineEngineAria": "Preparing offline engine. Status: {status}",
 		"downloadingOfflineEngine": "Downloading voice pack {percent}%",

@@ -2247,6 +2247,8 @@
 		}
 	},
 	"pack": {
+		"cancel": "Abbrechen",
+		"failReasonCancelled": "Download abgebrochen. Es wurden keine Änderungen vorgenommen.",
 		"failReasonOffline": "Keine Internetverbindung. Das Offline-Paket konnte nicht heruntergeladen werden.",
 		"failReasonManifestUnavailable": "Die Aktualisierungsliste ist nicht verfügbar. Lokale Diktate funktionieren erst nach ihrer Veröffentlichung.",
 		"failReasonDiskFull": "Nicht genug Speicherplatz für das Offline-Paket.",
@@ -2254,6 +2256,14 @@
 		"failReasonLocked": "Eine andere Instanz aktualisiert das Offline-Paket. Bitte kurz warten.",
 		"failReasonInstall": "Das Offline-Paket konnte nicht installiert werden. Bitte erneut versuchen.",
 		"failReasonInternal": "Die Aktualisierung des Offline-Pakets ist fehlgeschlagen.",
+		"failReasonHashMismatch": "Das heruntergeladene Paket hat die Integritätsprüfung nicht bestanden und wurde verworfen. Bitte erneut versuchen.",
+		"failReasonIncompatible": "Dieses Offline-Paket ist nicht mit dieser App-Version kompatibel. Ein kompatibles Paket ist erforderlich.",
+		"failReasonRateLimited": "Zu viele Download-Versuche. Bitte einige Minuten warten und erneut versuchen.",
+		"retry": "Erneut versuchen",
+		"neededDescription": "Die lokale Diktatfunktion benötigt die Offline-Sprach-Engine (~118 MB). Sie wird automatisch heruntergeladen.",
+		"waitingForPack": "Lokales Diktat ist erst verfügbar, wenn die Offline-Engine bereit ist.",
+		"installing": "Offline-Engine wird installiert…",
+		"downloadingDetailed": "Sprachpaket wird heruntergeladen: {percent} % — {speed}, noch {eta}",
 		"preparingOfflineEngine": "Offline-Engine wird vorbereitet…",
 		"preparingOfflineEngineAria": "Offline-Engine wird vorbereitet. Status: {status}",
 		"downloadingOfflineEngine": "Offline-Engine wird heruntergeladen, {percent} %",

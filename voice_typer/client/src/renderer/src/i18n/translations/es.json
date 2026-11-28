@@ -2247,6 +2247,8 @@
 		}
 	},
 	"pack": {
+		"cancel": "Cancelar",
+		"failReasonCancelled": "Descarga cancelada. No se realizaron cambios.",
 		"failReasonOffline": "Sin conexión a internet. No se pudo descargar el paquete sin conexión.",
 		"failReasonManifestUnavailable": "El manifiesto de actualización no está disponible. La dictación local no funcionará hasta que se publique.",
 		"failReasonDiskFull": "No hay suficiente espacio en disco para el paquete sin conexión.",
@@ -2254,6 +2256,14 @@
 		"failReasonLocked": "Otra instancia está actualizando el paquete. Inténtalo en un momento.",
 		"failReasonInstall": "No se pudo instalar el paquete sin conexión. Inténtalo de nuevo.",
 		"failReasonInternal": "La actualización del paquete sin conexión falló.",
+		"failReasonHashMismatch": "El paquete descargado no superó la comprobación de integridad y se descartó. Inténtalo de nuevo.",
+		"failReasonIncompatible": "Este paquete sin conexión no es compatible con esta versión de la app. Se necesita uno compatible.",
+		"failReasonRateLimited": "Demasiados intentos de descarga. Espera unos minutos y vuelve a intentarlo.",
+		"retry": "Reintentar",
+		"neededDescription": "La dictación local necesita el motor de voz sin conexión (~118 MB). Se descarga automáticamente.",
+		"waitingForPack": "La dictación local no está disponible hasta que el motor sin conexión esté listo.",
+		"installing": "Instalando el motor sin conexión…",
+		"downloadingDetailed": "Descargando el paquete de voz {percent}% — {speed}, quedan {eta}",
 		"preparingOfflineEngine": "Preparando motor sin conexión…",
 		"preparingOfflineEngineAria": "Preparando motor sin conexión. Estado: {status}",
 		"downloadingOfflineEngine": "Descargando motor sin conexión, {percent} %",

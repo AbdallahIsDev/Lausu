@@ -2247,6 +2247,8 @@
 		}
 	},
 	"pack": {
+		"cancel": "Annuler",
+		"failReasonCancelled": "Téléchargement annulé. Aucune modification n'a été apportée.",
 		"failReasonOffline": "Pas de connexion internet. Le pack hors ligne n'a pas pu être téléchargé.",
 		"failReasonManifestUnavailable": "Le manifeste de mise à jour est indisponible. La dictée locale ne fonctionnera pas avant sa publication.",
 		"failReasonDiskFull": "Espace disque insuffisant pour le pack hors ligne.",
@@ -2254,6 +2256,14 @@
 		"failReasonLocked": "Une autre instance met à jour le pack. Réessayez dans un instant.",
 		"failReasonInstall": "Le pack hors ligne n'a pas pu être installé. Réessayez.",
 		"failReasonInternal": "La mise à jour du pack hors ligne a échoué.",
+		"failReasonHashMismatch": "Le pack téléchargé a échoué au contrôle d'intégrité et a été supprimé. Réessayez.",
+		"failReasonIncompatible": "Ce pack hors ligne n'est pas compatible avec cette version de l'application. Un pack compatible est nécessaire.",
+		"failReasonRateLimited": "Trop de tentatives de téléchargement. Attendez quelques minutes et réessayez.",
+		"retry": "Réessayer",
+		"neededDescription": "La dictée locale nécessite le moteur vocal hors ligne (~118 Mo). Il se télécharge automatiquement.",
+		"waitingForPack": "La dictée locale sera disponible dès que le moteur hors ligne sera prêt.",
+		"installing": "Installation du moteur hors ligne…",
+		"downloadingDetailed": "Téléchargement du pack vocal {percent} % — {speed}, reste {eta}",
 		"preparingOfflineEngine": "Préparation du moteur hors ligne…",
 		"preparingOfflineEngineAria": "Préparation du moteur hors ligne. Statut : {status}",
 		"downloadingOfflineEngine": "Téléchargement du moteur hors ligne, {percent} %",

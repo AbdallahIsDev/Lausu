@@ -10,9 +10,10 @@ import {
 const registered = new Map<string, (data?: unknown) => unknown>();
 const mockT = vi.fn((key: string) => key);
 const onViewDetails = vi.fn();
+const { mockCall } = vi.hoisted(() => ({ mockCall: vi.fn() }));
 
 vi.mock("@/hooks/usePython", () => ({
-	usePython: () => ({ call: vi.fn() }),
+	usePython: () => ({ call: mockCall }),
 	usePythonEvent: (type: string, handler: (data?: unknown) => unknown) => {
 		registered.set(type, handler);
 	},
@@ -69,6 +70,29 @@ describe("usePackUpdateToast", () => {
 				id: PACK_UPDATE_TOAST_ID,
 				duration: Number.POSITIVE_INFINITY,
 			}),
+		);
+	});
+
+	it("offers Cancel and Details while a transfer is running", () => {
+		renderHook(() => usePackUpdateToast(mockT, onViewDetails));
+		fire("offline_pack_download_started");
+
+		const options = (vi.mocked(toast.info).mock.calls[0]?.[1] ?? {}) as {
+			action: { label: string; onClick: () => void };
+			cancel: { label: string; onClick: () => void };
+		};
+		expect(options.action.label).toBe("pack.cancel");
+		expect(options.cancel.label).toBe("pack.viewDetails");
+		options.action.onClick();
+		expect(mockCall).toHaveBeenCalledWith("cancel_offline_pack_download", {});
+	});
+
+	it("maps a cancellation to its specific localized failure copy", () => {
+		renderHook(() => usePackUpdateToast(mockT, onViewDetails));
+		fire("offline_pack_download_failed", { reason: "cancelled" });
+		expect(toast.error).toHaveBeenCalledWith(
+			"pack.failReasonCancelled",
+			expect.anything(),
 		);
 	});
 

@@ -74,6 +74,14 @@ afterEach(() => {
 });
 
 describe("OfflinePackSection, mount catch-up", () => {
+	it("offers Cancel while the pack is downloading", async () => {
+		setHook({ status: "downloading", progress: 20 });
+		render(<OfflinePackSection />);
+		const button = await screen.findByRole("button", { name: "Cancel" });
+		fireEvent.click(button);
+		expect(callMock).toHaveBeenCalledWith("cancel_offline_pack_download", {});
+	});
+
 	it("renders the section with status + installed version from get_status", async () => {
 		backend.pack = {
 			state: "ready",

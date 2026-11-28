@@ -1,14 +1,10 @@
-// useOfflinePackDownload, silent-mode offline-pack readiness hook.
-// Models the offline-pack lifecycle introduced by the installer split
-// (see `upload/plan-offline-pack-split.md` §7.4 + §8.4 + §8.10 + §4.9).
+// useOfflinePackDownload, offline-pack readiness hook.
 // The slim-core sidecar downloads + verifies + launches the pack worker
-// in the background after the user grants the existing HuggingFace-style
-// consent (§8.4, the pack download phones home to GitHub Releases, so
-// it MUST be consent-gated exactly like model downloads). The renderer
-// never shows a progress bar (§4.8, "no progress bar in the main UI"),
-// only the App-level pack toast (usePackUpdateToast) when the pack
-// isn't ready (§4.9, local whisper / Parakeet degrade silently to
-// "silent download starts, toast, then works").
+// automatically on first launch (no consent gate: C-DATA-1 category 4).
+// This hook owns the lifecycle state; the Settings card and the App-level
+// toast read the SAME state, so neither can drift from the other.
+// Progress payloads carry live bytes/sec + ETA; those are exposed for the
+// toast, never drawn as a second progress bar (C-UI-12).
 // ── Subscribed push events (§7.4 + PK-1, 12 pack/worker events) ─────
 // The hook subscribes to the 12 pack/worker lifecycle push events.
 // The other 2 events in §7.4 (`transcribe_offline` request and
@@ -125,6 +121,15 @@ export interface UseOfflinePackDownloadResult {
 	 *  backend `clear_on_download_started` / `clear_on_verified` resets).
 	 *  `null` until the first outdated event. */
 	outdatedInfo: OfflinePackOutdatedInfo | null;
+	/** Live transfer speed in bytes/sec; `null` until the backend reports it. */
+	speedBytesPerSec: number | null;
+	/** Estimated seconds left; `null` when the backend cannot estimate. */
+	etaSeconds: number | null;
+	/** Normalized machine reason of the last failure (`offline`,
+	 *  `sha256_mismatch`, `disk_full`, `manifest_unavailable`,
+	 *  `incompatible_version`, ...) or `null`. The renderer maps this to
+	 *  localized copy; raw exception text never reaches the UI. */
+	failureReason: string | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -162,6 +167,35 @@ function pickNumber(
 	return null;
 }
 
+/** First finite, non-negative number at any key (speed/ETA are not %). */
+function pickFiniteNumber(
+	data: Record<string, unknown> | undefined,
+	keys: string[],
+): number | null {
+	if (!data) return null;
+	for (const key of keys) {
+		const value = data[key];
+		if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+			return value;
+		}
+	}
+	return null;
+}
+
+const FAILURE_REASONS: ReadonlySet<string> = new Set([
+	"offline",
+	"fetch_failed",
+	"manifest_unavailable",
+	"rate_limited",
+	"disk_full",
+	"locked",
+	"sha256_mismatch",
+	"incompatible_version",
+	"install_failed",
+	"io_error",
+	"internal_error",
+]);
+
 // ── Hook ──────────────────────────────────────────────────────────────
 
 export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
@@ -170,6 +204,9 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 	const [progress, setProgress] = useState<number | null>(null);
 	const [outdatedInfo, setOutdatedInfo] =
 		useState<OfflinePackOutdatedInfo | null>(null);
+	const [speedBytesPerSec, setSpeedBytesPerSec] = useState<number | null>(null);
+	const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
+	const [failureReason, setFailureReason] = useState<string | null>(null);
 
 	// ── offline_pack_download_started → "downloading" ─────────────────────────
 	usePythonEvent(
@@ -179,6 +216,9 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 			setError(null);
 			setProgress(0);
 			setOutdatedInfo(null);
+			setSpeedBytesPerSec(null);
+			setEtaSeconds(null);
+			setFailureReason(null);
 			return undefined;
 		}, []),
 	);
@@ -196,6 +236,10 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 				"download_progress",
 			]);
 			if (pct !== null) setProgress(pct);
+			const speed = pickFiniteNumber(data, ["speed_bytes_per_sec", "speed"]);
+			if (speed !== null) setSpeedBytesPerSec(speed);
+			const eta = pickFiniteNumber(data, ["eta_seconds", "eta"]);
+			if (eta !== null) setEtaSeconds(eta);
 			return undefined;
 		}, []),
 	);
@@ -218,6 +262,10 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 			setProgress(null);
 			const msg = pickString(data, ["error", "message", "reason"]);
 			if (msg !== null) setError(msg);
+			const reason = pickString(data, ["reason"]) ?? msg;
+			setFailureReason(
+				reason !== null && FAILURE_REASONS.has(reason) ? reason : null,
+			);
 			return undefined;
 		}, []),
 	);
@@ -233,6 +281,7 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 			setStatus((prev) => (prev === "ready" ? prev : "worker-starting"));
 			setProgress(null);
 			setOutdatedInfo(null);
+			setFailureReason(null);
 			return undefined;
 		}, []),
 	);
@@ -259,6 +308,7 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 			setProgress(null);
 			const msg = pickString(data, ["reason", "error", "message"]);
 			if (msg !== null) setError(msg);
+			setFailureReason("sha256_mismatch");
 			return undefined;
 		}, []),
 	);
@@ -271,6 +321,9 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 			setError(null);
 			setProgress(null);
 			setOutdatedInfo(null);
+			setSpeedBytesPerSec(null);
+			setEtaSeconds(null);
+			setFailureReason(null);
 			return undefined;
 		}, []),
 	);
@@ -343,5 +396,14 @@ export function useOfflinePackDownload(): UseOfflinePackDownloadResult {
 
 	const isReady = status === "ready";
 
-	return { status, error, isReady, progress, outdatedInfo };
+	return {
+		status,
+		error,
+		isReady,
+		progress,
+		outdatedInfo,
+		speedBytesPerSec,
+		etaSeconds,
+		failureReason,
+	};
 }

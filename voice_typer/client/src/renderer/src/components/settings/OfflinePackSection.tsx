@@ -98,6 +98,8 @@ export function getOfflinePackSectionLabels(): string[] {
 	return [
 		t("pack.offlinePackTitle"),
 		t("pack.offlinePackDescription"),
+		t("pack.neededDescription"),
+		t("pack.waitingForPack"),
 		t("pack.packStatus"),
 		t("pack.packInstalledVersion"),
 		t("pack.downloadOfflineEngine"),
@@ -171,9 +173,31 @@ export default function OfflinePackSection({
 		}
 	};
 
+	const onCancel = async () => {
+		try {
+			await call("cancel_offline_pack_download", {});
+		} catch {
+			// Best-effort control; the failure event still clears the card.
+		}
+	};
+
 	const title = t("pack.offlinePackTitle");
 	const statusLabel = t("pack.packStatus");
 	const versionLabel = t("pack.packInstalledVersion");
+
+	const failureCopy: Record<string, string> = {
+		offline: t("pack.failReasonOffline"),
+		manifest_unavailable: t("pack.failReasonManifestUnavailable"),
+		disk_full: t("pack.failReasonDiskFull"),
+		fetch_failed: t("pack.failReasonFetch"),
+		sha256_mismatch: t("pack.failReasonHashMismatch"),
+		incompatible_version: t("pack.failReasonIncompatible"),
+		rate_limited: t("pack.failReasonRateLimited"),
+		locked: t("pack.failReasonLocked"),
+		install_failed: t("pack.failReasonInstall"),
+		cancelled: t("pack.failReasonCancelled"),
+		internal_error: t("pack.failReasonInternal"),
+	};
 
 	let statusValue: string;
 	if (snapshot === null && live.status === "idle") {
@@ -213,12 +237,28 @@ export default function OfflinePackSection({
 			: (snapshot.installedVersion ?? t("pack.packNotInstalled"));
 
 	const action = actionFor(effective);
+	const canCancel = effective === "downloading" || effective === "verifying";
 	const actionLabel =
 		action === "retry"
 			? t("pack.packRetryDownload")
 			: action === "repair"
 				? t("pack.packRepairPack")
 				: t("pack.downloadOfflineEngine");
+
+	let helpText: string | null = null;
+	if (effective === "missing" || effective === "idle") {
+		helpText = t("pack.neededDescription");
+	} else if (
+		effective === "downloading" ||
+		effective === "verifying" ||
+		effective === "worker-starting"
+	) {
+		helpText = t("pack.waitingForPack");
+	} else if (effective === "corrupt") {
+		helpText = t("pack.failReasonHashMismatch");
+	} else if (effective === "failed" && live.failureReason !== null) {
+		helpText = failureCopy[live.failureReason] ?? null;
+	}
 
 	if (
 		![title, statusLabel, versionLabel].some((l) =>
@@ -243,18 +283,39 @@ export default function OfflinePackSection({
 				{isVisible(versionLabel, undefined, title) && (
 					<ReadonlyRow label={versionLabel} value={versionValue} />
 				)}
-				{action !== null && (
+				{(action !== null || canCancel) && (
 					<div className="flex flex-wrap items-center justify-end gap-2 p-4">
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => void onAction()}
-							disabled={actionBusy}
-							aria-label={t("pack.downloadOfflineEngineAria")}
-						>
-							{actionBusy ? t("pack.downloadOfflineEngineBusy") : actionLabel}
-						</Button>
+						{action !== null && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => void onAction()}
+								disabled={actionBusy}
+								aria-label={t("pack.downloadOfflineEngineAria")}
+							>
+								{actionBusy ? t("pack.downloadOfflineEngineBusy") : actionLabel}
+							</Button>
+						)}
+						{canCancel && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => void onCancel()}
+								aria-label={t("pack.cancel")}
+							>
+								{t("pack.cancel")}
+							</Button>
+						)}
 					</div>
+				)}
+				{helpText !== null && (
+					<p
+						role="status"
+						aria-live="polite"
+						className="px-4 py-3 text-xs-plus text-muted-foreground"
+					>
+						{helpText}
+					</p>
 				)}
 			</SettingsSection>
 		</div>

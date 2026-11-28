@@ -383,6 +383,11 @@ export interface CheckPackUpdateRequest {
 	data?: Record<string, unknown>;
 }
 
+/** Instant control: stop the active pack transfer at the next chunk. */
+export interface CancelPackDownloadRequest {
+	type: "cancel_offline_pack_download";
+}
+
 // One-shot screenshot beta (Windows-only): region capture attached
 // to the active recording. `cycle_id` is minted by the renderer per
 // recording (`mintScreenshotCycleId` in `lib/screenshot.ts`); `rect`
@@ -588,6 +593,7 @@ export type PythonRequest =
 	| OnboardingSkipRequest
 	| OnboardingStartRequest
 	| CheckPackUpdateRequest
+	| CancelPackDownloadRequest
 	| MediaTranscribeStartRequest
 	| MediaTranscribeCancelRequest
 	| MediaTranscribeStatusRequest
