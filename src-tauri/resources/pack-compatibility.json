@@ -1,0 +1,13 @@
+{
+  "app_version": "1.0.0",
+  "pack_version": "1",
+  "min_proto_version": 1,
+  "app_compatibility": {
+    "min_app_version": "1.0.0"
+  },
+  "components": {},
+  "worker_protocol_version": 1,
+  "contract_version": 0,
+  "manifest_sha256": "",
+  "_comment": "Dev placeholder only; the Windows build workflow overwrites this from the published pack manifest before the bundle gate runs."
+}

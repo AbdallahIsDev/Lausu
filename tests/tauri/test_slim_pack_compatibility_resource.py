@@ -14,3 +14,5 @@ def test_slim_config_stages_pack_compatibility_metadata() -> None:
     resources = config["bundle"]["resources"]
     assert "resources/pack-compatibility.json" in resources
     assert "resources/transcribe-cpp" in resources
+    # Dev builds read this resource too; CI overwrites it with derived data.
+    assert (ROOT / "src-tauri" / "resources" / "pack-compatibility.json").is_file()
