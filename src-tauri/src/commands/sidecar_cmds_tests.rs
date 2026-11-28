@@ -290,6 +290,7 @@ fn test_allowed_commands_exact_snapshot() {
         "add_trusted_endpoint",
         "cancel_cuda_download",
         "cancel_model_download",
+        "cancel_offline_pack_download",
         "chat_listen_start",
         "chat_listen_stop",
         "chat_reset",

@@ -51,6 +51,7 @@
     ],
     "resources": [
       "resources/transcribe-cpp",
+      "resources/pack-compatibility.json",
       "../docs/THIRD_PARTY_NOTICES.md",
       "resources/native/windows-key-listener.exe",
       "icons/tray/"

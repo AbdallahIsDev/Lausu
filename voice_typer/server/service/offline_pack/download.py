@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 import hmac
 import logging
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from .core import (
     OFFLINE_PACK_RATE_LIMIT_BACKOFF_S,
     OFFLINE_PACK_RATE_LIMIT_MAX_ATTEMPTS,
     OfflinePackDiskFullError,
+    OfflinePackDownloadCancelledError,
     OfflinePackRateLimitError,
 )
 from .events import _publish_event, publish_download_failure
@@ -42,10 +44,13 @@ def download_offline_pack_with_resume(
     event_bus: ModuleType | None = None,
     http_get: Callable[..., dict] | None = None,
     chunk_bytes: int = 1 << 20,
+    cancel_event: threading.Event | None = None,
 ) -> bool:
     """Download *url* to *dest*, resuming from a partial file if present."""
     if http_get is None:
         http_get = _http_get_streaming
+    if cancel_event is not None and cancel_event.is_set():
+        raise OfflinePackDownloadCancelledError(version)
     assert_offline_pack_url_allowed(url)
     # Ensure the pack directory exists before opening the partial —
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -152,6 +157,7 @@ def download_offline_pack_with_resume(
                 event_bus=event_bus,
                 chunk_bytes=chunk_bytes,
                 attempt=attempt,
+                cancel_event=cancel_event,
             )
         except OfflinePackDiskFullError:
             # §8.9: the ``with dest.open(...)`` block inside the
@@ -221,14 +227,19 @@ def _stream_response_to_disk(
     event_bus: ModuleType | None,
     chunk_bytes: int,
     attempt: int,
+    cancel_event: threading.Event | None = None,
 ) -> int:
     """``offline_pack_download_progress`` events. Raises"""
+    cancelled = False
     with dest.open("ab" if offset > 0 else "wb") as fh:
         last_progress = time.monotonic()
         last_bytes = downloaded_bytes
         chunk_iter = resp["iter_chunks"](chunk_bytes)
         try:
             for chunk in chunk_iter:
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                    break
                 try:
                     fh.write(chunk)
                 except OSError as exc:
@@ -272,6 +283,10 @@ def _stream_response_to_disk(
             if close is not None:
                 with contextlib.suppress(Exception):
                     close()
+    if cancelled:
+        with contextlib.suppress(OSError):
+            dest.unlink()
+        raise OfflinePackDownloadCancelledError(version)
     return downloaded_bytes
 
 

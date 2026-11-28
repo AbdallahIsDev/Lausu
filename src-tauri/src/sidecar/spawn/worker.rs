@@ -1,6 +1,7 @@
 use crate::platform::worker_path::{
-    check_pack_manifest_for_exe, pack_version, PackProtoStatus, HOST_MIN_PROTO_VERSION,
-    HOST_PROTO_VERSION, WORKER_BIN_BASE_NAME,
+    check_pack_manifest_for_exe, check_pack_proto, pack_dir_from_env, pack_version,
+    parse_pack_min_proto_version, worker_exe_path_from_env, PackProtoStatus, WorkerPathEnv,
+    HOST_MIN_PROTO_VERSION, HOST_PROTO_VERSION, PACK_MANIFEST_FILE_NAME, WORKER_BIN_BASE_NAME,
 };
 use crate::state::SidecarHandle;
 use crate::state::WorkerState;
@@ -88,6 +89,141 @@ pub(crate) fn classify_worker_launch_target(
     }
 }
 
+/// Live pack-root environment. The platform helper owns all path shapes;
+/// only the thin env read lives here. Read fresh on every call so an
+/// install (or a test env change) is never hidden by a cached bundle.
+fn live_worker_path_env() -> WorkerPathEnv {
+    fn leak(s: String) -> &'static str {
+        Box::leak(s.into_boxed_str())
+    }
+    #[cfg(target_os = "windows")]
+    let home = std::env::var("USERPROFILE")
+        .ok()
+        .or_else(|| std::env::var("HOME").ok());
+    #[cfg(not(target_os = "windows"))]
+    let home = std::env::var("HOME").ok();
+    let env = WorkerPathEnv {
+        home: home.map(leak),
+        local_appdata: std::env::var("LOCALAPPDATA").ok().map(leak),
+        appdata: std::env::var("APPDATA").ok().map(leak),
+        xdg_data_home: std::env::var("XDG_DATA_HOME").ok().map(leak),
+        voice_typer_config_dir: std::env::var("VOICE_TYPER_CONFIG_DIR").ok().map(leak),
+    };
+    env
+}
+
+fn safe_pack_version(value: &str) -> bool {
+    let mut chars = value.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_alphanumeric() => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+fn version_parts(value: &str) -> Vec<u64> {
+    let trimmed = value
+        .trim_start_matches(['v', 'V'])
+        .split('-')
+        .next()
+        .unwrap_or("");
+    trimmed
+        .split('.')
+        .map(|part| part.parse::<u64>().unwrap_or(0))
+        .collect()
+}
+
+fn version_is_newer(candidate: &str, current: &str) -> bool {
+    let a = version_parts(candidate);
+    let b = version_parts(current);
+    let n = a.len().max(b.len());
+    for i in 0..n {
+        let av = *a.get(i).unwrap_or(&0);
+        let bv = *b.get(i).unwrap_or(&0);
+        if av != bv {
+            return av > bv;
+        }
+    }
+    false
+}
+
+/// App-version window check for a manifest (legacy manifests are allowed).
+fn manifest_app_compatible(text: &str, app_version: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return false;
+    };
+    let Some(compat) = value.get("app_compatibility") else {
+        return true;
+    };
+    if !compat.is_object() {
+        return false;
+    }
+    if let Some(min) = compat.get("min_app_version").and_then(|v| v.as_str()) {
+        if version_is_newer(min, app_version) {
+            return false;
+        }
+    }
+    if let Some(max) = compat.get("max_app_version").and_then(|v| v.as_str()) {
+        if version_is_newer(app_version, max) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Resolve the installed pack version on EVERY call (no process-wide cache).
+///
+/// The host previously read `VOICE_TYPER_PACK_VERSION` through a `OnceLock`,
+/// so a pack installed after boot (first launch or N→N+1) was invisible
+/// until restart: the worker kept booting from version v1 while the new
+/// files sat one directory over. Scanning the shared pack root here is the
+/// same authoritative check the Python downloader uses; a dir counts only
+/// when its manifest parses and its protocol floor is supported.
+pub(crate) fn discover_installed_pack_version() -> Option<String> {
+    if let Ok(version) = std::env::var("VOICE_TYPER_PACK_VERSION") {
+        if safe_pack_version(&version) && !version.is_empty() {
+            return Some(version);
+        }
+    }
+    let base = pack_dir_from_env(live_worker_path_env());
+    let entries = std::fs::read_dir(base).ok()?;
+    let mut best: Option<String> = None;
+    for entry in entries.flatten() {
+        if !entry.path().is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.ends_with(".new") || name.ends_with(".trash") || !safe_pack_version(&name) {
+            continue;
+        }
+        let manifest = entry.path().join(PACK_MANIFEST_FILE_NAME);
+        let Ok(text) = std::fs::read_to_string(manifest) else {
+            continue;
+        };
+        if !matches!(
+            check_pack_proto(parse_pack_min_proto_version(&text)),
+            PackProtoStatus::Match { .. }
+        ) || !manifest_app_compatible(&text, env!("CARGO_PKG_VERSION"))
+        {
+            continue;
+        }
+        let newer = match best.as_ref() {
+            None => true,
+            Some(current) => version_is_newer(&name, current),
+        };
+        if newer {
+            best = Some(name);
+        }
+    }
+    best
+}
+
+/// Fresh worker exe path from the CURRENTLY installed pack.
+pub(crate) fn live_worker_exe_path() -> Option<std::path::PathBuf> {
+    let version = discover_installed_pack_version()?;
+    Some(worker_exe_path_from_env(live_worker_path_env(), &version))
+}
+
 /// Bundled externalBin path: beside the host exe under the plain base
 /// name (the bundler strips the triple at install time, so the shell
 /// plugin joins the name verbatim). Mirrors the plugin's `deps/`
@@ -112,8 +248,8 @@ fn bundled_worker_present() -> bool {
 }
 
 fn pack_worker_exe_present() -> Option<std::path::PathBuf> {
-    let path = crate::platform::worker_path::worker_exe_path();
-    path.exists().then(|| path.to_path_buf())
+    let path = live_worker_exe_path()?;
+    path.exists().then_some(path)
 }
 
 fn resolve_worker_launch_target() -> WorkerLaunchTarget {
@@ -335,7 +471,8 @@ pub(crate) async fn start_worker_if_ready(app_handle: &tauri::AppHandle, state: 
                         "[WORKER-INIT] refusing stale pack (min_proto_version={min_proto_version}, \
                          host supports {HOST_MIN_PROTO_VERSION}..={HOST_PROTO_VERSION}): outdated signal emitted"
                     );
-                    relay_pack_outdated_to_sidecar(app_handle, &pack_version(), min_proto_version);
+                    let installed = discover_installed_pack_version().unwrap_or_else(pack_version);
+                    relay_pack_outdated_to_sidecar(app_handle, &installed, min_proto_version);
                     state.respawn_in_progress.store(false, Ordering::SeqCst);
                     return;
                 }
@@ -348,6 +485,9 @@ pub(crate) async fn start_worker_if_ready(app_handle: &tauri::AppHandle, state: 
                 }
             }
         }
+    }
+    if let Some(version) = discover_installed_pack_version() {
+        state.set_active_pack_version(version);
     }
     initialize_worker(app_handle, state.clone()).await;
     state.respawn_in_progress.store(false, Ordering::SeqCst);
@@ -504,7 +644,14 @@ pub(crate) fn relay_worker_started_to_sidecar(app: &tauri::AppHandle, pid: Optio
             return;
         }
     };
-    let version = crate::platform::worker_path::pack_version();
+    // Report the pack that was actually selected for THIS spawn. The
+    // spawn-time snapshot wins; only a missing snapshot falls back to a
+    // fresh scan, and the cached env default is the last resort.
+    let version = app
+        .state::<Arc<WorkerState>>()
+        .active_pack_version()
+        .or_else(discover_installed_pack_version)
+        .unwrap_or_else(pack_version);
     let state: tauri::State<'_, Arc<SidecarState>> = app.state();
     let state = state.inner().clone();
     if send_worker_started_frame(&state, pid, &version, port).is_some() {

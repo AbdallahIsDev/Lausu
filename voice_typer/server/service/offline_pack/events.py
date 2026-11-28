@@ -37,9 +37,11 @@ PACK_FAILURE_REASONS: frozenset[str] = frozenset(
         "rate_limited",
         "disk_full",
         "locked",
+        "incompatible_version",
         "sha256_mismatch",
         "install_failed",
         "io_error",
+        "cancelled",
         "internal_error",
     }
 )

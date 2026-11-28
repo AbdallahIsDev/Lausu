@@ -19,6 +19,126 @@
 
 use super::*;
 
+// ── live pack discovery (no restart after install) ───────────────────
+
+static PACK_DISCOVERY_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+struct EnvGuard {
+    localappdata: Option<std::ffi::OsString>,
+    pack_version: Option<std::ffi::OsString>,
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        match self.localappdata.take() {
+            Some(value) => std::env::set_var("LOCALAPPDATA", value),
+            None => std::env::remove_var("LOCALAPPDATA"),
+        }
+        match self.pack_version.take() {
+            Some(value) => std::env::set_var("VOICE_TYPER_PACK_VERSION", value),
+            None => std::env::remove_var("VOICE_TYPER_PACK_VERSION"),
+        }
+    }
+}
+
+fn pack_root_env(root: &std::path::Path) -> (EnvGuard, std::path::PathBuf) {
+    let guard = EnvGuard {
+        localappdata: std::env::var_os("LOCALAPPDATA"),
+        pack_version: std::env::var_os("VOICE_TYPER_PACK_VERSION"),
+    };
+    std::env::set_var("LOCALAPPDATA", root);
+    // An empty override is filtered exactly like an unset one.
+    std::env::set_var("VOICE_TYPER_PACK_VERSION", "");
+    let base = root
+        .join("lausu")
+        .join(crate::platform::worker_path::RUNTIME_PACK_DIR);
+    (guard, base)
+}
+
+fn write_pack(base: &std::path::Path, version: &str, proto: u32) {
+    let dir = base.join(version);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(PACK_MANIFEST_FILE_NAME),
+        format!(r#"{{"version":"{version}","min_proto_version":{proto}}}"#),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join(format!(
+            "{WORKER_BIN_BASE_NAME}-triple{}",
+            if cfg!(windows) { ".exe" } else { "" }
+        )),
+        b"worker",
+    )
+    .unwrap();
+}
+
+#[test]
+fn test_pack_version_is_rediscovered_after_mid_session_install() {
+    let _lock = PACK_DISCOVERY_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let root = std::env::temp_dir().join(format!("lausu-pack-discover-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (_guard, base) = pack_root_env(&root);
+
+    assert_eq!(discover_installed_pack_version(), None);
+    write_pack(&base, "1", 1);
+    assert_eq!(discover_installed_pack_version().as_deref(), Some("1"));
+    // Still the same process: installing v2 MUST be picked up without any
+    // host restart (the old OnceLock cache hid it for the whole session).
+    write_pack(&base, "2", 1);
+    assert_eq!(discover_installed_pack_version().as_deref(), Some("2"));
+    let live = live_worker_exe_path().expect("installed pack must yield a worker path");
+    assert!(
+        live.to_string_lossy().contains("2"),
+        "worker must launch from the newly installed pack, got {}",
+        live.display()
+    );
+
+    // Staging/trash dirs and an unsupported protocol never win.
+    write_pack(&base, "9.new", 1);
+    write_pack(&base, "8.trash", 1);
+    write_pack(&base, "99", 99);
+    assert_eq!(discover_installed_pack_version().as_deref(), Some("2"));
+    drop(_guard);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_pack_for_a_different_app_version_is_never_launched() {
+    let _lock = PACK_DISCOVERY_ENV_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let root = std::env::temp_dir().join(format!("lausu-pack-compat-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (_guard, base) = pack_root_env(&root);
+
+    write_pack(&base, "1", 1);
+    let incompatible = base.join("2");
+    std::fs::create_dir_all(&incompatible).unwrap();
+    std::fs::write(
+        incompatible.join(PACK_MANIFEST_FILE_NAME),
+        r#"{"version":"2","min_proto_version":1,"app_compatibility":{"max_app_version":"0.0.1"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        discover_installed_pack_version().as_deref(),
+        Some("1"),
+        "a pack whose app window excludes this build must not be launched"
+    );
+    drop(_guard);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn test_version_is_newer_matches_dotted_pack_versions() {
+    assert!(version_is_newer("2", "1"));
+    assert!(version_is_newer("1.2.1", "1.2"));
+    assert!(!version_is_newer("1.2", "1.2.0"));
+    assert!(!version_is_newer("v1", "1"));
+}
+
 // ── classify_worker_launch_target ─────────────────────────────
 
 /// Pack copy wins when present, even alongside a bundled binary (the

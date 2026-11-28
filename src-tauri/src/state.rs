@@ -193,6 +193,10 @@ pub(crate) struct WorkerState {
     pub(crate) auth_token: OnceLock<String>,
     /// Single-instance lock path; stale lock detected via PID check.
     pub(crate) lock_file_path: OnceLock<std::path::PathBuf>,
+    /// Pack version actually selected for the current worker spawn. Kept
+    /// here so the post-spawn relay reports the spawned pack even if a
+    /// newer one lands while the handshake is in flight.
+    pub(crate) active_pack_version: Mutex<Option<String>>,
 }
 
 impl WorkerState {
@@ -211,7 +215,18 @@ impl WorkerState {
             shutdown_notify: Notify::new(),
             auth_token: OnceLock::new(),
             lock_file_path: OnceLock::new(),
+            active_pack_version: Mutex::new(None),
         }
+    }
+
+    /// Record the pack version chosen for this spawn generation.
+    pub(crate) fn set_active_pack_version(&self, version: String) {
+        *lock(&self.active_pack_version) = Some(version);
+    }
+
+    /// Pack version the live worker was launched from (E8: `None` = unknown).
+    pub(crate) fn active_pack_version(&self) -> Option<String> {
+        lock(&self.active_pack_version).clone()
     }
 }
 

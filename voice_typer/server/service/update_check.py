@@ -56,8 +56,32 @@ class UpdateCheckResult(TypedDict, total=False):
     reason: str
 
 
+def _pack_is_compatible(manifest: OfflinePackManifest | None) -> bool:
+    """True when *manifest* is None-incompatible-free for this app build.
+
+    An app update past a pack's ``max_app_version`` (or a protocol bump)
+    makes the installed pack unusable, so the version scan must skip it
+    and the normal update path downloads a compatible pack again.
+    """
+    if manifest is None:
+        return False
+    try:
+        from voice_typer.server.ipc.protocol_version import PROTOCOL_VERSION
+
+        result = offline_pack.check_pack_compatibility(
+            manifest,
+            offline_pack.current_app_version(),
+            host_min_proto_version=PROTOCOL_VERSION,
+            host_proto_version=PROTOCOL_VERSION,
+        )
+        return bool(result["compatible"])
+    except Exception:  # fail-closed: never claim an unverified pack is usable
+        log.debug("[UPDATE] pack compatibility check failed", exc_info=True)
+        return False
+
+
 def _local_offline_pack_version(root: Path | None = None) -> str | None:
-    """Return the locally-installed pack version, or ``None`` if none."""
+    """Return the locally-installed COMPATIBLE pack version, or ``None``."""
     base = offline_pack._default_offline_pack_root() if root is None else root
     if not base.exists():
         return None
@@ -71,9 +95,18 @@ def _local_offline_pack_version(root: Path | None = None) -> str | None:
                 continue
             version = entry.name
             try:
-                if offline_pack.offline_pack_exists(version, root=root) and (
-                    best is None or is_newer_version(version, best)
-                ):
+                if not offline_pack.offline_pack_exists(version, root=root):
+                    continue
+                manifest = offline_pack.load_offline_pack_manifest(
+                    offline_pack.offline_pack_manifest_path(version, root=root)
+                )
+                if not _pack_is_compatible(manifest):
+                    log.info(
+                        "[UPDATE] installed pack %s is incompatible with this app build, ignoring it",
+                        version,
+                    )
+                    continue
+                if best is None or is_newer_version(version, best):
                     best = version
             except Exception:  # defensive: a single corrupt dir must not abort the scan
                 log.debug("[UPDATE] offline_pack_exists check failed for %s", version, exc_info=True)
@@ -86,12 +119,29 @@ def _local_offline_pack_version(root: Path | None = None) -> str | None:
 # Per-version in-flight download guard (§8.13 / §8.16).
 _ACTIVE_PACK_DOWNLOADS: set[str] = set()
 _ACTIVE_PACK_DOWNLOADS_LOCK = threading.Lock()
+# One cancel flag per check, shared by the IPC control command and the
+# background download thread (instant command, never holds the dispatch lock).
+_PACK_CANCEL_EVENT = threading.Event()
+_PACK_ACTIVE_VERSION: str | None = None
 
 
 def _fail_pack(event_bus: ModuleType | None, version: str, reason: str) -> None:
     """Surface a pre-download failure the transport itself cannot report."""
     offline_pack.publish_download_failure(event_bus, version, reason)
     offline_pack.record_download_failed(version)
+
+
+def cancel_pack_download(event_bus: ModuleType | None) -> bool:
+    """Flag the active pack transfer for cancellation at its next chunk."""
+    global _PACK_CANCEL_EVENT
+    with _ACTIVE_PACK_DOWNLOADS_LOCK:
+        event = _PACK_CANCEL_EVENT
+        version = _PACK_ACTIVE_VERSION
+    event.set()
+    if version is not None:
+        _fail_pack(event_bus, version, "cancelled")
+        return True
+    return False
 
 
 def _trigger_background_download(
@@ -102,8 +152,10 @@ def _trigger_background_download(
     event_bus: ModuleType | None,
     root: Path | None,
     http_get: Callable[..., Any] | None,
+    cancel_event: threading.Event,
 ) -> bool:
     """Trigger a background download of the pack via :mod:`pack`."""
+    global _PACK_ACTIVE_VERSION
     version = manifest["version"]
 
     # Always-on product decision: gate is a no-op; kept for call-site uniformity.
@@ -118,6 +170,7 @@ def _trigger_background_download(
             )
             return False
         _ACTIVE_PACK_DOWNLOADS.add(version)
+        _PACK_ACTIVE_VERSION = version
 
     # Everything that can still fail AFTER registration (mkdir on a full
     try:
@@ -135,7 +188,10 @@ def _trigger_background_download(
         dest.parent.mkdir(parents=True, exist_ok=True)
 
         def _bg() -> None:
+            global _PACK_ACTIVE_VERSION
             try:
+                if cancel_event.is_set():
+                    return
                 # §8.8 disk gate: refuse to even START a ~200 MB download
                 try:
                     offline_pack.check_offline_pack_disk_space(dest.parent)
@@ -160,6 +216,7 @@ def _trigger_background_download(
                             version=version,
                             event_bus=event_bus,
                             http_get=http_get,
+                            cancel_event=cancel_event,
                         )
                         if downloaded:
                             # Install stage: extract the verified archive
@@ -178,6 +235,8 @@ def _trigger_background_download(
                 except TimeoutError:
                     _fail_pack(event_bus, version, "locked")
                     return
+                except offline_pack.OfflinePackDownloadCancelledError:
+                    return
             except Exception:  # background thread must not propagate
                 # The transport/install stages publish their own failure
                 # events; log only here to avoid a duplicate toast.
@@ -189,6 +248,8 @@ def _trigger_background_download(
                 # Release the in-flight guard so a LATER trigger (or the next
                 with _ACTIVE_PACK_DOWNLOADS_LOCK:
                     _ACTIVE_PACK_DOWNLOADS.discard(version)
+                    if version == _PACK_ACTIVE_VERSION:
+                        _PACK_ACTIVE_VERSION = None
 
         thread = threading.Thread(
             target=_bg,
@@ -200,6 +261,8 @@ def _trigger_background_download(
         # Late failure AFTER registration (mkdir, thread spawn) —
         with _ACTIVE_PACK_DOWNLOADS_LOCK:
             _ACTIVE_PACK_DOWNLOADS.discard(version)
+            if version == _PACK_ACTIVE_VERSION:
+                _PACK_ACTIVE_VERSION = None
         raise
     log.info(
         "[UPDATE] background download started for pack %s from %s",
@@ -241,6 +304,7 @@ def check_offline_pack_update(
     import os
     import time
 
+    global _PACK_CANCEL_EVENT
     candidates = pack_manifest_url_candidates(manifest_url)
     url = candidates[0]
     is_default_candidates = manifest_url is None and not os.environ.get("VT_PACK_MANIFEST_URL")
@@ -287,6 +351,27 @@ def check_offline_pack_update(
         }
     url = fetched_url
 
+    if not _pack_is_compatible(remote_manifest):
+        # A pack built for a different app/protocol version must never be
+        # downloaded and installed: refuse with a machine-readable reason
+        # the renderer can turn into plain copy (no raw versions in UI).
+        remote_version = str(remote_manifest.get("version") or "")
+        log.error(
+            "[UPDATE] refusing remote pack %s: incompatible with this app build",
+            remote_version,
+        )
+        _fail_pack(event_bus, remote_version, "incompatible_version")
+        return {
+            "success": False,
+            "checked_at": int(time.time() * 1000),
+            "local_version": local_version,
+            "remote_version": remote_version or None,
+            "update_available": False,
+            "download_triggered": False,
+            "error": "remote pack incompatible with this app build",
+            "reason": "incompatible_version",
+        }
+
     remote_version = remote_manifest["version"]
     update_available = local_version is None or is_newer_version(remote_version, local_version)
 
@@ -316,6 +401,11 @@ def check_offline_pack_update(
     if not trigger_download:
         return result
 
+    with _ACTIVE_PACK_DOWNLOADS_LOCK:
+        if not _ACTIVE_PACK_DOWNLOADS:
+            _PACK_CANCEL_EVENT = threading.Event()
+        cancel_event = _PACK_CANCEL_EVENT
+
     try:
         download_started = _trigger_background_download(
             manifest=remote_manifest,
@@ -324,6 +414,7 @@ def check_offline_pack_update(
             event_bus=event_bus,
             root=root,
             http_get=http_get,
+            cancel_event=cancel_event,
         )
         result["download_triggered"] = download_started
     except Exception as exc:  # defensive: the download trigger must not abort the check
@@ -372,6 +463,20 @@ def handle_check_offline_pack_update_ipc(
     return dict(result)
 
 
+def handle_cancel_offline_pack_update_ipc(app: Any, data: dict | None) -> dict[str, Any]:
+    """Cancel the active runtime-pack transfer (instant IPC control command)."""
+    del data
+    event_bus: ModuleType | None = getattr(app, "event_bus", None) if app is not None else None
+    if event_bus is None and app is not None:
+        try:
+            from voice_typer.server import event_bus as _event_bus_module
+
+            event_bus = _event_bus_module
+        except ImportError:
+            pass
+    return {"cancelled": cancel_pack_download(event_bus)}
+
+
 __all__ = [
     "DEFAULT_OFFLINE_PACK_MANIFEST_URL",
     "ROLLING_OFFLINE_PACK_MANIFEST_URL",
@@ -380,6 +485,8 @@ __all__ = [
     "MAX_MANIFEST_BYTES",
     "UpdateCheckResult",
     "check_offline_pack_update",
+    "cancel_pack_download",
+    "handle_cancel_offline_pack_update_ipc",
     "fetch_remote_manifest",
     "handle_check_offline_pack_update_ipc",
     "is_newer_version",

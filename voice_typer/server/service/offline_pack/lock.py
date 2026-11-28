@@ -189,8 +189,11 @@ def _is_process_alive(pid: int) -> bool:
             # ``os.kill`` on Windows with signal 0 doesn't work; use
             import ctypes
 
+            from voice_typer.server.clipboard_target_safety.win32_signatures import configure_process_signatures
+
             process_query_limited_information = 0x1000
             kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            configure_process_signatures(kernel32, ctypes.windll.advapi32)
             h = kernel32.OpenProcess(process_query_limited_information, False, pid)
             if not h:
                 return False

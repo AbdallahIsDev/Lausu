@@ -189,9 +189,20 @@ class TranslationService:
     def __init__(self, config: Any) -> None:
         self.config = config
         self.spec = resolve_spec(str(getattr(config, "translation_model", "") or ""))
-        self.runtime_path = resolve_runtime_path(config)
+        self._runtime_candidates = translation_paths.resolve_runtime_candidates(config)
+        if not self._runtime_candidates:
+            raise TranslationError(
+                f"translation runtime not installed; bundle {translation_paths.RUNTIME_BASENAME} "
+                f"in the runtime pack or set {translation_paths.RUNTIME_ENV}"
+            )
+        first = self._runtime_candidates[0]
+        self.runtime_path = first.path
+        self.runtime_variant = first.variant
         self.model_path = resolve_model_path(config)
-        self.gpu_enabled = bool(getattr(config, "translation_gpu_enabled", True))
+        # A CPU-only build cannot serve -ngl 99; the effective mode follows
+        # the binary actually selected, never the requested setting (C-UI-15).
+        self._gpu_requested = bool(getattr(config, "translation_gpu_enabled", True))
+        self.gpu_enabled = self._gpu_requested and first.variant != "cpu"
         self.glossary = str(getattr(config, "translation_glossary", "") or "")
         self._runtime: RuntimeServer | None = None
         # One model process with one request slot: serialize the HTTP calls and
@@ -233,9 +244,29 @@ class TranslationService:
 
     def _ensure_runtime(self) -> RuntimeServer:
         with self._lock:
-            if self._runtime is None or not self._runtime.running:
-                self._runtime = RuntimeServer.start(self._spec(), timeout_s=180.0)
-            return self._runtime
+            runtime = self._runtime
+            if runtime is not None and runtime.running:
+                return runtime
+            last_exc: Exception | None = None
+            for candidate in self._runtime_candidates:
+                self.runtime_path = candidate.path
+                self.runtime_variant = candidate.variant
+                # A CPU build must never receive GPU-only flags.
+                self.gpu_enabled = self._gpu_requested and candidate.variant != "cpu"
+                try:
+                    runtime = RuntimeServer.start(self._spec(), timeout_s=180.0)
+                    self._runtime = runtime
+                    return runtime
+                except Exception as exc:
+                    last_exc = exc
+                    log.warning(
+                        "[TRANSLATE] runtime variant %s failed (%s); trying next installed variant",
+                        candidate.variant,
+                        exc,
+                    )
+            if last_exc is not None:
+                raise last_exc
+            raise TranslationError("no translation runtime variant could be started")
 
     def _complete(self, prompt: str, *, cancel_event: threading.Event | None = None) -> str:
         # Hold the lock for the whole request, not just runtime start, so a

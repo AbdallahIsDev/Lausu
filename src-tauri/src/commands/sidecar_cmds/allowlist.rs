@@ -134,6 +134,8 @@ pub(crate) fn allowed_commands() -> &'static HashSet<&'static str> {
             "transcribe_offline",
             // Auto-update: runtime-pack update check (GitHub API manifest).
             "check_offline_pack_update",
+            // Instant control: stop an in-flight pack transfer.
+            "cancel_offline_pack_download",
             // ADR-0023 universal media-to-text (URL ladder + local files
             // implemented; PO token / playlists / live capture Phase 2).
             "media_transcribe_start",

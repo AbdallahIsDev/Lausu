@@ -11,7 +11,7 @@ import platform
 import re
 import subprocess
 from pathlib import Path, PurePosixPath
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
 log = logging.getLogger(__name__)
 
@@ -24,13 +24,41 @@ class OfflinePackFileEntry(TypedDict):
     size: int
 
 
+class OfflinePackComponent(TypedDict):
+    """One component in a multi-component pack (optional v2 metadata)."""
+
+    version: str
+    files: list[str]
+    sha256: NotRequired[str]
+    size: NotRequired[int]
+
+
+class OfflinePackAppCompatibility(TypedDict, total=False):
+    """App-version window a pack supports (optional v2 metadata)."""
+
+    min_app_version: str
+    max_app_version: str
+
+
 class OfflinePackManifest(TypedDict):
-    """``pack-manifest.json`` schema (§4.6)."""
+    """``pack-manifest.json`` schema (§4.6 + component/compatibility v2)."""
 
     version: str
     sha256: str
     files: list[OfflinePackFileEntry]
     min_proto_version: int
+    # v2 fields are optional: legacy worker-only manifests stay valid.
+    components: NotRequired[dict[str, OfflinePackComponent]]
+    app_compatibility: NotRequired[OfflinePackAppCompatibility]
+    worker_protocol_version: NotRequired[int]
+    contract_version: NotRequired[int]
+
+
+class PackCompatibility(TypedDict):
+    """Result of checking a manifest against the running app + host."""
+
+    compatible: bool
+    reason: str
 
 
 # Pack size budget per §5.3: 180 MB compressed + 450 MB unpacked = 630 MB
@@ -54,6 +82,10 @@ OFFLINE_PACK_LOCK_POLL_S = 0.25
 
 # The manifest's ``version`` is interpolated RAW into pack paths
 _PACK_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+# Component/app version tags are compared as dotted numbers, never used as
+# path segments; keep the alphabet conservative but allow prerelease tags.
+_VERSION_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 
 
 class OfflinePackConsentRequiredError(RuntimeError):
@@ -86,6 +118,14 @@ class OfflinePackRateLimitError(RuntimeError):
         self.version = version
         self.reset_at = reset_at
         super().__init__(message)
+
+
+class OfflinePackDownloadCancelledError(RuntimeError):
+    """Raised at the next chunk when the user cancels an in-flight download."""
+
+    def __init__(self, version: str) -> None:
+        self.version = version
+        super().__init__(f"Offline pack download cancelled for {version}")
 
 
 def _default_offline_pack_root() -> Path:
@@ -136,6 +176,18 @@ def fallback_offline_pack_root() -> Path | None:
     if str(home) in ("", "."):
         return None
     return home / ".lausu" / "runtime-pack"
+
+
+def current_app_version() -> str:
+    """Running app version from package metadata (single source of truth)."""
+    try:
+        from voice_typer import __version__
+
+        version = str(__version__ or "")
+        return version if _VERSION_TAG_RE.fullmatch(version) else ""
+    except Exception:
+        log.debug("[PACK] app version unavailable", exc_info=True)
+        return ""
 
 
 def load_offline_pack_manifest(manifest_path: Path) -> OfflinePackManifest | None:
@@ -211,7 +263,119 @@ def validate_offline_pack_manifest_dict(
     if not isinstance(min_proto, int) or min_proto < 0:
         log.error("[PACK] FAIL CLOSED: manifest %s 'min_proto_version' invalid", source)
         return None
+
+    optional = ("components", "app_compatibility", "worker_protocol_version", "contract_version")
+    if not any(key in data for key in optional):
+        # Legacy worker-only manifest: no v2 metadata to validate.
+        return cast(OfflinePackManifest, data)
+
+    declared_names = {
+        entry["name"] for entry in files if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+    }
+    components = data.get("components")
+    if components is not None:
+        if not isinstance(components, dict) or not components:
+            log.error("[PACK] FAIL CLOSED: manifest %s 'components' is empty/missing", source)
+            return None
+        for name, component in components.items():
+            if not isinstance(name, str) or not _PACK_VERSION_RE.fullmatch(name):
+                log.error("[PACK] FAIL CLOSED: manifest %s component name %r invalid", source, name)
+                return None
+            if not isinstance(component, dict):
+                log.error("[PACK] FAIL CLOSED: manifest %s component %r not an object", source, name)
+                return None
+            version_tag = component.get("version")
+            if not isinstance(version_tag, str) or not _VERSION_TAG_RE.fullmatch(version_tag):
+                log.error("[PACK] FAIL CLOSED: manifest %s component %r version invalid", source, name)
+                return None
+            member_files = component.get("files")
+            if not isinstance(member_files, list) or not member_files:
+                log.error("[PACK] FAIL CLOSED: manifest %s component %r files empty/missing", source, name)
+                return None
+            for member in member_files:
+                if not isinstance(member, str) or not _safe_pack_member_name(member) or member not in declared_names:
+                    log.error(
+                        "[PACK] FAIL CLOSED: manifest %s component %r references unsafe/undeclared file %r",
+                        source,
+                        name,
+                        member,
+                    )
+                    return None
+            if "sha256" in component and (not isinstance(component["sha256"], str) or len(component["sha256"]) != 64):
+                log.error("[PACK] FAIL CLOSED: manifest %s component %r sha256 invalid", source, name)
+                return None
+            if "size" in component and (not isinstance(component["size"], int) or component["size"] < 0):
+                log.error("[PACK] FAIL CLOSED: manifest %s component %r size invalid", source, name)
+                return None
+
+    compat = data.get("app_compatibility")
+    if compat is not None:
+        if not isinstance(compat, dict) or not compat:
+            log.error("[PACK] FAIL CLOSED: manifest %s 'app_compatibility' empty/missing", source)
+            return None
+        for key in ("min_app_version", "max_app_version"):
+            if key in compat and (not isinstance(compat[key], str) or not _VERSION_TAG_RE.fullmatch(compat[key])):
+                log.error("[PACK] FAIL CLOSED: manifest %s '%s' invalid", source, key)
+                return None
+        if not any(key in compat for key in ("min_app_version", "max_app_version")):
+            log.error("[PACK] FAIL CLOSED: manifest %s 'app_compatibility' has no version", source)
+            return None
+
+    for key in ("worker_protocol_version", "contract_version"):
+        if key in data and (not isinstance(data[key], int) or data[key] < 0):
+            log.error("[PACK] FAIL CLOSED: manifest %s '%s' invalid", source, key)
+            return None
     return cast(OfflinePackManifest, data)
+
+
+def check_pack_compatibility(
+    manifest: OfflinePackManifest,
+    app_version: str,
+    *,
+    host_min_proto_version: int,
+    host_proto_version: int,
+) -> PackCompatibility:
+    """Check a validated manifest against the running app + host protocol.
+
+    Returns ``{"compatible": True, "reason": ""}`` only when every declared
+    constraint is satisfied. An app version too NEW for the pack (or too
+    OLD) is incompatible: the caller must refuse the pack and download a
+    compatible one instead. Legacy manifests with no v2 metadata stay
+    compatible with any app version (their protocol floor still applies).
+    """
+    from voice_typer.server.service.update_check_versions import _parse_version
+
+    min_proto = manifest.get("min_proto_version", 0)
+    worker_proto = manifest.get("worker_protocol_version", min_proto)
+    if not isinstance(min_proto, int) or not isinstance(worker_proto, int):
+        return {"compatible": False, "reason": "invalid_metadata"}
+    if min_proto > host_proto_version or worker_proto > host_proto_version:
+        return {"compatible": False, "reason": "protocol_mismatch"}
+    # A legacy manifest declares only a FLOOR (0 = "any host"). The host
+    # floor check applies only to v2 metadata that names the exact worker
+    # protocol, otherwise every legacy/fixture pack would be refused.
+    if "worker_protocol_version" in manifest and host_min_proto_version > worker_proto:
+        return {"compatible": False, "reason": "protocol_mismatch"}
+
+    compat = manifest.get("app_compatibility")
+    if not compat:
+        return {"compatible": True, "reason": ""}
+    if not app_version or not _VERSION_TAG_RE.fullmatch(app_version):
+        return {"compatible": False, "reason": "invalid_metadata"}
+    app_parts = _parse_version(app_version)
+    lower = compat.get("min_app_version")
+    upper = compat.get("max_app_version")
+    if lower:
+        low_parts = _parse_version(lower)
+        n = max(len(app_parts), len(low_parts))
+        if app_parts + (0,) * (n - len(app_parts)) < low_parts + (0,) * (n - len(low_parts)):
+            return {"compatible": False, "reason": "app_too_old"}
+    if upper:
+        up_parts = _parse_version(upper)
+        n = max(len(app_parts), len(up_parts))
+        if app_parts + (0,) * (n - len(app_parts)) > up_parts + (0,) * (n - len(up_parts)):
+            return {"compatible": False, "reason": "app_too_new"}
+    return {"compatible": True, "reason": ""}
 
 
 def _sha256_file(path: Path, *, chunk_bytes: int = 1 << 20) -> str:

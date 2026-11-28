@@ -481,3 +481,17 @@ class LifecycleMixin:
         resp["type"] = "ack"
         resp.setdefault("data", {}).update(result)
         return resp
+
+    def _handle_cancel_offline_pack_download(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope:
+        """Stop an in-flight pack transfer at the next chunk (instant command)."""
+        del data
+        try:
+            from voice_typer.server.service.update_check import handle_cancel_offline_pack_update_ipc
+
+            result = handle_cancel_offline_pack_update_ipc(self.app, None)
+        except Exception as exc:  # noqa: BLE001, IPC handlers must never raise
+            log.exception("[UPDATE] cancel_offline_pack_download IPC handler failed: %s", exc)
+            result = {"cancelled": False, "error": str(exc)}
+        resp["type"] = "ack"
+        resp.setdefault("data", {}).update(result)
+        return resp

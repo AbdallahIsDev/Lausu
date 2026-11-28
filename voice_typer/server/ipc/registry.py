@@ -80,6 +80,8 @@ _INSTANT_CONTROL_COMMANDS: frozenset[str] = frozenset(
         "cancel_model_download",
         # One atomic flag write on the install job's cancel event.
         "cancel_cuda_download",
+        # One atomic flag write on the pack transfer's cancel event.
+        "cancel_offline_pack_download",
     }
 )
 
@@ -214,6 +216,7 @@ _COMMAND_REGISTRY: dict[str, str] = {
     # Master plan §7.4 offline worker request; push pair is event_bus (not a command).
     "transcribe_offline": "_handle_transcribe_offline",
     "check_offline_pack_update": "_handle_check_offline_pack_update",
+    "cancel_offline_pack_download": "_handle_cancel_offline_pack_download",
     # ADR-0023 universal media-to-text (URL ladder + local files implemented;
     # PO token / playlists / live capture remain Phase 2).
     "media_transcribe_start": "_handle_media_transcribe_start",
