@@ -178,6 +178,9 @@ def test_runtime_resolver_prefers_pack_vulkan_then_cpu(tmp_path: Path, monkeypat
     _touch(pack / "vulkan" / translation_paths.RUNTIME_BASENAME)
     _touch(pack / "cpu" / translation_paths.RUNTIME_BASENAME)
     _touch(appdata / translation_paths.RUNTIME_BASENAME)
+    # This test asserts the resolver's own ordering; the global hermetic
+    # runtime seam must not inject its own `auto` candidate here.
+    monkeypatch.delenv(translation_paths.RUNTIME_ENV, raising=False)
     monkeypatch.setattr(translation_paths, "runtime_search_dirs", lambda: [pack, appdata])
 
     candidates = translation_paths.resolve_runtime_candidates(object())
