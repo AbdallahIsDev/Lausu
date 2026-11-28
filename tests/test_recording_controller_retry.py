@@ -4,6 +4,16 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _grant_local_mic_permission(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record-while-loading gate asks the OS before recording."""
+    from voice_typer.server import permissions
+
+    monkeypatch.setattr(permissions, "verify_microphone_accessible", lambda: None)
+
 
 def _make_controller_with_mock_app():
     """MagicMock app so all attribute reads succeed."""
@@ -16,6 +26,9 @@ def _make_controller_with_mock_app():
     app._cycle_id = "#test"
     # ``_busy_event.is_set()`` returns True → "not busy" (the toggle
     app._busy_event.is_set.return_value = True
+    app.config.model_size = "tiny.en"
+    app.config.asr_provider = ""
+    app.config.asr_backend = ""
     app.recorder.recording = False
     app.models.active_transcriber.return_value = None
     # ``app.models._model_load_thread`` is None, the loader already

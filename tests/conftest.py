@@ -9,6 +9,15 @@ from unittest.mock import MagicMock
 import pytest
 
 from tests.fixtures.cache_resets import clear_caches
+from tests.fixtures.environment_seams import (
+    FAKE_FREE_BYTES,
+    HOSTILE_FREE_BYTES,
+    hostile_enabled,
+    patch_free_disk_space,
+    patch_native_runtime,
+    patch_pack_root,
+    patch_translation_runtime,
+)
 from tests.fixtures.mock_modules import mock_module
 
 # ── Collection-time heavy-import mocks ──
@@ -85,6 +94,17 @@ def pytest_configure(config):
         "tests that assert the resolver's own behavior and never "
         "write (e.g. env-override resolution).",
     )
+    config.addinivalue_line(
+        "markers",
+        "real_disk: opt out of the fake free-disk-space seam. Only for "
+        "tests that assert the resolver's own behavior; low-disk tests "
+        "should patch_free_disk_space(free_bytes=...) explicitly instead.",
+    )
+    config.addinivalue_line(
+        "markers",
+        "real_pack_root: opt out of the tmp pack-root / native-runtime "
+        "seam. Only for tests that assert the discovery resolvers themselves.",
+    )
 
     try:
         from hypothesis import HealthCheck, settings
@@ -109,6 +129,12 @@ def pytest_addoption(parser):
         action="store_true",
         default=False,
         help="run slow tests (default: skipped)",
+    )
+    parser.addoption(
+        "--hostile-env",
+        action="store_true",
+        default=False,
+        help="simulate a nearly-full disk, no runtime pack and no native runtime",
     )
 
 
@@ -565,6 +591,29 @@ def _isolate_user_config_dir(tmp_path, monkeypatch, request):
     real_config_dir.cache_clear()
     yield
     real_config_dir.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_os_boundary_environment(tmp_path, monkeypatch, request):
+    """Every test sees a deterministic disk, pack and native-runtime layout.
+
+    The owner's machine has real packs, a real HF cache and a finite C: drive;
+    production gates read all three. Fakes live only at those OS boundaries.
+    ``--hostile-env`` (or VOICE_TYPER_TEST_HOSTILE_ENV=1) inverts the defaults
+    to find tests that bypass the seams. Opt-out markers apply only to normal
+    runs. Tests needing a specific LOW disk value or an installed pack call
+    ``patch_free_disk_space`` / ``patch_pack_root`` themselves.
+    """
+    hostile = hostile_enabled(request.config)
+    if hostile or not request.node.get_closest_marker("real_disk"):
+        patch_free_disk_space(
+            monkeypatch,
+            free_bytes=HOSTILE_FREE_BYTES if hostile else FAKE_FREE_BYTES,
+        )
+    if hostile or not request.node.get_closest_marker("real_pack_root"):
+        patch_pack_root(monkeypatch, tmp_path)
+        patch_native_runtime(monkeypatch, tmp_path, present=not hostile)
+        patch_translation_runtime(tmp_path, present=not hostile)
 
 
 @pytest.fixture(autouse=True)

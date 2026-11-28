@@ -11,6 +11,14 @@ import pytest
 from voice_typer.server.recording_controller import RecordingController
 
 
+@pytest.fixture(autouse=True)
+def _grant_local_mic_permission(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record-while-loading gate asks the OS before recording."""
+    from voice_typer.server import permissions
+
+    monkeypatch.setattr(permissions, "verify_microphone_accessible", lambda: None)
+
+
 def _make_controller() -> RecordingController:
     """Build a RecordingController with a fully-mocked app."""
     app = MagicMock()
@@ -28,6 +36,10 @@ def _make_controller() -> RecordingController:
     app.config.sample_rate = 16000
     app.config.bubble_behavior = "auto_hide"
     app.config.show_notifications = True
+    # A real local provider is required for the pre-mic gate to commit a start.
+    app.config.model_size = "tiny.en"
+    app.config.asr_provider = ""
+    app.config.asr_backend = ""
     app.models = MagicMock()
     app.models._model_load_thread = None
     app.models._pending_dictation = False

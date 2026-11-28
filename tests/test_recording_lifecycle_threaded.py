@@ -53,6 +53,11 @@ def _make_app_with_mock_recorder() -> MagicMock:
     app.config.voice_biometric_consent = True
     app.config.esc_cancel_enabled = False
     app.config.microphone = None
+    # The real pre-mic gate resolves the provider from config; a bare
+    # MagicMock reads as "no engine" and refuses before the start worker.
+    app.config.model_size = "tiny.en"
+    app.config.asr_provider = ""
+    app.config.asr_backend = ""
     app.tray = MagicMock(name="tray")
     app._waveform_bubble = MagicMock(name="bubble")
     app._duck_volume = MagicMock(name="duck_volume")
@@ -446,9 +451,7 @@ class TestRecordingStartFailureReason:
         assert "microphone permission" in notify_msg.lower(), (
             f"notification must carry the permission reason, got: {notify_msg!r}"
         )
-        app._waveform_bubble.apply_visibility.assert_called_with(
-            "permission_revoked", reason="permission-denied"
-        )
+        app._waveform_bubble.apply_visibility.assert_called_with("permission_revoked", reason="permission-denied")
 
     def test_no_input_device_surfaces_reason(self) -> None:
         """The \"No input device could be opened\" RuntimeError surfaces"""

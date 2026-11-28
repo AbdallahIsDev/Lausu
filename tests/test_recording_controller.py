@@ -254,6 +254,11 @@ class TestLifecycleLockSerialization:
         app._cycle_id = "#test"
         app.models._model_load_thread = None
         app.config.voice_biometric_consent = True
+        # The real pre-mic gate resolves the provider from config; a bare
+        # MagicMock reads as "no engine" and refuses before start().
+        app.config.model_size = "tiny.en"
+        app.config.asr_provider = ""
+        app.config.asr_backend = ""
         # Keep streaming out of this lock-reentrancy test.
         monkeypatch.setenv("VOICE_TYPER_STREAMING", "0")
 
