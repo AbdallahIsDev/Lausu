@@ -273,7 +273,10 @@ def _ensure_windows_single_instance(silent: bool = False):
     lp_mutex_attributes = ctypes.byref(sa) if sa is not None else None
 
     # Use CreateMutexW with bInitialOwner=True so WE own the handle.
+    from voice_typer.server.clipboard_target_safety.win32_signatures import configure_misc_signatures
+
     kernel32 = ctypes.windll.kernel32
+    configure_misc_signatures(ctypes.windll.user32, kernel32)
     mutex = kernel32.CreateMutexW(lp_mutex_attributes, True, mutex_name)
     last_error = kernel32.GetLastError()
 

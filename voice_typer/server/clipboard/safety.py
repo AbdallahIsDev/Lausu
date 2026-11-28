@@ -107,7 +107,15 @@ def _is_safe_paste_target_impl() -> bool:
     try:
         import ctypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import (
+            configure_process_signatures,
+            configure_window_signatures,
+        )
+
         user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        configure_process_signatures(kernel32, ctypes.windll.advapi32)
+        configure_window_signatures(user32, kernel32)
         # Fetch hwnd ONCE and pass to all helpers (avoids redundant
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
@@ -222,8 +230,15 @@ def _detect_focused_process_impl() -> str | None:
         import ctypes
         from ctypes import wintypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import (
+            configure_process_signatures,
+            configure_window_signatures,
+        )
+
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
+        configure_process_signatures(kernel32, ctypes.windll.advapi32)
+        configure_window_signatures(user32, kernel32)
 
         hwnd = user32.GetForegroundWindow()
         if not hwnd:

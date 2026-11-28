@@ -21,8 +21,11 @@ def is_ime_composing() -> bool:
     try:
         import ctypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_misc_signatures
+
         user32 = ctypes.windll.user32
         imm32 = ctypes.windll.imm32
+        configure_misc_signatures(user32, ctypes.windll.kernel32, imm32=imm32)
 
         hwnd = user32.GetForegroundWindow()
         if not hwnd:

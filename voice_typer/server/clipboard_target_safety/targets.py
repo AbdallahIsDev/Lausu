@@ -8,6 +8,16 @@ from typing import Any  # noqa: F401  (used in type hints)
 
 # ``_pkg`` is bound at module load time to the partial package object
 import voice_typer.server.clipboard_target_safety as _pkg
+from voice_typer.server.clipboard_target_safety.win32_signatures import win_error
+
+
+def _warn_once(key: str, message: str, *args: object) -> None:
+    """WARNING on the first occurrence of a Win32 failure, DEBUG after."""
+    if key in _pkg._PASTE_SAFETY_WARNED:
+        _pkg._log().debug(message, *args)
+        return
+    _pkg._PASTE_SAFETY_WARNED.add(key)
+    _pkg._log().warning(message, *args)
 
 
 def _get_we_elevated() -> bool:
@@ -25,15 +35,27 @@ def _get_we_elevated() -> bool:
         if not _pkg.is_windows():
             _pkg._WE_ELEVATED = False
             return _pkg._WE_ELEVATED
+        kernel32 = None
         try:
             import ctypes
             from ctypes import wintypes
 
+            from voice_typer.server.clipboard_target_safety.win32_signatures import configure_process_signatures
+
             kernel32 = ctypes.windll.kernel32
             advapi32 = ctypes.windll.advapi32
+            configure_process_signatures(kernel32, advapi32)
 
+            # GetCurrentProcess returns the pseudo-handle -1; an untyped
+            # call converts it to a 32-bit int and raises OverflowError.
+            our_process = kernel32.GetCurrentProcess()
             our_token = wintypes.HANDLE()
-            if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(our_token)):
+            if not advapi32.OpenProcessToken(our_process, 0x0008, ctypes.byref(our_token)):
+                _warn_once(
+                    "we-elevated-open-token",
+                    "[CLIPBOARD] cannot open own process token (win_error=%d), failing open (paste allowed)",
+                    win_error(kernel32),
+                )
                 _pkg._WE_ELEVATED = False
                 return _pkg._WE_ELEVATED
             try:
@@ -42,19 +64,28 @@ def _get_we_elevated() -> bool:
                 advapi32.GetTokenInformation(our_token, 20, None, 0, ctypes.byref(ret_len))
                 our_buf = ctypes.create_string_buffer(ret_len.value or 4)
                 if not advapi32.GetTokenInformation(
-                    our_token, 20, our_buf, ctypes.sizeof(our_buf), ctypes.byref(ret_len)
+                    our_token,
+                    20,
+                    our_buf,
+                    ctypes.sizeof(our_buf),
+                    ctypes.byref(ret_len),
                 ):
+                    _warn_once(
+                        "we-elevated-token-info",
+                        "[CLIPBOARD] cannot read own token elevation (win_error=%d), failing open (paste allowed)",
+                        win_error(kernel32),
+                    )
                     _pkg._WE_ELEVATED = False
                     return _pkg._WE_ELEVATED
                 _pkg._WE_ELEVATED = bool(ctypes.cast(our_buf, ctypes.POINTER(wintypes.DWORD))[0])
             finally:
                 kernel32.CloseHandle(our_token)
         except Exception as exc:
-            # Cached and called once per process, so a plain WARNING
-            _pkg._log().warning(
-                "[CLIPBOARD] _get_we_elevated failed: %s, failing open (paste allowed)",
+            _warn_once(
+                "we-elevated-api",
+                "[CLIPBOARD] elevation probe failed: %s (win_error=%s), failing open (paste allowed)",
                 exc,
-                exc_info=True,
+                win_error(kernel32) if kernel32 is not None else "n/a",
             )
             _pkg._WE_ELEVATED = False
         return _pkg._WE_ELEVATED
@@ -67,13 +98,21 @@ def _is_elevated_target(hwnd: int | None = None) -> bool:
     """
     if not _pkg.is_windows():
         return False
+    kernel32 = None
     try:
         import ctypes
         from ctypes import wintypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import (
+            configure_process_signatures,
+            configure_window_signatures,
+        )
+
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
         advapi32 = ctypes.windll.advapi32
+        configure_process_signatures(kernel32, advapi32)
+        configure_window_signatures(user32, kernel32)
 
         if hwnd is None:
             hwnd = user32.GetForegroundWindow()
@@ -91,27 +130,40 @@ def _is_elevated_target(hwnd: int | None = None) -> bool:
             return False
 
         try:
-            # Check if the target process is elevated
             token = wintypes.HANDLE()
             if not advapi32.OpenProcessToken(h_process, 0x0008, ctypes.byref(token)):
+                _warn_once(
+                    "target-open-token",
+                    "[CLIPBOARD] cannot open target token (pid=%d, win_error=%d), assuming not elevated",
+                    pid.value,
+                    win_error(kernel32),
+                )
                 return False
             try:
                 # TokenElevation = 20
                 ret_len = wintypes.DWORD()
                 advapi32.GetTokenInformation(token, 20, None, 0, ctypes.byref(ret_len))
                 buf = ctypes.create_string_buffer(ret_len.value or 4)
-                if not advapi32.GetTokenInformation(token, 20, buf, ctypes.sizeof(buf), ctypes.byref(ret_len)):
+                if not advapi32.GetTokenInformation(
+                    token,
+                    20,
+                    buf,
+                    ctypes.sizeof(buf),
+                    ctypes.byref(ret_len),
+                ):
+                    _warn_once(
+                        "target-token-info",
+                        "[CLIPBOARD] cannot read target elevation (pid=%d, win_error=%d), assuming not elevated",
+                        pid.value,
+                        win_error(kernel32),
+                    )
                     return False
-                # TOKEN_ELEVATION struct: DWORD TokenIsElevated
                 target_elevated = bool(ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0])
             finally:
                 kernel32.CloseHandle(token)
 
-            # Check if WE are elevated (cached, computed once).
-            we_elevated = _pkg._get_we_elevated()
-
-            # If target is elevated and we're not, warn
-            if target_elevated and not we_elevated:
+            # If target is elevated and we're not, refuse the paste.
+            if target_elevated and not _pkg._get_we_elevated():
                 _pkg._log().warning(
                     "[CLIPBOARD] Target window (pid=%d) is elevated but we are not, paste may fail due to UIPI",
                     pid.value,
@@ -121,8 +173,12 @@ def _is_elevated_target(hwnd: int | None = None) -> bool:
         finally:
             kernel32.CloseHandle(h_process)
     except Exception as exc:
-        # fail-closed, if the elevation check itself raises,
-        _pkg._log().warning("paste-safety check failed; failing closed: %s", exc)
+        _warn_once(
+            "elevated-target-api",
+            "paste-safety check failed: %s (win_error=%s), failing closed",
+            exc,
+            win_error(kernel32) if kernel32 is not None else "n/a",
+        )
         return True
 
 
@@ -133,7 +189,10 @@ def _focused_window_is_credential_dialog(hwnd: int | None = None) -> bool:
     try:
         import ctypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_window_signatures
+
         user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        configure_window_signatures(user32, ctypes.windll.kernel32)
         if hwnd is None:
             hwnd = user32.GetForegroundWindow()
         if not hwnd:

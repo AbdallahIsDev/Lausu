@@ -56,7 +56,11 @@ class Win32Clipboard:
     def __enter__(self):
         """Open the clipboard. Returns self."""
         try:
+            from voice_typer.server.clipboard_target_safety.win32_signatures import configure_clipboard_signatures
+
             user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
+            configure_clipboard_signatures(user32, kernel32)
             if user32.OpenClipboard(self._owner):
                 self._opened = True
             else:
@@ -99,7 +103,10 @@ class Win32Clipboard:
         if not _cb.is_windows():
             return 0
         try:
+            from voice_typer.server.clipboard_target_safety.win32_signatures import configure_clipboard_signatures
+
             user32 = ctypes.windll.user32
+            configure_clipboard_signatures(user32, ctypes.windll.kernel32)
             if hasattr(user32, "GetClipboardSequenceNumber"):
                 return user32.GetClipboardSequenceNumber()
         except (OSError, AttributeError):
@@ -158,8 +165,11 @@ def _win32_exclude_clipboard_from_monitoring() -> bool:
     if not _cb.is_windows():
         return False
     try:
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_clipboard_signatures
+
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
+        configure_clipboard_signatures(user32, kernel32)
 
         # Register the named format. ``RegisterClipboardFormatW``
         fmt = user32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")

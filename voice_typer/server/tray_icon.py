@@ -49,6 +49,9 @@ def _get_dpi_aware_icon_size() -> int:
         try:
             import ctypes
 
+            from voice_typer.server.clipboard_target_safety.win32_signatures import configure_misc_signatures
+
+            configure_misc_signatures(ctypes.windll.user32, ctypes.windll.kernel32, gdi32=ctypes.windll.gdi32)
             hdc = ctypes.windll.user32.GetDC(0)
             if hdc:
                 dpi = ctypes.windll.gdi32.GetDeviceCaps(hdc, 88)  # LOGPIXELSX

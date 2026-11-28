@@ -33,8 +33,11 @@ def _create_restrictive_security_attributes():
     try:
         from ctypes import wintypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_security_signatures
+
         advapi32 = ctypes.windll.advapi32
         kernel32 = ctypes.windll.kernel32
+        configure_security_signatures(advapi32, kernel32)
 
         # Win32 structs via ctypes; Sid is c_void_p (PSID).
         class SID_AND_ATTRIBUTES(ctypes.Structure):  # noqa: N801

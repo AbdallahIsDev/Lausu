@@ -60,8 +60,11 @@ def place_text_image_files(text: str, png_path: str | Path) -> bool:
     import ctypes
 
     try:
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_clipboard_signatures
+
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
+        configure_clipboard_signatures(user32, kernel32)
     except (AttributeError, OSError):
         return False
     opened = False

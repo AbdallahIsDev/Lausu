@@ -103,6 +103,10 @@ def bring_app_to_front() -> bool:
         import ctypes
         from ctypes import wintypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_misc_signatures
+
+        configure_misc_signatures(ctypes.windll.user32, ctypes.windll.kernel32)
+
         # Winlogon / UAC secure desktop: GetForegroundWindow returns 0
         fg_hwnd = ctypes.windll.user32.GetForegroundWindow()
         if not fg_hwnd:

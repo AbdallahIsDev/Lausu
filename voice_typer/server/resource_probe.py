@@ -265,8 +265,11 @@ def check_resources(*, logger: logging.Logger | None = None) -> None:
                         ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
                     ]
 
+                from voice_typer.server.clipboard_target_safety.win32_signatures import configure_misc_signatures
+
                 stat = _MEMORYSTATUSEX()
                 stat.dwLength = ctypes.sizeof(stat)
+                configure_misc_signatures(ctypes.windll.user32, ctypes.windll.kernel32)
                 ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat))
                 free_mb = stat.ullAvailPhys / (1024 * 1024)
         except Exception:

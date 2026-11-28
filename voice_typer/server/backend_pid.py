@@ -40,8 +40,11 @@ def _is_pid_alive(pid: int) -> bool:
             import ctypes
             from ctypes import wintypes
 
+            from voice_typer.server.clipboard_target_safety.win32_signatures import configure_process_signatures
+
             process_query_limited_information = 0x1000
             kernel32 = ctypes.windll.kernel32
+            configure_process_signatures(kernel32, ctypes.windll.advapi32)
             still_active = wintypes.DWORD()
             handle = kernel32.OpenProcess(
                 process_query_limited_information,

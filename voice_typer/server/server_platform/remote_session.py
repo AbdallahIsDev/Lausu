@@ -81,8 +81,11 @@ def _is_windows_remote_session() -> bool:
 
     # Secondary (): WTSQuerySessionInformation for WVD / Azure
     try:
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_remote_session_signatures
+
         wtsapi32 = ctypes.windll.wtsapi32
         kernel32 = ctypes.windll.kernel32
+        configure_remote_session_signatures(wtsapi32, kernel32, ctypes.windll.user32)
 
         # WTS_CURRENT_SESSION = -1 (the calling session).
         WTS_CURRENT_SESSION = -1  # noqa: N806

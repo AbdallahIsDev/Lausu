@@ -29,9 +29,7 @@ class StopTimeTargetSnapshot:
     pid: int | None = None
     process_name: str | None = None
     macos_pid: int | None = None
-    prefix_context: _PrefixContext = field(
-        default_factory=lambda: _PrefixContext(None, "unknown", False)
-    )
+    prefix_context: _PrefixContext = field(default_factory=lambda: _PrefixContext(None, "unknown", False))
 
 
 def _win32_foreground_target_info() -> tuple[int, int | None, str | None]:
@@ -40,8 +38,15 @@ def _win32_foreground_target_info() -> tuple[int, int | None, str | None]:
         import ctypes
         from ctypes import wintypes
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import (
+            configure_process_signatures,
+            configure_window_signatures,
+        )
+
         user32 = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
+        configure_process_signatures(kernel32, ctypes.windll.advapi32)
+        configure_window_signatures(user32, kernel32)
         raw_hwnd = user32.GetForegroundWindow()
         hwnd = int(raw_hwnd) if raw_hwnd else 0
         if not hwnd:

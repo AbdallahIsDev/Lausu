@@ -407,6 +407,9 @@ class PasteMixin:
             try:
                 import ctypes as _ctypes_mod
 
+                from voice_typer.server.clipboard_target_safety.win32_signatures import configure_window_signatures
+
+                configure_window_signatures(_ctypes_mod.windll.user32, _ctypes_mod.windll.kernel32)
                 safe_hwnd = _ctypes_mod.windll.user32.GetForegroundWindow()
             except Exception:
                 safe_hwnd = 0
@@ -430,6 +433,9 @@ class PasteMixin:
         try:
             import ctypes as _ctypes_mod
 
+            from voice_typer.server.clipboard_target_safety.win32_signatures import configure_window_signatures
+
+            configure_window_signatures(_ctypes_mod.windll.user32, _ctypes_mod.windll.kernel32)
             current_hwnd = _ctypes_mod.windll.user32.GetForegroundWindow()
         except Exception:
             return True  # fail open, can't re-fetch, safety check already ran

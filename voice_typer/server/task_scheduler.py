@@ -94,7 +94,10 @@ def _schtasks_elevated(args: list[str], *, timeout_ms: int = 60000) -> tuple[int
         sei.lpParameters = f'/c "{cmd_line}"'
         sei.nShow = sw_hide
 
+        from voice_typer.server.clipboard_target_safety.win32_signatures import configure_shell_signatures
+
         # parity with the non-elevated ``_schtasks`` helper
+        configure_shell_signatures(ctypes.windll.shell32, ctypes.windll.kernel32)
         if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)):
             err = ctypes.WinError()
             log.warning(

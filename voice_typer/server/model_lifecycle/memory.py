@@ -40,8 +40,11 @@ class _MemoryStatusEx(ctypes.Structure):
 
 
 def _windows_available_bytes() -> int | None:
+    from voice_typer.server.clipboard_target_safety.win32_signatures import configure_misc_signatures
+
     status = _MemoryStatusEx()
     status.dwLength = ctypes.sizeof(_MemoryStatusEx)
+    configure_misc_signatures(ctypes.windll.user32, ctypes.windll.kernel32)
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         return None
     return int(status.ullAvailPhys)

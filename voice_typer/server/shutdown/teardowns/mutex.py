@@ -17,6 +17,9 @@ def teardown_mutex_handle(controller) -> None:
             if is_windows():
                 import ctypes
 
+                from voice_typer.server.clipboard_target_safety.win32_signatures import configure_process_signatures
+
+                configure_process_signatures(ctypes.windll.kernel32, ctypes.windll.advapi32)
                 ctypes.windll.kernel32.CloseHandle(app._mutex_handle)
             else:
                 # POSIX: release the flock-based single-instance

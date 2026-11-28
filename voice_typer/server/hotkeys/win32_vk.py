@@ -182,11 +182,14 @@ def parse_hotkey_to_win32(hotkey_str: str) -> tuple[int | None, int] | None:
             try:
                 import ctypes
 
+                from voice_typer.server.clipboard_target_safety.win32_signatures import configure_misc_signatures
+
                 user32 = ctypes.windll.user32
+                configure_misc_signatures(user32, ctypes.windll.kernel32)
                 # Get the current keyboard layout
                 user32.GetKeyboardLayout(0)
                 # VkKeyScanW returns the VK code and shift state
-                vk_scan = user32.VkKeyScanW(ord(key_name))
+                vk_scan = user32.VkKeyScanW(key_name)
                 if vk_scan != -1:
                     vk = vk_scan & 0xFF
             except (OSError, AttributeError, ValueError):
