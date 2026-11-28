@@ -217,3 +217,13 @@ per-chunk translation not shipped) remain in force.
   text-to-speech keeps `[TTS]`. Delayed readiness is explained by measured cold
   file-cache reads (15.47 s for the 1.31 GB GGUF vs 0.15 s warm), not by runtime
   flags. Preloading on user intent, not at app start, remains the owner's rule.
+
+
+## Dated note — 2026-11-28 (Round 11)
+
+The Stage B runtime delivery decision changed: the translation runtime is now
+shipped inside the versioned runtime pack next to the worker, as both a Vulkan
+and a CPU variant selected at runtime, instead of relying on an app-data
+directory populated by hand. The manifest carries component versions and
+app-compatibility bounds; the model download remains consent-gated and
+unchanged. See `docs/design/runtime-delivery-options.md` §Round 11 for evidence.

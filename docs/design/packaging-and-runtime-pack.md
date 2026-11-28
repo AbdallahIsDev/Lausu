@@ -420,3 +420,41 @@ a settled product decision.
 Hardware hotkey → bubble → clipboard paste with local ASR remains UNVERIFIED:
 OS key injection is barred by C-HOOK-1 and no Tauri host window was driven.
 
+
+
+---
+
+## Round 11 — no-restart pickup, cancel and first-launch states (2026-11-28)
+
+A first install used to cache the pack version in a process-wide `OnceLock`, so
+the app needed a restart before the worker could start. The host now discovers
+the installed version per spawn and snapshots it into `WorkerState`; the relay
+publishes `worker_started` and `offline_pack_ready` from that snapshot. Result:
+download → verify → install → worker spawn → model load → decode happen in one
+process lifetime, for both first launch and an N→N+1 update. A failed install
+keeps the previous version usable; offline first launch retries on reconnect
+without a restart.
+
+The transfer now has an instant IPC control command
+`cancel_offline_pack_download`. It is in the Python registry's instant-control
+set, the Rust renderer allowlist and the TS request union (three allowlists stay
+in lockstep). The downloader checks the cancel flag at each chunk boundary,
+deletes the partial, and publishes reason `cancelled`; the sticky toast and the
+Settings card show a localized reason with Retry and a Cancel button. All eight
+locales carry the two new strings. A real-entry test drives
+`check_offline_pack_update` plus the IPC handler and proves the transfer stops
+and the partial disappears.
+
+Visible states now are: missing (what it is, ~118 MB, automatic), downloading
+(percent, speed, ETA, Cancel, Details), installing/verifying, ready, failed
+(specific reason + Retry). The Help line sits after the action row so starting
+or stopping a transfer never moves a button. Cancel was the last missing action
+from Round 10's first-launch audit.
+
+Hermetic tests: every test sees a fake 512 GiB disk, tmp pack root and tmp
+native/translation runtime; `--hostile-env` inverts those seams to find leaks.
+The production thresholds are unchanged (pack 630 MB, translator 1,752 MB,
+ASR up to 1,819 MB). The recorded failure cause for the owner's full run was
+real disk exhaustion: C: measured 10.28 GB free early in the round and 0.06 GB
+free later, after scratch cargo output on the same drive. Only agent-created
+scratch output was removed; no user artifact was touched.

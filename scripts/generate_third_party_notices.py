@@ -1363,6 +1363,36 @@ COMPONENTS: tuple[Component, ...] = (
         "Upstream https://github.com/ggml-org/ggml",
     ),
     Component(
+        "llama.cpp Vulkan runtime (translation)",
+        "b12521",
+        "MIT",
+        "Copyright (c) 2023-2026 ggml authors and llama.cpp contributors",
+        "MIT",
+        detail="Windows x64 translation runtime shipped inside the runtime pack under "
+        "translation/vulkan/ and translation/cpu/. Pinned in scripts/llama-vulkan-win64.json "
+        "and scripts/llama-cpu-win64.json; source offer "
+        "https://github.com/ggml-org/llama.cpp/tree/b12521",
+    ),
+    Component(
+        "ggml (llama.cpp runtime)",
+        "b12521 runtime",
+        "MIT",
+        "Copyright (c) 2023-2026 ggml authors",
+        "MIT",
+        detail="ggml.dll, ggml-base.dll, ggml-vulkan.dll and the CPU backend DLLs staged with "
+        "llama-server.exe. Upstream https://github.com/ggml-org/ggml",
+    ),
+    Component(
+        "LLVM OpenMP (libomp.dll)",
+        "per llama.cpp b12521",
+        "Apache-2.0 WITH LLVM-exception",
+        "Copyright (c) 2003-2026 University of Illinois at Urbana-Champaign",
+        "Apache-2.0",
+        "UNVERIFIED",
+        detail="Shipped beside llama-server.exe in the pinned llama.cpp runtime; no full local "
+        "license-text file was available. Upstream https://openmp.llvm.org/",
+    ),
+    Component(
         "miniz (vendored in transcribe.cpp)",
         "3.0.2",
         "MIT",

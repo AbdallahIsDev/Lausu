@@ -44,6 +44,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.build.assemble_runtime_pack import is_stub_worker  # noqa: E402
+from scripts.build.check_pack_compatibility import compare_manifest_to_metadata  # noqa: E402
+
 DEFAULT_TARGET = "x86_64-pc-windows-msvc"
 FFMPEG_EXE = f"ffmpeg-{DEFAULT_TARGET}.exe"
 FFPROBE_EXE = f"ffprobe-{DEFAULT_TARGET}.exe"
@@ -238,15 +244,29 @@ def check_transcribe_cpp_bundle(
                 f"stub marker {TRANSCRIBE_STUB_MARKER.decode()} in staged "
                 f"transcribe.cpp file {path.name}; a placeholder must never ship"
             )
-    gpl = sorted(
-        {path.name for path in complete.iterdir() if path.is_file() and _is_gpl_dll_name(path.name)}
-    )
+    gpl = sorted({path.name for path in complete.iterdir() if path.is_file() and _is_gpl_dll_name(path.name)})
     if gpl:
         raise BundleVerificationError(f"GPL-named DLLs in transcribe.cpp bundle: {', '.join(gpl)}")
     return [
         f"transcribe.cpp native bundle complete at {complete} ({len(required)} pinned files)",
         "transcribe.cpp bundle has no avcodec*/libx264*/libx265* DLLs",
         "transcribe.cpp bundle has no stub placeholder marker",
+    ]
+
+
+def check_pack_compatibility_bundle(manifest_path: Path, metadata_path: Path) -> list[str]:
+    """Hard gate: the installer's derived metadata must equal the published pack."""
+    try:
+        manifest_bytes = Path(manifest_path).read_bytes()
+        metadata = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
+        problems = compare_manifest_to_metadata(manifest_bytes, metadata)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        raise BundleVerificationError(f"pack compatibility inputs unreadable: {exc}") from exc
+    if problems:
+        raise BundleVerificationError("pack compatibility mismatch:\n  - " + "\n  - ".join(problems))
+    return [
+        f"pack compatibility metadata matches published manifest "
+        f"(app={metadata['app_version']}, pack={metadata['pack_version']})"
     ]
 
 
@@ -550,6 +570,12 @@ def write_summary(
 
     worker = REPO_ROOT / "src-tauri" / "bin" / f"lausu-worker-{target}.exe"
     ffmpeg = REPO_ROOT / "src-tauri" / "bin" / f"ffmpeg-{target}.exe"
+    if worker.is_file() and is_stub_worker(worker):
+        worker_label = f"worker build stub (NOT shipped in slim pack) ({size(worker)})"
+    elif worker.is_file():
+        worker_label = f"real worker exe (NOT shipped in slim pack) ({size(worker)})"
+    else:
+        worker_label = "worker exe: not present / not in slim bundle"
     lines = [
         "## Windows bundle verification gate",
         "",
@@ -558,7 +584,7 @@ def write_summary(
         f"| NSIS installer | {size(nsis)} |",
         f"| MSI installer | {size(msi)} |",
         f"| frozen sidecar | {size(sidecar)} |",
-        f"| worker exe | {size(worker) if worker.is_file() else 'not in slim bundle'} |",
+        f"| {worker_label} | — |",
         f"| ffmpeg exe | {size(ffmpeg)} |",
         "",
         "### Hard checks passed",
@@ -648,6 +674,39 @@ def self_test() -> int:
             pass
         else:
             raise AssertionError("empty extraction dir must fail under ENFORCE=1")
+    from scripts.build.write_pack_compatibility import build_metadata
+
+    fake_manifest = {
+        "version": "9",
+        "sha256": "0" * 64,
+        "files": [
+            {"name": "lausu-worker-x86_64-pc-windows-msvc.exe", "sha256": "0" * 64, "size": 1},
+            {"name": "translation/vulkan/llama-server.exe", "sha256": "0" * 64, "size": 1},
+        ],
+        "min_proto_version": 1,
+        "components": {
+            "worker": {
+                "version": "1.0.0",
+                "files": ["lausu-worker-x86_64-pc-windows-msvc.exe"],
+            },
+            "translation": {"version": "b12521", "files": ["translation/vulkan/llama-server.exe"]},
+        },
+        "app_compatibility": {"min_app_version": "1.0.0"},
+        "worker_protocol_version": 1,
+        "contract_version": 1,
+    }
+    raw = json.dumps(fake_manifest).encode("utf-8")
+    metadata = build_metadata(raw, "1.0.0")
+    assert compare_manifest_to_metadata(raw, metadata) == []
+    metadata["pack_version"] = "8"
+    assert compare_manifest_to_metadata(raw, metadata), "a pack-version drift must fail the gate"
+    with tempfile.TemporaryDirectory() as tmp:
+        stub = Path(tmp) / "stub.exe"
+        stub.write_bytes(b"STUB: not a real sidecar (worker)")
+        assert is_stub_worker(stub)
+        real = Path(tmp) / "real.exe"
+        real.write_bytes(b"MZ" + b"\0" * (1024 * 1024))
+        assert not is_stub_worker(real)
     print("verify_windows_bundle.py self-test: PASS", flush=True)
     return 0
 
@@ -660,6 +719,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nsis", type=Path)
     parser.add_argument("--msi", type=Path)
     parser.add_argument("--summary", type=Path)
+    parser.add_argument("--pack-manifest", type=Path, help="Published pack-manifest.json (compatibility authority)")
+    parser.add_argument(
+        "--pack-compatibility",
+        type=Path,
+        help="Installer resource pack-compatibility.json (derived copy)",
+    )
     parser.add_argument(
         "--enforce-no-gpl-dlls",
         default=os.environ.get("ENFORCE_NO_GPL_DLLS", "0"),
@@ -702,6 +767,17 @@ def main(argv: list[str] | None = None) -> int:
 
     collect("bundle contents", lambda: check_bundle_contents(args.target))
     collect("transcribe.cpp native bundle", lambda: check_transcribe_cpp_bundle(args.target))
+    if bool(args.pack_manifest) != bool(args.pack_compatibility):
+        failed.append("pack compatibility: supply both --pack-manifest and --pack-compatibility, or neither")
+        print(
+            "::error::Windows bundle verification FAILED: pack compatibility needs both inputs",
+            flush=True,
+        )
+    elif args.pack_manifest is not None and args.pack_compatibility is not None:
+        collect(
+            "pack compatibility",
+            lambda: check_pack_compatibility_bundle(args.pack_manifest, args.pack_compatibility),
+        )
     if args.sidecar is not None:
         collect("frozen self-check", lambda: run_sidecar_smoke(args.sidecar, args.wav, args.target))
     else:

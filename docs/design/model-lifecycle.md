@@ -581,3 +581,34 @@ helper and fixed a silent bug: the old hotkey path called `tray.notify(message)`
 with one argument while the real signature is `notify(title, message)`, so the
 tray balloon raised `TypeError` inside a swallowed `except`. Tests now use the
 real arity and fail loudly on a mismatch.
+
+
+---
+
+## Round 11 — hermetic environment and the real no-engine start gate (2026-11-28)
+
+Plain English. The ten recording-controller failures were **not** a speech-runtime
+or pack problem, and nobody changed a product assertion to make them pass. The
+tests built `app.config` as a bare mock. The provider resolver reads its strings
+with a helper that returns `""` for a mock, so the app resolved to "no provider"
+and refused the start at the **first** gate — before the cycle counter, the
+model-load kick or the recorder start. The readiness probe was never reached.
+The fixtures now give those apps a real `Config` with a local model selected;
+the OS microphone-permission check is patched only at the OS boundary where a
+test has no transcriber. All ten original tests pass with their assertions
+unchanged (before: 10 failed in 7.20 s; after: 65 passed in the scoped set).
+
+The probe itself was re-verified: it fails open on every probe error and accepts
+a source-layout worker with no installed pack. No product file was changed for
+this family.
+
+Environment dependence is now handled once, not test by test. An autouse fixture
+gives every test a fake free disk (512 GiB), a tmp pack root, a tmp native-runtime
+path and a test-only translation binary. `real_disk` / `real_pack_root` opt out
+only for tests that assert the resolvers themselves; tests that need LOW disk or
+an installed pack call the seam helpers explicitly. Measured on this machine:
+C: had 10,285,559,808 bytes (9.58 GiB) free. The production thresholds are
+unchanged: pack 630 MB (180 compressed + 450 unpacked), translator model 1,752 MB
+(1,252 MB weights + 500 MB margin), ASR weights up to 1,819 MB (1,319 MB + 500 MB
+margin). `--hostile-env` (or `VOICE_TYPER_TEST_HOSTILE_ENV=1`) inverts the seams
+to find tests that bypass them; it is a leak detector, not a pass/fail gate.

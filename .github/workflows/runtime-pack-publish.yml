@@ -25,12 +25,18 @@
 #     path works without touching the downloader's URL contract (E7).
 #     Per-triple auto-update selection would need an update_check.py change
 #     plus a matching test and is deliberately out of scope here.
+#   * The Windows x64 pack also carries BOTH pinned llama.cpp b12521
+#     translation runtimes under `translation/vulkan/` and `translation/cpu/`,
+#     fetched only here, never by the app. Upstream digests are compared
+#     against the committed pins and the downloaded bytes before anything is
+#     staged or executed.
 #
-# Draft note: `/releases/latest/download/...` only resolves to a release once
-# it is published (not draft, not prerelease). Dispatch with draft=true to
-# validate, then publish the release (or re-dispatch with draft=false).
-# The release tag must be the repo's latest release for the silent downloader
-# to resolve the manifest URL.
+# Hosting: the repo is PUBLIC, so https://github.com/AbdallahIsDev/Lausu/releases/...
+# serves assets to unauthenticated users. A pre-release does NOT become
+# `/releases/latest`, so the workflow ALWAYS publishes the rolling
+# `offline-pack` tag too (never draft): the app's second manifest URL
+# .../releases/download/offline-pack/pack-manifest.json then stays valid.
+# Draft=true is only for build validation and skips the verification job.
 
 name: runtime-pack-publish
 
@@ -55,11 +61,21 @@ on:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
         default: x86_64-pc-windows-msvc
-      draft:
-        description: "Create as a draft release (invisible to /releases/latest until published)"
+      app_version:
+        description: "App version this pack is compatible with (X.Y.Z)"
+        required: true
+        type: string
+        default: "1.0.0"
+      prerelease:
+        description: "Publish as a GitHub pre-release (rolling offline-pack tag stays directly downloadable)"
         required: false
         type: boolean
         default: true
+      draft:
+        description: "Create as a draft release (assets are NOT downloadable; verification job is skipped)"
+        required: false
+        type: boolean
+        default: false
       sign:
         description: "Code-sign the Windows/macOS worker (requires signing secrets)"
         required: false
@@ -84,8 +100,10 @@ env:
   PYBS_DATE: ${{ inputs.pybs_date || '20241219' }}
   PYBS_VERSION: ${{ inputs.pybs_version || '3.12.8' }}
   PACK_VERSION: ${{ inputs.pack_version }}
+  APP_VERSION: ${{ inputs.app_version }}
   RELEASE_TAG: ${{ inputs.tag }}
   PRIMARY_TRIPLE: ${{ inputs.primary_triple }}
+  PRERELEASE_ENABLED: ${{ inputs.prerelease == true || inputs.prerelease == 'true' }}
   # TX-23 / CRIT-7 pattern: normalize the boolean once at job env level so the
   # signing gates work identically on workflow_call and direct dispatch.
   SIGN_ENABLED: ${{ inputs.sign == true || inputs.sign == 'true' }}
@@ -127,6 +145,7 @@ jobs:
       # the Nuitka/SCons C-compiler subprocess and torch-era compiles hang.
       CLCACHE_DISABLE: "1"
       PYBS_TRIPLE: ${{ matrix.triple }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # CRIT-7 / C-CI-11: secrets.* is NOT available in step `if:` — map to job
       # env first (empty on forks → signing steps skip).
       WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
@@ -306,7 +325,40 @@ jobs:
           WORKER="src-tauri/bin/lausu-worker-${{ matrix.triple }}"
           codesign --verify --strict --verbose=2 "$WORKER"
 
-      - name: Resolve canonical zip name + pack the worker
+      # Upstream release-asset digest is authoritative for this build. The
+      # committed pin must equal it before any archive is downloaded.
+      - name: Read pinned llama.cpp upstream asset digests (Windows)
+        if: matrix.triple == 'x86_64-pc-windows-msvc'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variant in vulkan cpu; do
+            asset="llama-b12521-bin-win-${variant}-x64.zip"
+            digest="$(gh api repos/ggml-org/llama.cpp/releases/tags/b12521 \
+              --jq ".assets[] | select(.name == \"$asset\") | .digest")"
+            if [ -z "$digest" ]; then
+              echo "ERROR: upstream digest missing for $asset; refusing to fetch the runtime"
+              exit 1
+            fi
+            echo "LLAMA_${variant^^}_API_DIGEST=$digest" >> "$GITHUB_ENV"
+          done
+
+      - name: Fetch + stage pinned llama.cpp runtimes (Windows)
+        if: matrix.triple == 'x86_64-pc-windows-msvc'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/build/fetch_llama_vulkan_win64.py \
+            --pin scripts/llama-vulkan-win64.json \
+            --api-digest "$LLAMA_VULKAN_API_DIGEST" \
+            --output-dir build/llama-runtime
+          python scripts/build/fetch_llama_vulkan_win64.py \
+            --pin scripts/llama-cpu-win64.json \
+            --api-digest "$LLAMA_CPU_API_DIGEST" \
+            --output-dir build/llama-runtime
+          find build/llama-runtime -type f | wc -l
+
+      - name: Resolve canonical zip name + assemble the runtime pack
         shell: bash
         run: |
           set -euo pipefail
@@ -315,16 +367,13 @@ jobs:
           WORKER_SUFFIX=""
           if [ "${{ runner.os }}" = "Windows" ]; then WORKER_SUFFIX=".exe"; fi
           WORKER_NAME="lausu-worker-${{ matrix.triple }}${WORKER_SUFFIX}"
-          python - "$ZIP_NAME" "src-tauri/bin/$WORKER_NAME" "$WORKER_NAME" <<'PY'
-          import sys, zipfile
-          from pathlib import Path
-          zip_name, src, arcname = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
-          if not src.is_file():
-              raise SystemExit(f"worker binary missing: {src}")
-          with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zf:
-              zf.write(src, arcname=arcname)
-          print(f"wrote {zip_name} ({Path(zip_name).stat().st_size} bytes) containing {arcname}")
-          PY
+          ASSEMBLE_ARGS=(--worker "src-tauri/bin/$WORKER_NAME" --target "${{ matrix.triple }}" --output "$ZIP_NAME")
+          if [ -d build/llama-runtime ]; then
+            ASSEMBLE_ARGS+=(--llama-dir build/llama-runtime)
+          fi
+          # assemble_runtime_pack.py refuses stubs, wrong binary headers and
+          # oversized archives; THIRD_PARTY_NOTICES.md is always staged.
+          python scripts/build/assemble_runtime_pack.py "${ASSEMBLE_ARGS[@]}"
           ls -lh "$ZIP_NAME"
 
       - name: Upload pack zip
@@ -368,12 +417,25 @@ jobs:
           ls -la dist/
           PRIMARY_ZIP="dist/lausu-runtime-pack-${PACK_VERSION}-${PRIMARY_TRIPLE}.zip"
           test -f "$PRIMARY_ZIP" || { echo "ERROR: primary pack zip missing: $PRIMARY_ZIP"; ls -la dist/; exit 1; }
+          # The compatibility floor must match the app's own version constant,
+          # not whatever the operator typed in the dispatch form.
+          SOURCE_VERSION="$(python -c 'import voice_typer; print(voice_typer.__version__)')"
+          if [ "$SOURCE_VERSION" != "$APP_VERSION" ]; then
+            echo "ERROR: app_version=$APP_VERSION but source version=$SOURCE_VERSION"
+            exit 1
+          fi
           # pack-manifest.json describes the PRIMARY zip (single top-level sha256
-          # in the OfflinePackManifest schema).
+          # in the OfflinePackManifest schema) plus the v2 component/compat map.
+          # No max_app_version: code-only app updates must reuse the same pack.
           python scripts/release/build_pack_manifest.py \
             --zip "$PRIMARY_ZIP" \
             --pack-version "$PACK_VERSION" \
+            --app-version "$APP_VERSION" \
             --output dist/pack-manifest.json
+          python scripts/release/write_pack_checksums.py \
+            --zip "$PRIMARY_ZIP" \
+            --manifest dist/pack-manifest.json \
+            --output dist/pack-sha256sums.txt
           # pack-<n>.zip — the exact asset name update_check.py builds from the
           # manifest version, so the silent downloader finds an asset.
           cp "$PRIMARY_ZIP" "dist/pack-${PACK_VERSION}.zip"
@@ -394,9 +456,11 @@ jobs:
             --tag "$RELEASE_TAG" \
             --pack-onefile "dist/pack-${PACK_VERSION}.zip" \
             --pack-manifest dist/pack-manifest.json \
+            --asset dist/pack-sha256sums.txt \
             "${ASSET_ARGS[@]}" \
-            --notes "Runtime pack ${PACK_VERSION} (worker onefile per triple). Manifest: pack-manifest.json." \
+            --notes "Runtime pack ${PACK_VERSION} (worker onefile per triple; Windows x64 carries the pinned llama.cpp Vulkan translation runtime). Manifest: pack-manifest.json; hashes: pack-sha256sums.txt." \
             ${{ inputs.draft == true && '--draft' || '' }} \
+            ${{ inputs.prerelease == true && '--prerelease' || '' }} \
             --json
 
       - name: Publish rolling offline-pack tag (stable manifest URL)
@@ -409,13 +473,16 @@ jobs:
           # Reuse the same publisher against a pack-only rolling tag.
           # Assets are re-uploaded under `offline-pack` so
           # .../releases/download/offline-pack/pack-manifest.json stays valid.
+          # NEVER draft: draft release assets are not downloadable and the
+          # silent downloader's stable rolling URL would 404 forever.
           python scripts/release/publish_pack_release.py \
             --tag "offline-pack" \
             --pack-onefile "dist/pack-${PACK_VERSION}.zip" \
             --pack-manifest dist/pack-manifest.json \
             --asset "dist/pack-manifest.json" \
+            --asset "dist/pack-sha256sums.txt" \
             --notes "Rolling runtime-pack channel (pack-manifest.json + pack-${PACK_VERSION}.zip). Updated by runtime-pack-publish.yml." \
-            ${{ inputs.draft == true && '--draft' || '' }} \
+            --prerelease \
             --json
 
       - name: Upload pack-manifest.json as a build artifact
@@ -425,4 +492,64 @@ jobs:
           name: pack-manifest
           path: dist/pack-manifest.json
           if-no-files-found: ignore
+          retention-days: 7
+
+  verify-published:
+    name: Verify just-published pack with the app's own gates
+    needs: publish
+    # Draft assets are not downloadable; a draft dispatch cannot be verified.
+    if: ${{ inputs.draft == false || inputs.draft == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PACK_VERSION: ${{ inputs.pack_version }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      APP_VERSION: ${{ inputs.app_version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Download the assets that were just published
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p published rolling
+          # Both the versioned pre-release and the rolling tag must serve the
+          # SAME manifest; update_check.py tries them in that order.
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'pack-manifest.json' --pattern "pack-${PACK_VERSION}.zip" \
+            --pattern 'pack-sha256sums.txt' --dir published --clobber
+          gh release download offline-pack --repo "$GITHUB_REPOSITORY" \
+            --pattern 'pack-manifest.json' --pattern "pack-${PACK_VERSION}.zip" \
+            --pattern 'pack-sha256sums.txt' --dir rolling --clobber
+          cmp published/pack-manifest.json rolling/pack-manifest.json
+          cmp "published/pack-${PACK_VERSION}.zip" "rolling/pack-${PACK_VERSION}.zip"
+
+      - name: Verify archive + per-file hashes through the app's install path
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in published rolling; do
+            echo "Verifying $dir"
+            python scripts/release/verify_published_pack.py \
+              --manifest "$dir/pack-manifest.json" \
+              --archive "$dir/pack-${PACK_VERSION}.zip" \
+              --app-version "$APP_VERSION"
+          done 2>&1 | tee verification-output.txt
+
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pack-published-verification
+          path: verification-output.txt
+          if-no-files-found: warn
           retention-days: 7

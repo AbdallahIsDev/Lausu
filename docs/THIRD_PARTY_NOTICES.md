@@ -35,6 +35,25 @@ transcribe.cpp 0.4.2 is MIT-licensed and ships as a sibling executable beside th
 Source and licence: https://github.com/handy-computer/transcribe.cpp
 Pinned asset/hash: `scripts/transcribe-cpp-win64.json`.
 
+## llama.cpp Vulkan runtime (text translation, runtime pack)
+
+llama.cpp build `b12521` (`llama-server.exe` plus its ggml/llama DLLs) is
+MIT-licensed and ships inside the Windows x64 runtime pack under both
+`translation/vulkan/` and `translation/cpu/`, not inside the slim installer.
+The Vulkan build is preferred; the CPU build is the fallback when no Vulkan
+loader is present. Source and licence:
+https://github.com/ggml-org/llama.cpp (source offer:
+https://github.com/ggml-org/llama.cpp/tree/b12521). Pinned asset, immutable
+tag, byte size and SHA-256 are in `scripts/llama-vulkan-win64.json`; the
+upstream release-asset digest is rechecked in CI before the archive is
+downloaded and staged. The vendored `ggml` runtime is also MIT-licensed
+(https://github.com/ggml-org/ggml). The bundled `libomp.dll` is distributed
+under Apache-2.0 WITH LLVM-exception; no full local licence file was
+available when this notice was written (marked UNVERIFIED in the generated
+inventory below, with the upstream pointer https://openmp.llvm.org/).
+The translator GGUF model itself is NOT bundled; it is downloaded on first
+use into the shared Hugging Face cache.
+
 ## GGUF ASR model weights
 
 ASR weights are NOT bundled. They are downloaded on first use into the Hugging Face cache.
@@ -155,6 +174,7 @@ sections outside these markers are preserved verbatim by regeneration.
 | dpdfnet2.onnx | revision dd6818d0 | Apache-2.0 | — | VERIFIED |
 | hf-xet | 1.6.0 | Apache-2.0 | — | VERIFIED |
 | huggingface_hub | 1.28.0 | Apache-2.0 | — | VERIFIED |
+| LLVM OpenMP (libomp.dll) | per llama.cpp b12521 | Apache-2.0 WITH LLVM-exception | Copyright (c) 2003-2026 University of Illinois at Urbana-Champaign | UNVERIFIED |
 | OpenSSL (libcrypto-3.dll, libssl-3.dll) | 3.0.16 | Apache-2.0 | The OpenSSL Toolkit | UNVERIFIED |
 | regex | 2026.7.19 | Apache-2.0 AND CNRI-Python | — | VERIFIED |
 | requests | 2.34.2 | Apache-2.0 | — | VERIFIED |
@@ -162,6 +182,7 @@ sections outside these markers are preserved verbatim by regeneration.
 
 - cryptography: Dual licensed; both identifiers quoted verbatim.
 - dpdfnet2.onnx: Bundled 16 kHz streaming ONNX noise-suppression model.
+- LLVM OpenMP (libomp.dll): Shipped beside llama-server.exe in the pinned llama.cpp runtime; no full local license-text file was available. Upstream https://openmp.llvm.org/
 - OpenSSL (libcrypto-3.dll, libssl-3.dll): PRESENT; Apache-2.0 NOTICE text not shipped. Upstream https://www.openssl.org/source/license.html
 
 #### BSD-2-Clause
@@ -216,9 +237,11 @@ sections outside these markers are preserved verbatim by regeneration.
 | Component | Version | License identifier (verbatim) | Copyright | Status |
 |---|---|---|---|---|
 | charset-normalizer | 3.5.1 | MIT | Copyright (c) 2025 TAHRI Ahmed R. | VERIFIED |
+| ggml (llama.cpp runtime) | b12521 runtime | MIT | Copyright (c) 2023-2026 ggml authors | VERIFIED |
 | ggml (vendored in transcribe.cpp) | 0.4.2 runtime | MIT | Copyright (c) 2023-2024 ggml authors | VERIFIED |
 | GGUF ASR model weights | Q8_0 | MIT / CC-BY-4.0 / Apache-2.0 | Copyright retained by each model author. | VERIFIED |
 | gtcrn_simple.onnx | unknown | MIT | — | VERIFIED |
+| llama.cpp Vulkan runtime (translation) | b12521 | MIT | Copyright (c) 2023-2026 ggml authors and llama.cpp contributors | VERIFIED |
 | miniz (vendored in transcribe.cpp) | 3.0.2 | MIT | Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC | VERIFIED |
 | onnxruntime | 1.29.0 (installed metadata); shipped DLL 1.28.0 | MIT License | Copyright (c) Microsoft Corporation | VERIFIED |
 | pillow | 13.0.0 | MIT-CMU | — | VERIFIED |
@@ -228,9 +251,11 @@ sections outside these markers are preserved verbatim by regeneration.
 | Tauri host crate graph | per Cargo.lock | mixed (MIT, Apache-2.0, Unicode-3.0, MPL-2.0, CC0-1.0, Zlib, BSL-1.0, ISC) | — | VERIFIED |
 | transcribe.cpp | 0.4.2 | MIT | Copyright (c) 2026 transcribe.cpp contributors | VERIFIED |
 
+- ggml (llama.cpp runtime): ggml.dll, ggml-base.dll, ggml-vulkan.dll and the CPU backend DLLs staged with llama-server.exe. Upstream https://github.com/ggml-org/ggml
 - ggml (vendored in transcribe.cpp): MIT text from the ggml project LICENSE; vendored runtime DLLs (ggml.dll, ggml-base.dll, ggml-vulkan.dll, ggml-cuda.dll) ship beside transcribe.dll. Upstream https://github.com/ggml-org/ggml
 - GGUF ASR model weights: Downloaded on first use; licences per model in voice_typer/server/gguf_model_registry.py. No weights are bundled.
 - gtcrn_simple.onnx: Bundled noise-suppression model with local MIT evidence.
+- llama.cpp Vulkan runtime (translation): Windows x64 translation runtime shipped inside the runtime pack under translation/vulkan/ and translation/cpu/. Pinned in scripts/llama-vulkan-win64.json and scripts/llama-cpu-win64.json; source offer https://github.com/ggml-org/llama.cpp/tree/b12521
 - miniz (vendored in transcribe.cpp): Full MIT text from the vendored miniz-3.0.2/LICENSE in the local PyTorch third-party licence bundle; upstream https://github.com/richgel999/miniz
 - onnxruntime: Build drift: shipped onnxruntime.dll PE version 1.28.0; dist-info 1.29.0. ThirdPartyNotices not shipped.
 - silero_vad.onnx: PRESENT; no licence file beside the model. Upstream https://github.com/snakers4/silero-vad/blob/master/LICENSE
@@ -1759,6 +1784,7 @@ never override shipped-file evidence. No legal conclusion is made.
 | InterVariable.woff2 / InterVariable-Italic.woff2 | see above | Found in stale dist/; no local OFL.txt. Upstream https://scripts.sil.org/OFL |
 | libffi-8.dll | PRESENT | PRESENT; no version resource. Upstream https://github.com/libffi/libffi/blob/master/LICENSE |
 | libsndfile_x64.dll | PRESENT | PRESENT in onefile cache; no licence file shipped. Local .venv COPYING: 'GNU LESSER GENERAL PUBLIC LICENSE Version 2.1, February 1999'. |
+| LLVM OpenMP (libomp.dll) | see above | Shipped beside llama-server.exe in the pinned llama.cpp runtime; no full local license-text file was available. Upstream https://openmp.llvm.org/ |
 | MSVC runtime (vcruntime140.dll, vcruntime140_1.dll) | PRESENT | PRESENT; no licence file shipped. Upstream https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170 |
 | OpenBLAS DLLs (numpy.libs, scipy.libs) | PRESENT | PRESENT; exception text not shipped; hash suffixes differ from .venv RECORD, provenance UNVERIFIED. |
 | OpenSSL (libcrypto-3.dll, libssl-3.dll) | PRESENT | PRESENT; Apache-2.0 NOTICE text not shipped. Upstream https://www.openssl.org/source/license.html |

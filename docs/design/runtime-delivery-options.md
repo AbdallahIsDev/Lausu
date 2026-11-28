@@ -381,3 +381,42 @@ A later implementation round would change exactly these places (none changed her
 the path exists; approve the new notice copy in all 8 locales; provide a clean Windows profile and
 a human tester for the real hotkey/paste step (C-HOOK-1). No agent should download or ship the
 runtime in this round.
+
+
+---
+
+## Round 11 — pack v1 scope, hosting and publishing (2026-11-28)
+
+The owner asked for a normal user to install the slim installer and have the app
+fetch everything automatically. Hosting was checked read-only: the repository
+`AbdallahIsDev/Lausu` is **PUBLIC** (`gh repo view --json visibility,isPrivate,url`),
+so unauthenticated release-asset downloads work. Exact app URLs in code:
+`https://github.com/AbdallahIsDev/Lausu/releases/latest/download/pack-manifest.json`
+and the `offline-pack` rolling-tag equivalent; the zip URL is derived from the
+manifest directory as `pack-<version>.zip`. Keep GitHub Releases. If the repo
+ever becomes private, the recommended replacement is a separate PUBLIC releases
+repository (same API and workflow shape, one extra publisher); Hugging Face is
+already allowlisted but mixes model hosting with app delivery.
+
+Pack v1 now carries **both** the worker and the translation runtime. Evidence:
+the local inventory in §C3 measured ~67.8 MiB for the Vulkan set and ~25.2 MiB
+for one CPU backend; a machine with no Vulkan loader cannot run the Vulkan
+build, so the small CPU fallback is worth shipping. The app tries Vulkan first
+(`-ngl 99 -fa on`), falls back to CPU (`-ngl 0`) on process failure, and keeps
+app-data as the last fallback for the owner's manual dev install. Upstream is
+pinned to llama.cpp `b12521` with both asset digests recorded in committed pin
+files; CI re-reads the GitHub API digests and fails closed on mismatch. No
+archive was downloaded in this round.
+
+The manifest is now v2 with optional fields (`components`, `app_compatibility`,
+`worker_protocol_version`, `contract_version`); an incompatible pack is refused
+with a specific reason and triggers a fresh download after an app update that
+needs it. The workflow publishes a PRE-RELEASE and always updates the rolling
+`offline-pack` tag, because prereleases do not become `/releases/latest`.
+A verification job re-downloads the just-published assets and runs the app's own
+installer against them. The Windows build workflow derives `pack-compatibility.json`
+from that manifest, stages it beside the installer, and fails on drift; the slim
+Tauri config now bundles the file as a resource. Everything above was validated
+locally only with fake inputs: real CI freezes, release uploads, NSIS builds and
+a clean-user install remain **UNVERIFIED**. Click-by-click owner steps and
+expected log lines are in `docs/design/first-user-test-plan.md`.

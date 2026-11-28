@@ -1,0 +1,41 @@
+{
+  "component": "llama.cpp CPU fallback text-translation runtime",
+  "platform": "win64-x86_64",
+  "license": "MIT",
+  "version": "b12521",
+  "build_info": "b12521-6f311d7ad",
+  "release_tag": "b12521",
+  "release_url": "https://github.com/ggml-org/llama.cpp/releases/tag/b12521",
+  "asset_name": "llama-b12521-bin-win-cpu-x64.zip",
+  "download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12521/llama-b12521-bin-win-cpu-x64.zip",
+  "sha256": "bd4e093bce292452248c318d4b176fbfebe1ca43a7f3779ebb3846fe7753653e",
+  "archive_size_bytes": 25555594,
+  "api_digest": "sha256:bd4e093bce292452248c318d4b176fbfebe1ca43a7f3779ebb3846fe7753653e",
+  "upstream_repo_url": "https://github.com/ggml-org/llama.cpp",
+  "source_offer_url": "https://github.com/ggml-org/llama.cpp/tree/b12521",
+  "variant": "cpu",
+  "install_dir": "translation/cpu",
+  "required_names": [
+    "llama-server.exe",
+    "llama-server-impl.dll",
+    "llama.dll",
+    "llama-common.dll",
+    "ggml.dll",
+    "ggml-base.dll",
+    "libomp.dll"
+  ],
+  "install_names": [
+    "llama-server.exe",
+    "llama-server-impl.dll",
+    "llama.dll",
+    "llama-common.dll",
+    "ggml.dll",
+    "ggml-base.dll",
+    "libomp.dll",
+    "mtmd.dll",
+    "ggml-cpu-x64.dll"
+  ],
+  "min_cpu_variants": 1,
+  "retention_note": "Immutable upstream release asset; name, size and digest came from the release-asset API for tag b12521 on 2026-11-28. No archive was downloaded when this pin was written.",
+  "note": "Windows x64 CPU build: the fallback runtime for machines without a Vulkan loader. Files land under the pack's translation/cpu/ directory; the app prefers translation/vulkan/ when both are present. Hashed per file by pack-manifest.json."
+}

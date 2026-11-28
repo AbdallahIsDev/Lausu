@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -42,6 +43,34 @@ from voice_typer.server.service.offline_pack.core import _safe_pack_member_name 
 # (ADR-0024 Step 6 evidence); a pack may only declare a floor it satisfies.
 DEFAULT_MIN_PROTO_VERSION = 1
 
+# v2 component/compatibility metadata is emitted only when --app-version is
+# passed, so every existing caller keeps the original four-key schema.
+_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_VERSION_TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+
+
+def _validate_component_versions(
+    app_version: str | None,
+    translation_version: str | None,
+    max_app_version: str | None,
+) -> None:
+    if app_version is None:
+        return
+    if not _SEMVER_RE.fullmatch(app_version):
+        raise ValueError(f"app version must be X.Y.Z, got {app_version!r}")
+    if not translation_version or not _VERSION_TAG_RE.fullmatch(translation_version):
+        raise ValueError(f"translation version tag invalid: {translation_version!r}")
+    if max_app_version and not _SEMVER_RE.fullmatch(max_app_version):
+        raise ValueError(f"max app version must be X.Y.Z or empty, got {max_app_version!r}")
+
+
+def _pinned_translation_version() -> str:
+    import json
+
+    pin_path = _REPO_ROOT / "scripts" / "llama-vulkan-win64.json"
+    return str(json.loads(pin_path.read_text(encoding="utf-8"))["version"])
+
+
 # Written by ``install_offline_pack`` AFTER file verification, so it must
 # never travel inside the archive itself.
 MANIFEST_BASENAME = "pack-manifest.json"
@@ -59,13 +88,13 @@ def _sha256_file(path: Path, *, chunk_bytes: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
-def iter_zip_file_members(zip_path: Path) -> list[tuple[str, int, bytes]]:
+def iter_zip_file_members(zip_path: Path) -> list[tuple[str, int, str]]:
     """Return ``(name, size, sha256_hex)`` for every file member of *zip_path*.
 
     Directory entries are skipped (``_extract_pack_archive`` skips them too),
     so only real files reach the manifest.
     """
-    entries: list[tuple[str, int, bytes]] = []
+    entries: list[tuple[str, int, str]] = []
     with zipfile.ZipFile(zip_path) as zf:
         for info in zf.infolist():
             if info.is_dir():
@@ -98,12 +127,20 @@ def build_pack_manifest(
     *,
     version: str,
     min_proto_version: int = DEFAULT_MIN_PROTO_VERSION,
+    app_version: str | None = None,
+    max_app_version: str | None = None,
+    translation_version: str | None = None,
+    worker_version: str | None = None,
+    contract_version: int = 1,
 ) -> OfflinePackManifest:
     """Build the ``OfflinePackManifest`` describing *zip_path*.
 
     Raises ``ValueError`` when the archive is unusable or when the built
     manifest would be rejected by the client-side validator.
     """
+    if translation_version is None and app_version is not None:
+        translation_version = _pinned_translation_version()
+    _validate_component_versions(app_version, translation_version, max_app_version)
     zip_path = Path(zip_path)
     if not zip_path.is_file():
         raise ValueError(f"pack zip not found: {zip_path}")
@@ -114,14 +151,29 @@ def build_pack_manifest(
     if not members:
         raise ValueError(f"pack zip {zip_path} contains no files")
 
-    manifest: OfflinePackManifest = {
+    raw: dict[str, object] = {
         "version": version,
         "sha256": _sha256_file(zip_path),
         "files": [{"name": name, "sha256": digest, "size": size} for name, size, digest in members],
         "min_proto_version": min_proto_version,
     }
+    if app_version is not None and translation_version is not None:
+        worker_files = sorted(name for name, _, _ in members if name.startswith("lausu-worker-"))
+        translation_files = sorted(name for name, _, _ in members if name.startswith("translation/"))
+        if not worker_files or not translation_files:
+            raise ValueError("v2 pack manifest requires a worker and a translation/* component")
+        raw["components"] = {
+            "worker": {"version": worker_version or app_version, "files": worker_files},
+            "translation": {"version": translation_version, "files": translation_files},
+        }
+        compatibility: dict[str, str] = {"min_app_version": app_version}
+        if max_app_version:
+            compatibility["max_app_version"] = max_app_version
+        raw["app_compatibility"] = compatibility
+        raw["worker_protocol_version"] = min_proto_version
+        raw["contract_version"] = contract_version
 
-    validated = validate_offline_pack_manifest_dict(dict(manifest), source=str(zip_path))
+    validated = validate_offline_pack_manifest_dict(raw, source=str(zip_path))
     if validated is None:
         raise ValueError(f"built manifest for {zip_path} failed schema validation")
     return validated
@@ -160,6 +212,15 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MIN_PROTO_VERSION,
         help=f"Worker wire-protocol floor (default: {DEFAULT_MIN_PROTO_VERSION})",
     )
+    parser.add_argument("--app-version", default=None, help="First compatible app version (X.Y.Z); enables v2 metadata")
+    parser.add_argument("--max-app-version", default=None, help="Optional last compatible app version (X.Y.Z)")
+    parser.add_argument(
+        "--translation-version",
+        default=None,
+        help="llama.cpp build tag (default: version from the committed runtime pin)",
+    )
+    parser.add_argument("--worker-version", default=None, help="Worker component version (default: app version)")
+    parser.add_argument("--contract-version", type=int, default=1)
     return parser
 
 
@@ -171,6 +232,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.zip,
             version=args.pack_version,
             min_proto_version=args.min_proto_version,
+            app_version=args.app_version,
+            max_app_version=args.max_app_version,
+            translation_version=args.translation_version,
+            worker_version=args.worker_version,
+            contract_version=args.contract_version,
         )
     except (ValueError, OSError, zipfile.BadZipFile) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -187,6 +253,7 @@ if __name__ == "__main__":
 __all__ = [
     "DEFAULT_MIN_PROTO_VERSION",
     "MANIFEST_BASENAME",
+    "_validate_component_versions",
     "build_pack_manifest",
     "iter_zip_file_members",
     "main",

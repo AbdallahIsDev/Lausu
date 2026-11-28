@@ -1,0 +1,43 @@
+{
+  "component": "llama.cpp text-translation runtime",
+  "platform": "win64-x86_64",
+  "license": "MIT",
+  "version": "b12521",
+  "build_info": "b12521-6f311d7ad",
+  "release_tag": "b12521",
+  "release_url": "https://github.com/ggml-org/llama.cpp/releases/tag/b12521",
+  "asset_name": "llama-b12521-bin-win-vulkan-x64.zip",
+  "download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12521/llama-b12521-bin-win-vulkan-x64.zip",
+  "sha256": "d2498cfdd7973e0c14e832dbd1db7f5d8f409ebb08df27abfc5c54dfc3161c6a",
+  "archive_size_bytes": 38757221,
+  "api_digest": "sha256:d2498cfdd7973e0c14e832dbd1db7f5d8f409ebb08df27abfc5c54dfc3161c6a",
+  "upstream_repo_url": "https://github.com/ggml-org/llama.cpp",
+  "source_offer_url": "https://github.com/ggml-org/llama.cpp/tree/b12521",
+  "variant": "vulkan",
+  "install_dir": "translation/vulkan",
+  "required_names": [
+    "llama-server.exe",
+    "llama-server-impl.dll",
+    "llama.dll",
+    "llama-common.dll",
+    "ggml.dll",
+    "ggml-base.dll",
+    "ggml-vulkan.dll",
+    "libomp.dll"
+  ],
+  "install_names": [
+    "llama-server.exe",
+    "llama-server-impl.dll",
+    "llama.dll",
+    "llama-common.dll",
+    "ggml.dll",
+    "ggml-base.dll",
+    "ggml-vulkan.dll",
+    "libomp.dll",
+    "mtmd.dll",
+    "ggml-cpu-x64.dll"
+  ],
+  "min_cpu_variants": 1,
+  "retention_note": "Immutable upstream release asset; name, size and digest came from the release-asset API for tag b12521 on 2026-11-28. No archive was downloaded when this pin was written.",
+  "note": "Windows x64 Vulkan build. The small llama-server.exe launcher, its impl DLL, the ggml/llama core and the baseline x64 CPU backend form the translation runtime. The other CPUID variants are deliberately excluded to stay inside the 180 MB packed budget; CLI tools and unrelated impl DLLs are not staged. Files land under the pack's translation/vulkan/ directory and are hashed per file by pack-manifest.json."
+}

@@ -39,6 +39,16 @@ on:
         required: false
         default: "3.12.8"
         type: string
+      pack_version:
+        description: "Runtime-pack version this installer is compatible with"
+        required: false
+        default: "1"
+        type: string
+      app_version:
+        description: "App version being built (X.Y.Z); checked against the published pack range"
+        required: false
+        default: "1.0.0"
+        type: string
   workflow_dispatch:
     inputs:
       pybs_date:
@@ -55,6 +65,14 @@ on:
         required: false
         default: false
         type: boolean
+      pack_version:
+        description: "Runtime-pack version this installer is compatible with"
+        required: false
+        default: "1"
+      app_version:
+        description: "App version being built (X.Y.Z); checked against the published pack range"
+        required: false
+        default: "1.0.0"
   # Do NOT enable push/PR triggers until Phase 0-W passes on a real host.
 
 # CI-08-style concurrency: cancel in-flight PR builds, keep release
@@ -72,6 +90,8 @@ env:
   # TX-40: PYBS_TRIPLE + RUST_TARGET used to live here as x86_64-pc-windows-msvc
   PYBS_DATE: ${{ inputs.pybs_date || github.event.inputs.pybs_date || '20241219' }}
   PYBS_VERSION: ${{ inputs.pybs_version || github.event.inputs.pybs_version || '3.12.8' }}
+  PACK_VERSION: ${{ inputs.pack_version || github.event.inputs.pack_version || '1' }}
+  APP_VERSION: ${{ inputs.app_version || github.event.inputs.app_version || '1.0.0' }}
 
 jobs:
   build-sidecar-exe:
@@ -613,6 +633,8 @@ jobs:
       # (sign=true + missing secrets hard-fail; empty on forks → signing steps skip.)
       WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
       WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      # Read-only download of the published pack manifest for the compatibility gate.
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Normalized sign flag. Required because GitHub compares a boolean input
       # differently per event (actions/runner#3571): workflow_call (tauri-build.yml
       # passes `fromJSON(...)` → a real boolean) matches TRUE, direct dispatch
@@ -831,6 +853,28 @@ jobs:
           set -euo pipefail
           bash scripts/build/fetch_transcribe_cpp_win64.sh
 
+      # The installer's compatibility file is DERIVED from the published
+      # manifest; a mismatch must abort before the installer is produced.
+      - name: Fetch published pack manifest for compatibility gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pack-compat
+          gh release download offline-pack --repo "$GITHUB_REPOSITORY" \
+            --pattern 'pack-manifest.json' --dir pack-compat --clobber
+
+      - name: Derive + check installer pack-compatibility metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/build/write_pack_compatibility.py \
+            --manifest pack-compat/pack-manifest.json \
+            --app-version "$APP_VERSION" \
+            --output src-tauri/resources/pack-compatibility.json
+          python scripts/build/check_pack_compatibility.py \
+            --manifest pack-compat/pack-manifest.json \
+            --metadata src-tauri/resources/pack-compatibility.json
+
       - name: Build the Tauri app (ADR-0020 §7)
         shell: pwsh
         run: |
@@ -881,6 +925,19 @@ jobs:
           Write-Host "Standalone: $standalone"
           echo "nsis_path=$($nsis.FullName)" >> $env:GITHUB_OUTPUT
           echo "msi_path=$($msi.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Stage pack-compatibility metadata beside the installer
+        shell: pwsh
+        run: |
+          foreach ($root in @(
+              "src-tauri\target\${{ matrix.target }}\release\resources",
+              "src-tauri\target\release\resources"
+          )) {
+            if (-not (Test-Path $root)) { New-Item -ItemType Directory -Force -Path $root | Out-Null }
+            Copy-Item -LiteralPath "src-tauri\resources\pack-compatibility.json" `
+              -Destination (Join-Path $root "pack-compatibility.json") -Force
+          }
+          Write-Host "Staged pack-compatibility.json next to the Windows installer."
 
       - name: Post-build assertion — bundle has no non-Windows binaries
         # NSIS installer would bundle ~5 unnecessary prewarm binaries +
@@ -1146,6 +1203,13 @@ jobs:
           path: docs/THIRD_PARTY_NOTICES.md
           if-no-files-found: error
 
+      - name: Upload pack compatibility metadata
+        uses: actions/upload-artifact@v6
+        with:
+          name: Lausu-Windows-Pack-Compatibility
+          path: src-tauri/resources/pack-compatibility.json
+          if-no-files-found: error
+
       # PART-B-GATE: post-build verification. Hard gates fail this leg;
       # the ONLY soft gate is ENFORCE_NO_GPL_DLLS (default '0' -> warning).
       # Placed AFTER the installer / SHA256SUMS / notices uploads so the
@@ -1167,6 +1231,8 @@ jobs:
             --nsis "${{ steps.artifacts.outputs.nsis_path }}" \
             --msi "${{ steps.artifacts.outputs.msi_path }}" \
             --summary "$GITHUB_STEP_SUMMARY" \
+            --pack-manifest pack-compat/pack-manifest.json \
+            --pack-compatibility src-tauri/resources/pack-compatibility.json \
             --enforce-no-gpl-dlls "$ENFORCE_NO_GPL_DLLS" \
             2>&1 | tee gate-output.txt
 
