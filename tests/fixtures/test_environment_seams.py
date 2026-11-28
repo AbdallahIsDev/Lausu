@@ -40,7 +40,8 @@ def test_pack_root_seam_is_used_by_discovery(tmp_path: Path) -> None:
     """Pack version discovery never sees the owner's installed pack."""
     from voice_typer.server.service import offline_pack, update_check
 
-    assert offline_pack._default_offline_pack_root() == tmp_path / "runtime-pack"
+    seams_dir = tmp_path.parent / f"{tmp_path.name}-seams"
+    assert offline_pack._default_offline_pack_root() == seams_dir / "runtime-pack"
     assert update_check._local_offline_pack_version() is None
 
 
@@ -48,5 +49,6 @@ def test_native_runtime_seam_is_used_by_readiness(tmp_path: Path, request: pytes
     """Native-library discovery resolves to the tmp layout."""
     from voice_typer.server.local_asr_readiness import resolve_native_runtime_dir
 
-    expected = None if hostile_enabled(request.config) else tmp_path / "test-native-runtime"
+    seams_dir = tmp_path.parent / f"{tmp_path.name}-seams"
+    expected = None if hostile_enabled(request.config) else seams_dir / "test-native-runtime"
     assert resolve_native_runtime_dir() == expected

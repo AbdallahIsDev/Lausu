@@ -611,9 +611,13 @@ def _isolate_os_boundary_environment(tmp_path, monkeypatch, request):
             free_bytes=HOSTILE_FREE_BYTES if hostile else FAKE_FREE_BYTES,
         )
     if hostile or not request.node.get_closest_marker("real_pack_root"):
-        patch_pack_root(monkeypatch, tmp_path)
-        patch_native_runtime(monkeypatch, tmp_path, present=not hostile)
-        patch_translation_runtime(tmp_path, present=not hostile)
+        # Sibling of tmp_path: tests that assert tmp_path is empty or walk it
+        # for warmable files must not see the OS-boundary stand-ins.
+        seams_dir = tmp_path.parent / f"{tmp_path.name}-seams"
+        seams_dir.mkdir(parents=True, exist_ok=True)
+        patch_pack_root(monkeypatch, seams_dir)
+        patch_native_runtime(monkeypatch, seams_dir, present=not hostile)
+        patch_translation_runtime(seams_dir, present=not hostile, monkeypatch=monkeypatch)
 
 
 @pytest.fixture(autouse=True)

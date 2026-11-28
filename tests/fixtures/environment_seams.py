@@ -89,26 +89,33 @@ def patch_native_runtime(monkeypatch: Any, tmp_path: Path, *, present: bool = Tr
     library = runtime_dir / ("transcribe.dll" if os.name == "nt" else "libtranscribe.so")
     if present:
         library.write_bytes(b"")
+        from voice_typer.worker.asr_runner.contract import EXPECTED_HEADER_HASH, EXPECTED_VERSION
+
+        (runtime_dir / "contract.json").write_text(
+            json.dumps({"version": EXPECTED_VERSION, "header_hash": EXPECTED_HEADER_HASH}),
+            encoding="utf-8",
+        )
     else:
         library.unlink(missing_ok=True)
     monkeypatch.setenv(ENV_TRANSCRIBE_LIBRARY, str(library))
     return library
 
 
-def patch_translation_runtime(tmp_path: Path, *, present: bool = True) -> Path:
-    """Place a test-only llama-server in the per-test config dir.
+def patch_translation_runtime(base_dir: Path, *, present: bool = True, monkeypatch: Any | None = None) -> Path:
+    """Expose a test-only llama-server through the real resolver env seam.
 
-    Translation tests fake the process boundary but still resolve a runtime
-    binary. Without this file they silently depend on an installed one under
-    the owner's real app-data dir.
+    The binary lives OUTSIDE the test's ``tmp_path`` so tests that assert that
+    directory is empty (or walk it for warmable files) are not polluted.
     """
-    runtime_dir = tmp_path / "translation"
+    runtime_dir = base_dir / "translation"
     runtime_dir.mkdir(parents=True, exist_ok=True)
     binary = runtime_dir / ("llama-server.exe" if os.name == "nt" else "llama-server")
     if present:
         binary.write_bytes(b"")
     else:
         binary.unlink(missing_ok=True)
+    if monkeypatch is not None:
+        monkeypatch.setenv("LAUSU_TRANSLATION_RUNTIME", str(binary))
     return binary
 
 
