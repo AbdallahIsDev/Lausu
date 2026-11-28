@@ -161,9 +161,13 @@ EXPECTED_COMMANDS: frozenset[str] = frozenset(
         "chat_listen_stop",
         "chat_state",
         "chat_reset",
+        # §16 addendum 2026-11-28: instant control for the runtime-pack
+        # transfer; no payload, real handler + Rust allowlist + renderer
+        # request type, real-entry cancellation test in offline_pack_e2e.
+        "cancel_offline_pack_download",
     }
 )
-assert len(EXPECTED_COMMANDS) == 88, (
+assert len(EXPECTED_COMMANDS) == 89, (
     "ADR-0020 §2 freezes the command table. 69 = post-cleanup baseline "
     "after ZR-45 + the Tauri/Rust allowlist narrowing (+ ``onboarding_set_backend``, "
     "§16 addendum 2026-08-06; + ``reset_macos_accessibility``, "

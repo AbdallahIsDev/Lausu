@@ -1217,3 +1217,7 @@ These modules / behaviors are unchanged by the migration. They live in the Pytho
 ---
 
 *End of document. This is the cross-platform rewrite of ADR-0020, verified against `AbdallahIsDev/lausu` `main` on 2026-07-16. The previous Windows-only version is superseded.*
+
+#### §16 addendum 2026-11-28: cancel offline pack download
+
+`cancel_offline_pack_download` is an instant control command (cost 1, no payload): it sets the active pack transfer's cancel event at the next chunk. Handler `_handle_cancel_offline_pack_download`, Rust `allowed_commands()` row, `docs/ipc-reference.md` row, TS request union and a real-entry test in `tests/offline_pack_e2e/test_cancel_download.py` all landed together.

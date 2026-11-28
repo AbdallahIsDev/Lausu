@@ -25,6 +25,8 @@ class TestInstantControlMembership:
                     "cancel_model_download",
                     # CUDA install job: one atomic flag write, no I/O.
                     "cancel_cuda_download",
+                    # Runtime-pack transfer: one atomic cancel flag write.
+                    "cancel_offline_pack_download",
                 }
             )
             == _INSTANT_CONTROL_COMMANDS

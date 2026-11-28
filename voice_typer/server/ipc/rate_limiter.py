@@ -78,6 +78,7 @@ COMMAND_COSTS: dict[str, int] = {
     "media_transcribe_cancel": 1,  # ADR-0023: cooperative cancel flag
     "media_transcribe_status": 1,  # ADR-0023: job snapshot read
     "check_offline_pack_update": 1,  # auto-update pack check, rare, network-bound
+    "cancel_offline_pack_download": 1,  # instant control: one cancel flag write
     # Provider layer: a connection test performs a real remote/catalogue probe.
     "provider_test": 5,
     "provider_set_key": 2,  # one credential-store write (+ catalogue invalidation)
