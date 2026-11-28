@@ -152,11 +152,12 @@ def _trigger_background_download(
     event_bus: ModuleType | None,
     root: Path | None,
     http_get: Callable[..., Any] | None,
-    cancel_event: threading.Event,
+    cancel_event: threading.Event | None = None,
 ) -> bool:
     """Trigger a background download of the pack via :mod:`pack`."""
     global _PACK_ACTIVE_VERSION
     version = manifest["version"]
+    event = cancel_event if cancel_event is not None else _PACK_CANCEL_EVENT
 
     # Always-on product decision: gate is a no-op; kept for call-site uniformity.
     require_offline_pack_consent(config, version=version)
@@ -190,7 +191,7 @@ def _trigger_background_download(
         def _bg() -> None:
             global _PACK_ACTIVE_VERSION
             try:
-                if cancel_event.is_set():
+                if event.is_set():
                     return
                 # §8.8 disk gate: refuse to even START a ~200 MB download
                 try:
@@ -216,7 +217,6 @@ def _trigger_background_download(
                             version=version,
                             event_bus=event_bus,
                             http_get=http_get,
-                            cancel_event=cancel_event,
                         )
                         if downloaded:
                             # Install stage: extract the verified archive
@@ -404,7 +404,6 @@ def check_offline_pack_update(
     with _ACTIVE_PACK_DOWNLOADS_LOCK:
         if not _ACTIVE_PACK_DOWNLOADS:
             _PACK_CANCEL_EVENT = threading.Event()
-        cancel_event = _PACK_CANCEL_EVENT
 
     try:
         download_started = _trigger_background_download(
@@ -414,7 +413,6 @@ def check_offline_pack_update(
             event_bus=event_bus,
             root=root,
             http_get=http_get,
-            cancel_event=cancel_event,
         )
         result["download_triggered"] = download_started
     except Exception as exc:  # defensive: the download trigger must not abort the check
