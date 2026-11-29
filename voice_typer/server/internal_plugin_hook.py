@@ -188,6 +188,29 @@ def plugin_display_name_for(config: Any | None) -> str:
     return str(getattr(plugin, "DISPLAY_NAME", "") or "")
 
 
+def plugin_display_name_for_model_label(model_label: object) -> str:
+    """Display name for a stored history ``model`` label ("" = no plugin).
+
+    History rows keep the plugin's ``MODEL_LABEL`` (e.g. ``chatgpt-web``),
+    while the sidebar shows ``DISPLAY_NAME`` (``ChatGPT STT``). Resolve through
+    the same plugin modules so old rows and a renamed plugin cannot drift.
+    Never raises: a probe failure falls back to the renderer's formatter.
+    """
+    label = str(model_label or "")
+    if not label:
+        return ""
+    try:
+        for plugin_id in PLUGIN_MODULES:
+            plugin = _plugin_for(plugin_id)
+            if plugin is None:
+                continue
+            if str(getattr(plugin, "MODEL_LABEL", "") or "") == label:
+                return str(getattr(plugin, "DISPLAY_NAME", "") or "")
+    except Exception:
+        log.debug("[PLUGIN] display-name lookup failed", exc_info=True)
+    return ""
+
+
 def plugin_display_name(app: Any | None = None) -> str:
     """Name of the plugin that owns dictation ("" = the local model does).
 
