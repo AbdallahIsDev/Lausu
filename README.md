@@ -4,9 +4,13 @@ Premium offline background voice-to-text utility. Runs in your system tray. Pres
 
 ## Screenshots
 
-| Home | History |
-|---|---|
-| ![Lausu home screen with the microphone button and today's stats](docs/images/home.png) | ![Lausu history screen with recent dictations](docs/images/history.png) |
+**Home**
+
+![Lausu home screen with the microphone button and today's stats](docs/images/home.png)
+
+**History**
+
+![Lausu history screen with recent dictations](docs/images/history.png)
 
 ## How It Works
 
