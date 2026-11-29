@@ -1,7 +1,7 @@
 # CI Errors
 
-> Generated: 2026-11-29T21:36:35Z
-> Data branch commit: `e009594`
+> Generated: 2026-11-29T21:37:13Z
+> Data branch commit: `42a7aaa`
 
 ## Currently failing
 
@@ -537,77 +537,62 @@
 - Run: [46304548075](https://github.com/AbdallahIsDev/Lausu/actions/runs/46304548075) (attempt 1)
 - Event: push · Branch: main
 - Commit: `6a5babd` — docs(readme): show real Home and History screenshots at the top
-- Job: Typecheck + Lint + Test · Leg: ubuntu-22.04
-- Step: Test (Vitest + coverage)
-- Category: eslint/vitest
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 27. Client CI — failure
-
-- Run: [46304548075](https://github.com/AbdallahIsDev/Lausu/actions/runs/46304548075) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6a5babd` — docs(readme): show real Home and History screenshots at the top
-- Job: Security audit · Leg: n/a
-- Step: (job-level failure)
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 28. CI error collector — failure
+### 27. CI error collector — failure
 
 - Run: [46300368757](https://github.com/AbdallahIsDev/Lausu/actions/runs/46300368757) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `8536ef6` — fix(ci): mirror rolling assets and allow cheap worker reuse
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 29. CI error collector — failure
+### 28. CI error collector — failure
 
 - Run: [46295933114](https://github.com/AbdallahIsDev/Lausu/actions/runs/46295933114) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `8536ef6` — fix(ci): mirror rolling assets and allow cheap worker reuse
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 30. CI error collector — failure
+### 29. CI error collector — failure
 
 - Run: [46294948027](https://github.com/AbdallahIsDev/Lausu/actions/runs/46294948027) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `8536ef6` — fix(ci): mirror rolling assets and allow cheap worker reuse
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 31. CI error collector — failure
+### 30. CI error collector — failure
 
 - Run: [46294799856](https://github.com/AbdallahIsDev/Lausu/actions/runs/46294799856) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -622,7 +607,7 @@
 (no job log available)
 ```
 
-### 32. Build Linux — failure
+### 31. Build Linux — failure
 
 - Run: [46294639799](https://github.com/AbdallahIsDev/Lausu/actions/runs/46294639799) (attempt 1)
 - Event: push · Branch: main
@@ -637,7 +622,7 @@
 (no job log available)
 ```
 
-### 33. Client CI — failure
+### 32. Client CI — failure
 
 - Run: [46294639690](https://github.com/AbdallahIsDev/Lausu/actions/runs/46294639690) (attempt 1)
 - Event: push · Branch: main
@@ -652,7 +637,7 @@
 (no job log available)
 ```
 
-### 34. Build installer — failure
+### 33. Build installer — failure
 
 - Run: [46294639681](https://github.com/AbdallahIsDev/Lausu/actions/runs/46294639681) (attempt 1)
 - Event: push · Branch: main
@@ -667,7 +652,7 @@
 (no job log available)
 ```
 
-### 35. CI error collector — failure
+### 34. CI error collector — failure
 
 - Run: [46290785989](https://github.com/AbdallahIsDev/Lausu/actions/runs/46290785989) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -682,7 +667,7 @@
 (no job log available)
 ```
 
-### 36. CI error collector — failure
+### 35. CI error collector — failure
 
 - Run: [46278592081](https://github.com/AbdallahIsDev/Lausu/actions/runs/46278592081) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -697,7 +682,7 @@
 (no job log available)
 ```
 
-### 37. runtime-pack-publish — failure
+### 36. runtime-pack-publish — failure
 
 - Run: [46278345033](https://github.com/AbdallahIsDev/Lausu/actions/runs/46278345033) (attempt 1)
 - Event: workflow_dispatch · Branch: main
@@ -712,7 +697,7 @@
 (no job log available)
 ```
 
-### 38. CI error collector — failure
+### 37. CI error collector — failure
 
 - Run: [46278081804](https://github.com/AbdallahIsDev/Lausu/actions/runs/46278081804) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -727,7 +712,7 @@
 (no job log available)
 ```
 
-### 39. CI error collector — failure
+### 38. CI error collector — failure
 
 - Run: [46277729848](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277729848) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -742,7 +727,7 @@
 (no job log available)
 ```
 
-### 40. CI error collector — failure
+### 39. CI error collector — failure
 
 - Run: [46277642688](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277642688) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -757,7 +742,7 @@
 (no job log available)
 ```
 
-### 41. Build installer — failure
+### 40. Build installer — failure
 
 - Run: [46277611368](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277611368) (attempt 1)
 - Event: push · Branch: main
@@ -772,7 +757,7 @@
 (no job log available)
 ```
 
-### 42. Client CI — failure
+### 41. Client CI — failure
 
 - Run: [46277611332](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277611332) (attempt 1)
 - Event: push · Branch: main
@@ -787,7 +772,7 @@
 (no job log available)
 ```
 
-### 43. CI error collector — failure
+### 42. CI error collector — failure
 
 - Run: [46277412091](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277412091) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -802,547 +787,232 @@
 (no job log available)
 ```
 
-### 44. Build installer — failure
+### 43. Build installer — failure
 
 - Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
 - Event: push · Branch: main
 - Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
-- Step: Run rustsec/audit-check@v2
-- Category: cargo test/clippy/audit
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 45. Build installer — failure
-
-- Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
-- Event: push · Branch: main
-- Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: Product namespaces use com.Lausu.* · Leg: ubuntu-22.04
-- Step: Run product-namespace drift guard
-- Category: gate
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 46. Build installer — failure
-
-- Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
-- Event: push · Branch: main
-- Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 47. Build installer — failure
-
-- Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
-- Event: push · Branch: main
-- Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 48. Build installer — failure
-
-- Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
-- Event: push · Branch: main
-- Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: test (windows-2022, 3.12) · Leg: windows-2022, 3.12
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 49. Build installer — failure
-
-- Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
-- Event: push · Branch: main
-- Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: slow-tests · Leg: ubuntu-22.04
-- Step: Run slow manual-script wrappers
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 50. Build installer — failure
-
-- Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
-- Event: push · Branch: main
-- Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 51. Build installer — failure
-
-- Run: [46277280115](https://github.com/AbdallahIsDev/Lausu/actions/runs/46277280115) (attempt 1)
-- Event: push · Branch: main
-- Commit: `7b1a39c` — fix(ci): route output and input text through step env
-- Job: test (windows-2022, 3.11) · Leg: windows-2022, 3.11
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 52. CI error collector — failure
+### 44. CI error collector — failure
 
 - Run: [46276179399](https://github.com/AbdallahIsDev/Lausu/actions/runs/46276179399) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 53. CI error collector — failure
+### 45. CI error collector — failure
 
 - Run: [46273931005](https://github.com/AbdallahIsDev/Lausu/actions/runs/46273931005) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 54. CI error collector — failure
+### 46. CI error collector — failure
 
 - Run: [46273838665](https://github.com/AbdallahIsDev/Lausu/actions/runs/46273838665) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 55. runtime-pack-publish — failure
+### 47. runtime-pack-publish — failure
 
 - Run: [46273809534](https://github.com/AbdallahIsDev/Lausu/actions/runs/46273809534) (attempt 1)
 - Event: workflow_dispatch · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Resolve target scope · Leg: ubuntu-latest
-- Step: Primary triple must be a selected target
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 56. CI error collector — failure
+### 48. CI error collector — failure
 
 - Run: [46273005367](https://github.com/AbdallahIsDev/Lausu/actions/runs/46273005367) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 57. CI error collector — failure
+### 49. CI error collector — failure
 
 - Run: [46272973823](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272973823) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 58. CI error collector — failure
+### 50. CI error collector — failure
 
 - Run: [46272708703](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272708703) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 59. Client CI — failure
+### 51. Client CI — failure
 
 - Run: [46272571986](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571986) (attempt 1)
 - Event: push · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Typecheck + Lint + Test · Leg: ubuntu-22.04
-- Step: Test (Vitest + coverage)
-- Category: eslint/vitest
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
+- Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 60. Build Linux — failure
+### 52. Build Linux — failure
 
 - Run: [46272571985](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571985) (attempt 1)
 - Event: push · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: smoke-cargo-check · Leg: ubuntu-22.04
-- Step: cargo test (Tauri Rust host unit tests)
-- Category: cargo test/clippy/audit
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 61. Build installer — failure
-
-- Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
-- Event: push · Branch: main
-- Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: slow-tests · Leg: ubuntu-22.04
-- Step: Run slow manual-script wrappers
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 62. Build installer — failure
+### 53. Build installer — failure
 
 - Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
 - Event: push · Branch: main
 - Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
+- Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 63. Build installer — failure
-
-- Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
-- Event: push · Branch: main
-- Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
-- Step: Run rustsec/audit-check@v2
-- Category: cargo test/clippy/audit
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 64. Build installer — failure
-
-- Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
-- Event: push · Branch: main
-- Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: Product namespaces use com.Lausu.* · Leg: ubuntu-22.04
-- Step: Run product-namespace drift guard
-- Category: gate
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 65. Build installer — failure
-
-- Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
-- Event: push · Branch: main
-- Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: test (windows-2022, 3.12) · Leg: windows-2022, 3.12
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 66. Build installer — failure
-
-- Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
-- Event: push · Branch: main
-- Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: test (windows-2022, 3.11) · Leg: windows-2022, 3.11
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 67. Build installer — failure
-
-- Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
-- Event: push · Branch: main
-- Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 68. Build installer — failure
-
-- Run: [46272571948](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272571948) (attempt 1)
-- Event: push · Branch: main
-- Commit: `ba96efc` — docs(review): record round 12c evidence and workflow verdicts
-- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 69. CI error collector — failure
+### 54. CI error collector — failure
 
 - Run: [46263430109](https://github.com/AbdallahIsDev/Lausu/actions/runs/46263430109) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 70. CI error collector — failure
+### 55. CI error collector — failure
 
 - Run: [46262594395](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262594395) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 71. CI error collector — failure
+### 56. CI error collector — failure
 
 - Run: [46262303060](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262303060) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 72. Build installer — failure
+### 57. Build installer — failure
 
 - Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
 - Event: push · Branch: main
 - Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: slow-tests · Leg: ubuntu-22.04
-- Step: Run slow manual-script wrappers
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 73. Build installer — failure
-
-- Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
-- Event: push · Branch: main
-- Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: Product namespaces use com.Lausu.* · Leg: ubuntu-22.04
-- Step: Run product-namespace drift guard
-- Category: gate
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 74. Build installer — failure
-
-- Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
-- Event: push · Branch: main
-- Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: test (windows-2022, 3.11) · Leg: windows-2022, 3.11
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 75. Build installer — failure
-
-- Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
-- Event: push · Branch: main
-- Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 76. Build installer — failure
-
-- Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
-- Event: push · Branch: main
-- Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
-- Step: Run rustsec/audit-check@v2
-- Category: cargo test/clippy/audit
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 77. Build installer — failure
-
-- Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
-- Event: push · Branch: main
-- Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 78. Build installer — failure
-
-- Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
-- Event: push · Branch: main
-- Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: test (windows-2022, 3.12) · Leg: windows-2022, 3.12
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 79. Build installer — failure
-
-- Run: [46262190997](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190997) (attempt 1)
-- Event: push · Branch: main
-- Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: test (ubuntu-22.04, 3.11) · Leg: ubuntu-22.04, 3.11
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 80. Client CI — failure
+### 58. Client CI — failure
 
 - Run: [46262190969](https://github.com/AbdallahIsDev/Lausu/actions/runs/46262190969) (attempt 1)
 - Event: push · Branch: main
@@ -1357,7 +1027,7 @@
 (no job log available)
 ```
 
-### 81. CI error collector — failure
+### 59. CI error collector — failure
 
 - Run: [46253682700](https://github.com/AbdallahIsDev/Lausu/actions/runs/46253682700) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1372,7 +1042,7 @@
 (no job log available)
 ```
 
-### 82. CI error collector — failure
+### 60. CI error collector — failure
 
 - Run: [46253407749](https://github.com/AbdallahIsDev/Lausu/actions/runs/46253407749) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1387,7 +1057,7 @@
 (no job log available)
 ```
 
-### 83. Build installer — failure
+### 61. Build installer — failure
 
 - Run: [46253304316](https://github.com/AbdallahIsDev/Lausu/actions/runs/46253304316) (attempt 1)
 - Event: push · Branch: main
@@ -1402,7 +1072,7 @@
 (no job log available)
 ```
 
-### 84. Client CI — failure
+### 62. Client CI — failure
 
 - Run: [46253304305](https://github.com/AbdallahIsDev/Lausu/actions/runs/46253304305) (attempt 1)
 - Event: push · Branch: main
@@ -1417,7 +1087,7 @@
 (no job log available)
 ```
 
-### 85. CI error collector — failure
+### 63. CI error collector — failure
 
 - Run: [46223284496](https://github.com/AbdallahIsDev/Lausu/actions/runs/46223284496) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1432,7 +1102,7 @@
 (no job log available)
 ```
 
-### 86. CI error collector — failure
+### 64. CI error collector — failure
 
 - Run: [46223188876](https://github.com/AbdallahIsDev/Lausu/actions/runs/46223188876) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1447,7 +1117,7 @@
 (no job log available)
 ```
 
-### 87. CI error collector — failure
+### 65. CI error collector — failure
 
 - Run: [46221958345](https://github.com/AbdallahIsDev/Lausu/actions/runs/46221958345) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1462,7 +1132,7 @@
 (no job log available)
 ```
 
-### 88. CI error collector — failure
+### 66. CI error collector — failure
 
 - Run: [46221384796](https://github.com/AbdallahIsDev/Lausu/actions/runs/46221384796) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1477,7 +1147,7 @@
 (no job log available)
 ```
 
-### 89. CI error collector — failure
+### 67. CI error collector — failure
 
 - Run: [46221149316](https://github.com/AbdallahIsDev/Lausu/actions/runs/46221149316) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1496,6 +1166,22 @@
 
 ### 1. CI error collector — failure
 
+- Run: [46310571319](https://github.com/AbdallahIsDev/Lausu/actions/runs/46310571319) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e862ec3` — fix(models): keep Plugins tab while the plugin gate probe resolves
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+- Fixed by: [46313093438](https://github.com/AbdallahIsDev/Lausu/actions/runs/46313093438) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. CI error collector — failure
+
 - Run: [46309648578](https://github.com/AbdallahIsDev/Lausu/actions/runs/46309648578) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e862ec3` — fix(models): keep Plugins tab while the plugin gate probe resolves
@@ -1510,7 +1196,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. CI error collector — failure
+### 3. CI error collector — failure
 
 - Run: [46309297333](https://github.com/AbdallahIsDev/Lausu/actions/runs/46309297333) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1526,23 +1212,23 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. CI error collector — failure
+### 4. CI error collector — failure
 
 - Run: [46294948027](https://github.com/AbdallahIsDev/Lausu/actions/runs/46294948027) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `8536ef6` — fix(ci): mirror rolling assets and allow cheap worker reuse
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 - Fixed by: [46295236805](https://github.com/AbdallahIsDev/Lausu/actions/runs/46295236805) (success)
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 4. runtime-pack-publish — failure
+### 5. runtime-pack-publish — failure
 
 - Run: [46278345033](https://github.com/AbdallahIsDev/Lausu/actions/runs/46278345033) (attempt 1)
 - Event: workflow_dispatch · Branch: main
@@ -1558,23 +1244,23 @@
 (no job log available)
 ```
 
-### 5. CI error collector — failure
+### 6. CI error collector — failure
 
 - Run: [46263430109](https://github.com/AbdallahIsDev/Lausu/actions/runs/46263430109) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `0c55568` — fix(workflow): drop orphaned scope comments after rationale move
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 - Fixed by: [46272705217](https://github.com/AbdallahIsDev/Lausu/actions/runs/46272705217) (success)
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
-### 6. CI error collector — failure
+### 7. CI error collector — failure
 
 - Run: [46220938910](https://github.com/AbdallahIsDev/Lausu/actions/runs/46220938910) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1590,7 +1276,7 @@
 (no job log available)
 ```
 
-### 7. CI error collector — failure
+### 8. CI error collector — failure
 
 - Run: [46220544212](https://github.com/AbdallahIsDev/Lausu/actions/runs/46220544212) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1606,7 +1292,7 @@
 (no job log available)
 ```
 
-### 8. CI error collector — failure
+### 9. CI error collector — failure
 
 - Run: [46219342118](https://github.com/AbdallahIsDev/Lausu/actions/runs/46219342118) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1622,7 +1308,7 @@
 (no job log available)
 ```
 
-### 9. CI error collector — failure
+### 10. CI error collector — failure
 
 - Run: [46196509688](https://github.com/AbdallahIsDev/Lausu/actions/runs/46196509688) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1638,7 +1324,7 @@
 (no job log available)
 ```
 
-### 10. CodeQL — failure
+### 11. CodeQL — failure
 
 - Run: [46196063007](https://github.com/AbdallahIsDev/Lausu/actions/runs/46196063007) (attempt 1)
 - Event: push · Branch: main
@@ -1654,7 +1340,7 @@
 (no job log available)
 ```
 
-### 11. CI error collector — failure
+### 12. CI error collector — failure
 
 - Run: [46083334627](https://github.com/AbdallahIsDev/Lausu/actions/runs/46083334627) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1670,7 +1356,7 @@
 (no job log available)
 ```
 
-### 12. CI error collector — failure
+### 13. CI error collector — failure
 
 - Run: [46060018252](https://github.com/AbdallahIsDev/Lausu/actions/runs/46060018252) (attempt 1)
 - Event: workflow_run · Branch: main
