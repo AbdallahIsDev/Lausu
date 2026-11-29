@@ -208,6 +208,8 @@ _TOPIC_COLOR: dict[str, str] = {
     "process": "38;5;102",
     "rate-limit": "38;5;102",
     "window-guard": "38;5;102",
+    "LIFECYCLE": "38;5;135",
+    "WORKER-LIFE": "38;5;74",
 }
 
 #: Keyword → topic mapping for messages without an explicit ``[TOPIC]`` prefix.

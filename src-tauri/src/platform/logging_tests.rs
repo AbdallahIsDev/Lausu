@@ -2727,6 +2727,8 @@ fn test_expected_topic_colours_are_pinned() {
         ("DPDFNET", "38;5;69"),
         ("TTS", "38;5;213"),
         ("TRANSLATE", "38;5;80"),
+        ("LIFECYCLE", "38;5;135"),
+        ("WORKER-LIFE", "38;5;74"),
     ] {
         assert_eq!(topic_color_for(topic), Some(color), "topic {topic}");
     }

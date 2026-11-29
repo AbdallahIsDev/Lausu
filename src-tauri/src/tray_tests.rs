@@ -34,6 +34,81 @@ use serde_json::json;
 
 //TrayStatePayload parsing ───────────────────────────────
 
+//tray_state coalescing ──────────────────────────────────
+
+#[test]
+fn test_tray_apply_skips_unchanged_icon() {
+    let applied = apply::TrayApplyState {
+        icon: Some("recording".to_string()),
+        tooltip: Some("00:07".to_string()),
+    };
+    let payload: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"recording","tooltip":"00:08"}"#).expect("parse");
+    let plan = apply::plan_tray_apply(&applied, &payload);
+    assert_eq!(plan.set_icon, None, "elapsed ticks must not re-apply the icon");
+    assert_eq!(plan.set_tooltip.as_deref(), Some("00:08"));
+    assert_eq!(plan.applied.icon.as_deref(), Some("recording"));
+    assert_eq!(plan.applied.tooltip.as_deref(), Some("00:08"));
+}
+
+#[test]
+fn test_tray_apply_skips_unchanged_tooltip_and_keeps_missing_fields() {
+    let applied = apply::TrayApplyState {
+        icon: Some("recording".to_string()),
+        tooltip: Some("00:08".to_string()),
+    };
+    let same: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"recording","tooltip":"00:08"}"#).expect("parse");
+    let plan = apply::plan_tray_apply(&applied, &same);
+    assert_eq!(plan.set_icon, None);
+    assert_eq!(plan.set_tooltip, None);
+    assert_eq!(plan.applied, applied);
+
+    let icon_only: TrayStatePayload = serde_json::from_str(r#"{"icon":"idle"}"#).expect("parse");
+    let plan = apply::plan_tray_apply(&applied, &icon_only);
+    assert_eq!(plan.set_icon.as_deref(), Some("idle"));
+    assert_eq!(plan.set_tooltip, None);
+    assert_eq!(plan.applied.tooltip.as_deref(), Some("00:08"));
+}
+
+#[test]
+fn test_tray_apply_runtime_is_single_flight_latest_wins() {
+    let mut runtime = apply::TrayApplyRuntime::default();
+    let mut started = 0;
+    for second in 7..=16 {
+        let payload: TrayStatePayload = serde_json::from_str(&format!(
+            r#"{{"icon":"recording","tooltip":"00:{second:02}"}}"#
+        ))
+        .expect("parse");
+        if runtime.enqueue(payload) {
+            started += 1;
+        }
+    }
+    assert_eq!(started, 1, "one worker for the whole burst");
+    let newest = runtime.take_pending().expect("pending payload");
+    assert_eq!(newest.tooltip.as_deref(), Some("00:16"));
+    assert!(runtime.take_pending().is_none());
+    runtime.release_worker();
+    let payload: TrayStatePayload =
+        serde_json::from_str(r#"{"tooltip":"00:17"}"#).expect("parse");
+    assert!(runtime.enqueue(payload), "new worker after the queue drained");
+}
+
+#[test]
+fn test_tray_apply_runtime_stays_active_while_payloads_arrive() {
+    let mut runtime = apply::TrayApplyRuntime::default();
+    let first: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"recording","tooltip":"00:07"}"#).expect("parse");
+    assert!(runtime.enqueue(first));
+    let second: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"recording","tooltip":"00:08"}"#).expect("parse");
+    assert!(!runtime.enqueue(second), "in-flight worker owns the queue");
+    assert_eq!(
+        runtime.take_pending().and_then(|p| p.tooltip),
+        Some("00:08".to_string())
+    );
+}
+
 #[test]
 fn test_tray_state_payload_parses_icon_only() {
     let p: TrayStatePayload = serde_json::from_str(r#"{"icon":"recording"}"#).expect("parse");

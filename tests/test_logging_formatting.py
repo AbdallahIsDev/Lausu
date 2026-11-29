@@ -79,6 +79,27 @@ def test_audio_log_topics_have_color_entries() -> None:
         assert f"\033[{color_code}m" in formatted
 
 
+def test_lifecycle_topics_have_color_entries() -> None:
+    """`[LIFECYCLE]` and `[WORKER-LIFE]` must not render uncoloured."""
+    expected = {
+        "LIFECYCLE": "38;5;135",
+        "WORKER-LIFE": "38;5;74",
+    }
+    for topic, color_code in expected.items():
+        assert _TOPIC_COLOR.get(topic) == color_code
+        record = logging.LogRecord(
+            name="voice_typer",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg=f"[{topic}] sample",
+            args=(),
+            exc_info=None,
+        )
+        formatted = _ColorFormatter().format(record)
+        assert f"\033[{color_code}m[{topic}] sample\033[0m" in formatted
+
+
 def test_dictation_gate_topic_has_color_entry() -> None:
     color_code = _TOPIC_COLOR["DICTATION-GATE"]
     assert color_code == "38;5;80"

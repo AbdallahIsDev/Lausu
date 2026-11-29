@@ -5,10 +5,12 @@
 const TRAY_TOOLTIP: &str = crate::branding::APP_NAME;
 const TRAY_ID: &str = "lausu-tray";
 
+mod apply;
 mod events;
 mod icon_cache;
 mod menu;
 
+pub(crate) use apply::TrayApplyRuntime;
 pub(crate) use events::is_focus_main_window_event;
 #[cfg(test)]
 pub(crate) use icon_cache::is_allowed_icon_name;
@@ -108,19 +110,37 @@ pub(crate) fn create_tray(app: &AppHandle) -> tauri::Result<()> {
                 return;
             }
         };
+        let state: tauri::State<'_, Arc<SidecarState>> = app_clone_state.state();
+        let shared = state.inner().clone();
+        if let Some(icon_name) = &payload.icon {
+            // Bubble-dismiss gate tracks the requested state, not the
+            // applied one: an OS timeout must not make it think idle.
+            *crate::state::lock(&shared.last_tray_icon) = icon_name.clone();
+        }
+        let start_worker = crate::state::lock(&shared.tray_apply).enqueue(payload);
+        if !start_worker {
+            return;
+        }
         let app_inner = app_clone_state.clone();
-        // spawn_blocking: set_icon/set_tooltip may IPC-block the OS tray.
+        // One worker per burst: a stalled Shell_NotifyIcon must not queue
+        // one blocking task per elapsed-second tick.
         #[allow(clippy::let_underscore_future)] // fire-and-forget; body logs errors
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            if let Some(icon_name) = &payload.icon {
-                // Cache for bubble-dismiss gating (toggle = start/stop).
-                {
-                    let state: tauri::State<'_, Arc<SidecarState>> = app_inner.state();
-                    *crate::state::lock(&state.last_tray_icon) = icon_name.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || loop {
+            let payload = {
+                let mut runtime = crate::state::lock(&shared.tray_apply);
+                match runtime.take_pending() {
+                    Some(payload) => payload,
+                    None => {
+                        runtime.release_worker();
+                        break;
+                    }
                 }
-            }
+            };
+            let plan = crate::state::lock(&shared.tray_apply).plan(&payload);
+            let mut tray_found = false;
             if let Some(tray) = app_inner.tray_by_id(TRAY_ID) {
-                if let Some(icon_name) = &payload.icon {
+                tray_found = true;
+                if let Some(icon_name) = &plan.set_icon {
                     if let Some(img) = load_tray_icon(&app_inner, icon_name) {
                         if let Err(e) = tray.set_icon(Some(img)) {
                             log::warn!("[TRAY] set_icon({}) failed: {}", icon_name, e);
@@ -132,7 +152,7 @@ pub(crate) fn create_tray(app: &AppHandle) -> tauri::Result<()> {
                         );
                     }
                 }
-                if let Some(tooltip) = &payload.tooltip {
+                if let Some(tooltip) = &plan.set_tooltip {
                     if let Err(e) = tray.set_tooltip(Some(tooltip)) {
                         log::warn!("[TRAY] set_tooltip({:?}) failed: {}", tooltip, e);
                     }
@@ -142,6 +162,9 @@ pub(crate) fn create_tray(app: &AppHandle) -> tauri::Result<()> {
                     "[TRAY] tray_by_id({}) returned None: tray not yet built?",
                     TRAY_ID
                 );
+            }
+            if tray_found {
+                crate::state::lock(&shared.tray_apply).commit(plan);
             }
         });
     });

@@ -16,6 +16,7 @@ pub(crate) use crate::sidecar::SidecarHandle;
 pub(crate) use crate::sidecar::shutdown_sidecar_for_exit;
 
 pub(crate) use crate::sidecar::lifecycle::{on_host_exit, on_quit_app, on_relaunch_app};
+use crate::tray::TrayApplyRuntime;
 
 // ─── Poison-safe Mutex helper ───────────────────────────────
 //
@@ -85,6 +86,9 @@ pub(crate) struct SidecarState {
     /// Used by the bubble-dismiss accelerator so an idle dismiss never
     /// Fire-and-forgets a recording START via toggle_dictation.
     pub(crate) last_tray_icon: Mutex<String>,
+    /// Single-flight, latest-wins queue for `tray_state` application, plus
+    /// the icon/tooltip the host actually applied (not merely requested).
+    pub(crate) tray_apply: Mutex<TrayApplyRuntime>,
     /// Last visibility REQUEST observed from the coordinator. Not a
     /// policy: the host observes the real HWND and only re-asserts this.
     pub(crate) bubble_show_requested: AtomicBool,
@@ -118,6 +122,7 @@ impl SidecarState {
             // Idle until Python publishes tray_state; dismiss must not
             // assume recording when the host has never seen a state.
             last_tray_icon: Mutex::new("idle".to_string()),
+            tray_apply: Mutex::new(TrayApplyRuntime::default()),
             bubble_show_requested: AtomicBool::new(false),
             // Set once the sidecar is spawned; the worker reuses it.
             auth_token: OnceLock::new(),
