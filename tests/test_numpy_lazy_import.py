@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import importlib
+import json
+import os
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -15,46 +19,86 @@ TARGET_MODULES: list[tuple[str, str]] = [
     ("voice_typer.server.recording", "np"),
 ]
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_PURGED_MODULES = tuple(mod_path for mod_path, _ in TARGET_MODULES)
 
-def _purge_numpy_and_targets() -> bool:
-    """Remove ``numpy`` and the target modules from ``sys.modules``."""
-    if "numpy" in sys.modules:
-        return False
-    for mod_path, _ in TARGET_MODULES:
-        if mod_path in sys.modules:
-            return False
-    # Drop the target modules first so a fresh ``import`` re-executes
-    for mod_path, _ in TARGET_MODULES:
-        # Also drop submodules of the recording package so a fresh
-        if mod_path.endswith(".recording"):
-            for key in list(sys.modules):
-                if key.startswith(mod_path + ".") or key == mod_path:
-                    del sys.modules[key]
-        else:
-            sys.modules.pop(mod_path, None)
-    # Drop numpy + its submodules so the eager-import suppression
+
+def _is_target_module(key: str) -> bool:
+    """Match a target module or one of its submodules."""
+    return any(key == path or key.startswith(path + ".") for path in _PURGED_MODULES)
+
+
+@pytest.fixture
+def fresh_target_modules(monkeypatch: pytest.MonkeyPatch):
+    """Re-execute the target modules on import; leave numpy itself untouched.
+
+    Purging numpy in-process is unsafe: its C extensions refuse a second load
+    in one process. The numpy-absence guard runs in a fresh interpreter
+    instead; here only the target module objects need to be re-created.
+    """
     for key in list(sys.modules):
-        if key == "numpy" or key.startswith("numpy."):
-            del sys.modules[key]
-    return True
+        if _is_target_module(key):
+            monkeypatch.delitem(sys.modules, key)
+    yield
+    for key in list(sys.modules):
+        if _is_target_module(key):
+            monkeypatch.delitem(sys.modules, key, raising=False)
+
+
+_NUMPY_PROBE = """
+import importlib
+import json
+import sys
+
+importlib.import_module(sys.argv[1])
+print(json.dumps({"numpy_loaded": "numpy" in sys.modules}))
+"""
+
+
+def _fresh_import_numpy_loaded(module_path: str, extra_path: str | None = None) -> bool:
+    """Import ``module_path`` in a fresh interpreter; report numpy presence.
+
+    A subprocess is the only baseline independent of which modules the full
+    suite happened to import during collection.
+    """
+    env = os.environ.copy()
+    if extra_path:
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, (extra_path, env.get("PYTHONPATH"))))
+    result = subprocess.run(
+        [sys.executable, "-c", _NUMPY_PROBE, module_path],
+        cwd=str(_REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f"test setup bug: fresh import of {module_path} failed\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    )
+    return bool(json.loads(result.stdout.strip().splitlines()[-1])["numpy_loaded"])
+
+
+def _assert_fresh_import_keeps_numpy_out(module_path: str, extra_path: str | None = None) -> None:
+    """Guard: a fresh import of ``module_path`` must not pull numpy in."""
+    assert not _fresh_import_numpy_loaded(module_path, extra_path), (
+        f"TY-2 regression: importing {module_path} pulled numpy into "
+        f"sys.modules. Either the module has an eager ``import numpy`` "
+        f"again, OR a sibling module in its import graph does. Run "
+        f"``python -X importtime -c 'import {module_path}'`` to find "
+        f"the offender."
+    )
 
 
 @pytest.mark.parametrize("module_path,np_attr", TARGET_MODULES)
-def test_module_does_not_eagerly_import_numpy(module_path: str, np_attr: str) -> None:
-    """Importing the target module must NOT pull numpy into sys.modules."""
-    clean_baseline = _purge_numpy_and_targets()
-    if clean_baseline:
-        assert "numpy" not in sys.modules, (
-            "test setup bug: numpy should be absent from sys.modules before the target import"
-        )
-    # Some targets may pull in numpy transitively via a sibling module
+def test_module_does_not_eagerly_import_numpy(module_path: str, np_attr: str, fresh_target_modules: None) -> None:
+    """Each target module must bind a lazy numpy proxy, not a real module."""
+    # Some targets reach numpy via siblings; the proxy binding is invariant
+    # here. The sys.modules-absence guard applies to the genuinely numpy-free
+    # targets below.
     from voice_typer.server._lazy_import import _LazyModule
 
-    try:
-        module = importlib.import_module(module_path)
-    finally:
-        # Don't leave the target module's import side-effects lingering
-        pass
+    module = importlib.import_module(module_path)
 
     np_proxy = getattr(module, np_attr, None)
     assert np_proxy is not None, (
@@ -68,28 +112,37 @@ def test_module_does_not_eagerly_import_numpy(module_path: str, np_attr: str) ->
     )
 
 
-# Modules whose import graph is FULLY numpy-free (so we can assert
+# All four targets must stay numpy-free end to end. The transcription and
+# recording graphs used to pull numpy eagerly via vad_policy.py and
+# filter_divergence.py; both now use the same lazy proxy as the targets.
 _NP_FREE_MODULES: list[str] = [
     "voice_typer.server.audio_quality",
+    "voice_typer.server.audio_processor",
     "voice_typer.server.transcription",
+    "voice_typer.server.recording",
 ]
 
 
 @pytest.mark.parametrize("module_path", _NP_FREE_MODULES)
 def test_module_import_keeps_numpy_out_of_sys_modules(module_path: str) -> None:
-    """module must leave ``sys.modules`` without ``numpy``."""
-    clean_baseline = _purge_numpy_and_targets()
-    if clean_baseline:
-        assert "numpy" not in sys.modules
-    importlib.import_module(module_path)
-    if clean_baseline:
-        assert "numpy" not in sys.modules, (
-            f"TY-2 regression: importing {module_path} pulled numpy into "
-            f"sys.modules. Either the module has an eager ``import numpy`` "
-            f"again, OR a sibling module in its import graph does. Run "
-            f"``python -X importtime -c 'import {module_path}'`` to find "
-            f"the offender."
-        )
+    """A fresh import of a numpy-free target must leave numpy unloaded."""
+    _assert_fresh_import_keeps_numpy_out(module_path)
+
+
+def test_numpy_absence_guard_detects_eager_import(tmp_path: Path) -> None:
+    """Self-check: the guard must fail on a deliberately eager importer.
+
+    Without this, a no-op guard (or one skipped on an ambient-numpy baseline)
+    would keep every other test green while proving nothing.
+    """
+    eager_module = tmp_path / "_eager_numpy_probe.py"
+    eager_module.write_text("import numpy\n", encoding="utf-8")
+
+    assert _fresh_import_numpy_loaded("_eager_numpy_probe", str(tmp_path)), (
+        "test setup bug: eager probe did not load numpy in the fresh interpreter"
+    )
+    with pytest.raises(AssertionError, match="TY-2 regression"):
+        _assert_fresh_import_keeps_numpy_out("_eager_numpy_probe", str(tmp_path))
 
 
 def test_proxy_supports_array_construction() -> None:

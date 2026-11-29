@@ -5,7 +5,11 @@ from __future__ import annotations
 import logging
 import math
 
-import numpy as np
+from voice_typer.server._lazy_import import lazy_module
+
+# Keep numpy off the cold-start import path (TY-2). The proxy defers the
+# real import to the first attribute access in the trim/stats functions.
+np = lazy_module("numpy")
 
 log = logging.getLogger(__name__)
 

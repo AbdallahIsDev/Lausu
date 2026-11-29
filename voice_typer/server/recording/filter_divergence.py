@@ -33,9 +33,12 @@ import logging
 import math
 from typing import Any
 
-import numpy as np
-
 from voice_typer.server._audio_constants import AUDIO_SILENCE_RMS
+from voice_typer.server._lazy_import import lazy_module
+
+# The divergence guard is imported on the recording path before the pack is
+# ready; defer numpy until a chunk actually needs the math (TY-2).
+np = lazy_module("numpy")
 
 log = logging.getLogger(__name__)
 
