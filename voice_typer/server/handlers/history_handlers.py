@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 from voice_typer.server.handlers._base import HandlerBase
 from voice_typer.server.handlers._log import log
+from voice_typer.server.internal_plugin_hook import plugin_display_name_for_model_label
 from voice_typer.server.ipc.history_bounds import (
     HISTORY_OFFSET_LIMIT,
     _bound_history_limit,
@@ -144,6 +145,12 @@ class HistoryHandlersMixin(HandlerBase):
         rows = self._enforce_history_frame_cap(rows, command=command)
         if isinstance(rows, dict):
             return rows
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            display_name = plugin_display_name_for_model_label(row.get("model"))
+            if display_name:
+                row["model_display_name"] = display_name
         return {"data": rows}
 
     def _extract_history_cursor(self, validated: dict, resp: dict) -> tuple[str | None, int | None] | dict:

@@ -17,6 +17,33 @@ class TestGetHistory:
         # The handler must pass the bounded limit/offset to the service.
         fake_service.get_history.assert_called_once_with(10, 0)
 
+    def test_plugin_row_gets_sidebar_display_name(
+        self, ipc_server, fake_service, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(
+            "voice_typer.server.handlers.history_handlers.plugin_display_name_for_model_label",
+            lambda label: "ChatGPT STT" if label == "chatgpt-web" else "",
+        )
+        fake_service.get_history.return_value = [
+            {"id": 1, "text": "x", "model": "chatgpt-web"}
+        ]
+        resp = ipc_server._handle_get_history({"limit": 10, "offset": 0}, {})
+        assert resp["data"][0]["model_display_name"] == "ChatGPT STT"
+        fake_service.get_history.assert_called_once_with(10, 0)
+
+    def test_local_row_has_no_plugin_display_name(
+        self, ipc_server, fake_service, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(
+            "voice_typer.server.handlers.history_handlers.plugin_display_name_for_model_label",
+            lambda label: "ChatGPT STT" if label == "chatgpt-web" else "",
+        )
+        fake_service.get_history.return_value = [
+            {"id": 1, "text": "x", "model": "tiny"}
+        ]
+        resp = ipc_server._handle_get_history({"limit": 10, "offset": 0}, {})
+        assert "model_display_name" not in resp["data"][0]
+
     def test_default_limit_offset_when_payload_missing(self, ipc_server, fake_service):
         """Empty payload → default limit=50, offset=0."""
         resp = ipc_server._handle_get_history({}, {})
