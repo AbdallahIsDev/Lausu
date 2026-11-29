@@ -458,3 +458,137 @@ ASR up to 1,819 MB). The recorded failure cause for the owner's full run was
 real disk exhaustion: C: measured 10.28 GB free early in the round and 0.06 GB
 free later, after scratch cargo output on the same drive. Only agent-created
 scratch output was removed; no user artifact was touched.
+
+---
+
+## Round 12a — first publish attempt: what broke and the Windows-only path (2026-11-29)
+
+The owner's manual dispatch `runtime-pack-publish` run **46198730552** (main,
+`b650e63`) built all four workers and then failed or skipped everything after
+them. The evidence below is from the run's job graph (`gh run view`) plus the
+workflow/source files; the job LOGS could not be downloaded from this session
+(the Actions log storage host is not reachable, `gh run view --log-failed`
+returns `EOF` on the signed blob URL), so every "cause" line below names the
+file it is derived from and is marked VERIFIED (derived from source) or
+UNVERIFIED (no log line was read).
+
+| Leg | Step that failed | Cause | Evidence |
+| --- | --- | --- | --- |
+| Windows x64 | *Resolve canonical zip name + assemble the runtime pack* | `ModuleNotFoundError: No module named 'numpy'` while importing the pack schema | VERIFIED from source: `assemble_runtime_pack.py:28` imported `voice_typer.server.service.offline_pack`, which executed `voice_typer/server/service/__init__.py:11` (the service facade composing every mixin) → `service/microphone_test.py:7` → `conversation/__init__.py:3` → `conversation/capture.py:13` `import numpy as np`. Fixed this round. |
+| Linux x64 | same step | same cause: this leg has no macOS quirk and no llama staging, so the numpy import is the only thing between a built worker and a zip | VERIFIED by elimination: `matrix.triple != 'x86_64-pc-windows-msvc'` skips the llama steps, `runner.os != 'Windows'` skips the sign step, so `assemble_runtime_pack.py` is the first Python import of the step chain. The log itself is UNVERIFIED (not downloadable here). |
+| macOS arm64 | *Build the worker with Nuitka* | `FATAL: failed to find path @rpath/libonnxruntime.1.dylib for onnxruntime/capi/libonnxruntime.1.32.0.dylib` (dll-files plugin) | See "Known non-Windows build failures" below. UNVERIFIED log; mechanism VERIFIED against the pinned Nuitka. |
+| macOS x64 | *Build the worker with Nuitka* | `FATAL: cannot use file .../_sounddevice_data/portaudio-binaries/libportaudio32bit-asio.dll (PE32 Windows DLL) for build arch x86_64` | See below. Mechanism VERIFIED: the macOS `sounddevice` wheel really ships six PE32 DLLs. |
+
+### Windows: the bare-interpreter fix (what changed)
+
+The CI job runs `actions/setup-python` with no `pip install` of the project, so
+the only packages available are the stdlib. The release scripts now reach the
+dependency-free pack leaf through `scripts/_bare_import.py`
+(`service_submodule("offline_pack")`), which installs one directory-only
+stand-in for `voice_typer.server.service` so the normal import machinery
+resolves `...service.offline_pack.*` from disk while the facade `__init__`
+never executes. The helper is inert when the facade is already imported (dev
+venv, test suite, app), and it refuses any name that is not on its allowlist.
+
+Five scripts were fixed: `scripts/build/assemble_runtime_pack.py`,
+`scripts/release/build_pack_manifest.py`,
+`scripts/build/write_pack_compatibility.py`,
+`scripts/build/check_pack_compatibility.py`,
+`scripts/release/verify_published_pack.py`.
+The other six scripts the workflow calls already imported cleanly
+(`artifact_names`, `write_pack_checksums`, `publish_pack_release`,
+`fetch_llama_vulkan_win64`, `update_tauri_manifests`, `verify_windows_bundle`
+— the last one only through the two fixed modules above).
+
+Regression guard: `tests/release/test_bare_interpreter_scripts.py` runs every
+one of those scripts in a subprocess whose meta-path finder refuses
+numpy/scipy/sounddevice/onnxruntime/pystray/pynput, replays the real CLI
+arguments of the workflow, and statically rejects new heavy imports.
+`tests/release/test_pack_pipeline_dry_run.py` goes further: it runs the whole
+post-freeze chain and then installs the produced zip through
+`install_offline_pack` + `verify_offline_pack_or_skip`.
+
+### Workflow shape after this round (cheap retries + scope)
+
+```
+prepare (seconds)            ->  build-worker (240 min, Nuitka freeze, per selected triple)
+   |                                 |
+   +--> triples/rows/labels          v
+                             build-pack (45 min, per selected triple: download worker-exe-<triple>,
+   |                             fetch pinned llama.cpp runtimes, assemble the zip)
+   |                                 |
+   +---------------------------------+--> publish (manifest + release assets)
+                                              |
+                                              +--> verify-published (install the published assets)
+```
+
+* `build-worker` uploads `worker-exe-<triple>` and stops there. Before this
+  round the freeze and the zip lived in the same job, so a typo in the
+  assemble step re-ran 1h47m of Nuitka.
+* A failure in `build-pack` / `publish` / `verify-published` is now retried
+  with **Re-run failed jobs** and reuses the same worker artifact (7-day
+  retention). Only a `build-worker` failure pays for another freeze.
+* The `targets` dispatch input (default `windows-x64`) selects the legs. The
+  macOS/Linux definitions are kept in the `prepare` LEGS table and come back by
+  naming `linux-x64`, `macos-arm64`, `macos-x64`. `primary_triple` must be one
+  of the selected targets or the run fails in `prepare` (seconds).
+* Scope is expressed as `fromJSON` matrices, NOT as a job-level `if:`: GitHub
+  does not expose the `matrix` context to `jobs.<id>.if` and rejects such a
+  workflow at validation time (run completes with **0 jobs** and no
+  downloadable logs). `tests/test_runtime_pack_publish_workflow.py` pins that.
+
+### Known non-Windows build failures
+
+**macOS arm64 — `@rpath/libonnxruntime.1.dylib` (UNVERIFIED as a run log; mechanism VERIFIED against `nuitka==2.8.10`)**
+
+Mechanism: `nuitka/plugins/standard/standard.nuitka-package.config.yml` (pinned
+2.8.10, lines 3574-3586) collects `capi/libonnxruntime*` for `not win32` and
+sets `dest_path: '.'`. The onnxruntime macOS wheel's dylib carries the install
+name `@rpath/libonnxruntime.1.dylib`, but the file on disk is the fully
+versioned `libonnxruntime.1.32.0.dylib`; the wheel has no `libonnxruntime.1.dylib`
+entry (exactly the "one Mach-O, two names" problem reported upstream for
+onnxruntime and for Nuitka). Nuitka treats the install name as a required
+dependency and aborts the dll-files step.
+
+Most likely fix (NOT implemented here — it needs a macOS runner to verify, and
+the task forbids spending CI on it):
+
+1. Rewrite the dylib's own load identity before Nuitka runs, so the id matches
+   the real filename: `install_name_tool -id @rpath/libonnxruntime.1.32.0.dylib
+   <site-packages>/onnxruntime/capi/libonnxruntime.1.32.0.dylib` (and re-point
+   anything that still references the short id with `-change`). This is the
+   approach a peer project shipped for the same failure.
+2. Alternative: keep the wheel untouched and add
+   `--nofollow-import-to=onnxruntime.capi.onnxruntime_pybind11_state` — rejected
+   as a first choice because the worker's VAD/noise path needs ORT.
+3. Do NOT "fix" it with `--include-dll` of the short name: that would ship a
+   second 35 MB copy and still leave the load command wrong.
+
+**macOS x64 — `libportaudio32bit-asio.dll (PE32 Windows DLL)` (UNVERIFIED as a run log; wheel contents VERIFIED)**
+
+VERIFIED: the macOS wheel `sounddevice-0.5.6-py3-none-macosx_10_6_x86_64.macosx_10_6_universal2.whl`
+ships, under `_sounddevice_data/portaudio-binaries/`, one universal2
+`libportaudio.dylib` **and six PE32 Windows DLLs**
+(`libportaudio32bit.dll`, `libportaudio32bit-asio.dll`,
+`libportaudio64bit.dll`, `libportaudio64bit-asio.dll`,
+`libportaudioarm64.dll`, `libportaudioarm64-asio.dll`; all start with `MZ`).
+Nuitka's `sounddevice` rule for `macos` matches `prefixes: ['libportaudio']`,
+which also matches the six DLLs; Nuitka 2.8.10 refuses to place a PE32 file in
+an x86_64 Mach-O standalone, so the x64 leg dies in dependency detection.
+
+Most likely fix (NOT implemented here): exclude the Windows payload on macOS
+only, either by narrowing the matched files in a local Nuitka package config
+override for `sounddevice` (`suffixes: ['dylib']` on the `macos` rule) or by
+deleting `_sounddevice_data/portaudio-binaries/*.dll` from the build
+environment in `scripts/build/build_worker_macos.sh` before Nuitka runs. The
+second is a two-line, platform-guarded change and is the one to try first; it
+must be verified on a macOS runner because a wrong removal would break the
+arm64 leg too (arm64 passed dependency detection and only failed later on
+onnxruntime, so it does not tell us whether the DLLs were the trigger there).
+
+**Why these are not "just delete the macOS legs"**
+
+The macOS/Linux legs are still the only way to produce those triples, and the
+`targets` input now makes them opt-in, so they cost nothing on a Windows-only
+retry. Nothing above is verified on a real macOS runner; treat it as the next
+experiment, not as a fix.
