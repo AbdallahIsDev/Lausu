@@ -3,8 +3,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { aliases } from "./aliases";
-import { releaseNotesPlugin } from "./release-notes-plugin";
+import { aliases } from "./aliases.ts";
+import { releaseNotesPlugin } from "./release-notes-plugin.ts";
 
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 

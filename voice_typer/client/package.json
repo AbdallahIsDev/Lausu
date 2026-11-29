@@ -1,6 +1,7 @@
 {
 	"name": "lausu-desktop",
 	"version": "1.0.0",
+	"type": "module",
 	"description": "Tauri desktop shell for Lausu",
 	"private": true,
 	"//engines_note": "Node 24 is the CURRENT TARGET. Do NOT downgrade to Node 20 (deprecated on GitHub Actions 2025-09-19). If a newer LTS is available, bump this comment AND the engines.node AND .nvmrc AND all .github/workflows/*.yml files together. Node 20 deprecation also causes [DEP0040] punycode DeprecationWarning noise in CI logs.",

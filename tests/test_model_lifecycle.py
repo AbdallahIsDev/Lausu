@@ -143,6 +143,13 @@ class TestStartupPrewarm:
             ml.prewarm_optional_at_startup(_app(fast_startup=True))
             _wait(seen)
             assert policy.state["calls"] == 0  # type: ignore[attr-defined]
+            # `seen` fires inside the memory read; the log line is emitted
+            # later on the daemon thread. Wait for the record, not the read.
+            deadline = time.monotonic() + 2.0
+            while not any("startup preload skipped" in r.getMessage() for r in caplog.records):
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.01)
             assert sum("startup preload skipped" in r.getMessage() for r in caplog.records) == 1
 
     def test_insufficient_physical_memory_skips(self) -> None:

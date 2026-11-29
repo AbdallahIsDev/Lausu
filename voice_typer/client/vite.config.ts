@@ -6,16 +6,16 @@ import { defineConfig } from "vite";
 // shadcn sees a Vite project. The production/dev Tauri builds use
 // `vite.tauri.config.ts` (multi-page + outDir), not this file.
 export default defineConfig({
-	root: resolve(__dirname, "src/renderer"),
+	root: resolve(import.meta.dirname, "src/renderer"),
 	resolve: {
 		alias: {
-			"@": resolve(__dirname, "src/renderer/src"),
+			"@": resolve(import.meta.dirname, "src/renderer/src"),
 			// @server removed, resolved outside renderer root and
 			// crashed Vite HMR on locale switch. The JSON copy is
 			// imported with a project-relative path.
 			//removed non-existent barrel file aliases
-			"#ui": resolve(__dirname, "src/renderer/src/components/ui"),
-			"#utils": resolve(__dirname, "src/renderer/src/lib/utils.ts"),
+			"#ui": resolve(import.meta.dirname, "src/renderer/src/components/ui"),
+			"#utils": resolve(import.meta.dirname, "src/renderer/src/lib/utils.ts"),
 		},
 	},
 });

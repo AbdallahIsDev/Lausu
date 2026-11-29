@@ -22,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 
-import { devBridgeMiddleware } from "./dev-bridge-middleware";
+import { devBridgeMiddleware } from "./dev-bridge-middleware.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SHIM_PATH = path.resolve(__dirname, "dev-browser-bridge.mjs");

@@ -24,10 +24,10 @@ import react from "@vitejs/plugin-react";
 // `unsafe-eval`/`unsafe-inline` for the React-Refresh preamble.
 import { defineConfig } from "vite";
 
-import { aliases } from "./aliases";
-import { cspEmissionPlugin } from "./csp-plugin";
-import { releaseNotesPlugin } from "./release-notes-plugin";
-import { browserBridgePlugin } from "./scripts/vite-browser-bridge";
+import { aliases } from "./aliases.ts";
+import { cspEmissionPlugin } from "./csp-plugin.ts";
+import { releaseNotesPlugin } from "./release-notes-plugin.ts";
+import { browserBridgePlugin } from "./scripts/vite-browser-bridge.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
