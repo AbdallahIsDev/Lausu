@@ -600,3 +600,99 @@ read-only command from this Windows session returned the full 4,118-line
 log, including the exact Linux traceback and both macOS FATAL lines quoted
 above. Nothing in the workflow or scripts changed as a result; only this
 documentation now reflects the verified evidence.
+
+
+---
+
+## Round 12c — strict review of the first-publish path (2026-11-29)
+
+Evidence below is from commands run on this Windows session, not from reading
+code alone. No workflow was dispatched and nothing was published.
+
+### Shim lifetime (real defect found and fixed)
+
+`scripts/_bare_import.py` used to leave its directory-only stand-in in
+`sys.modules["voice_typer.server.service"]` for the rest of the process. Proof:
+
+```
+$ python -c "import sys; sys.path.insert(0, repo); import scripts.build.assemble_runtime_pack; from voice_typer.server.service import LausuService"
+ImportError: cannot import name 'LausuService' from 'voice_typer.server.service'
+```
+
+The stand-in is now removed as soon as the allowlisted leaf import finishes
+(the caller keeps the leaf module object). The same probe now exits 0 and
+`LausuService` imports normally. Regression:
+`tests/release/test_bare_interpreter_scripts.py::test_script_import_does_not_poison_later_facade_import`.
+A second latent dependency was found while fixing this: `offline_pack/core.py`
+resolved `_parse_version` through the absolute service package path at call
+time, which re-imported the facade on a bare interpreter after the shim was
+released. It now uses the dependency-free sibling leaf via a relative import;
+the full bare-intervocation chain passes again.
+
+The regression test's strength was proved in a scratch copy (outside the repo):
+adding `import numpy` to the offline_pack leaf made
+`test_pipeline_runs_end_to_end` and `test_allowlisted_leaves_import_without_the_facade`
+fail with `ModuleNotFoundError: bare-interpreter gate: 'numpy' is blocked`.
+The scratch copy was deleted afterwards.
+
+### Real invocations on a bare Python 3.12.10 venv
+
+A fresh venv with no site packages (numpy/yaml absent) ran the workflow chain
+with workflow arguments and fake inputs. All steps exited 0 except the two
+expected negative gates:
+
+```
+artifact_names --runtime-pack --pack-version 3 --triple ...            rc=0
+fetch_llama --check-pin (vulkan + cpu)                                 rc=0
+assemble_runtime_pack (fake >1 MiB worker + both llama variants)       rc=0
+build_pack_manifest (version=3 files=21)                               rc=0
+write_pack_checksums (23 entries)                                      rc=0
+write_pack_compatibility (pack=3 app=1.0.0)                            rc=0
+check_pack_compatibility (good)                                        rc=0
+verify_published_pack --manifest ... --archive ...                     rc=0
+verify_windows_bundle --self-test                                      rc=0
+update_tauri_manifests --check (source checkout, empty hash)           rc=1 by design
+check_pack_compatibility (drifted pack_version=99)                     rc=1 by design
+check_pack_compatibility (dev placeholder)                             rc=1 by design
+```
+
+`verify_published_pack` needs only local `--manifest` + `--archive`, so the
+local fake release dir was sufficient; no network was used. The
+`update_tauri_manifests --check` failure is correct in a source checkout: the
+Windows build workflow first runs the non-check form
+(`tauri-windows-build.yml:1254`) against the freshly built
+`src-tauri/target/<triple>/release/lausu-tauri.exe`, then the check form at
+`:1261`. The build step is at `:878`, so the hash cannot be empty in real
+workflow order.
+
+### Strict workflow review
+
+| Item | Verdict |
+| --- | --- |
+| `targets` choice input | FIXED elsewhere / verified: exists only under `workflow_dispatch` (`:44-93`); no `workflow_call` key in the file. |
+| Job graph with `targets=windows-x64` | `prepare` → one `build-worker` → one `build-pack` → `publish` → `verify-published`; `fail-fast: false`; manifest and verification iterate `needs.prepare.outputs.triples`. |
+| `permissions` | Top-level `contents: write` (`:108`); `verify-published` narrows to `contents: read` (`:649-650`). Publish inherits write. |
+| Timeouts | `build-worker` 240 min vs the observed 1h47m freeze: safe. `build-pack` 45, `publish` 60, `verify` 30. |
+| Artifact round-trip | Upload `src-tauri/bin/lausu-worker-<triple>.exe` → download into `src-tauri/bin` → exactly the path `assemble` expects; assembly re-asserts the 200 MB gate. Re-run-failed-jobs reuse of an older artifact is UNVERIFIED (GitHub-side behaviour). |
+| llama fetch/pin | One `gh api` digest loop per variant and one `--check-pin` + one fetch per variant in `build-pack`; the digests are compared before download and fail closed. |
+| Publish assets | Per-triple zips, `pack-<n>.zip`, `pack-manifest.json`, `pack-sha256sums.txt`; versioned pre-release plus the rolling `offline-pack` tag; verify downloads both tags and byte-compares each selected zip. |
+| Pre-release + app URLs | `update_check_urls.py:14` uses `releases/latest/download/pack-manifest.json`; GitHub's `/releases/latest` ignores pre-releases, so this URL is NOT guaranteed after a pre-release. The fallback at `:20` uses `releases/download/offline-pack/pack-manifest.json`, which the workflow always publishes (never draft). The app tries both candidates (`update_check_urls.py:34`). |
+| macOS/Linux legs | Definitions retained in `prepare.LEGS`; off by default (`windows-x64`); no Windows-only step depends on them. |
+| Multi-target failure | With `fail-fast: false`, one failed leg still causes `build-pack`/`publish` to be skipped because they depend on the whole matrix job. Documented; not changed (any fix would alter skip semantics and needs a real multi-leg CI run). |
+| Action versions | `actions/upload-artifact@v6`, `download-artifact@v6`, `setup-python@v7` match the other workflows (e.g. `build.yml`). |
+
+`actionlint`/`yamllint` are not installed; YAML was parsed with PyYAML and
+expressions were reviewed by hand.
+
+### Staged installer resource gate
+
+Ordering proved in `tauri-windows-build.yml`: fetch manifest `:858` → derive
+`pack-compatibility.json` `:866` → build Tauri app `:878` → stage the resource
+into both `target/<triple>/release/resources` and `target/release/resources`
+`:929` → post-build gate `:1218`. The old gate only inspected the source file;
+it now also receives `--staged-pack-compatibility` for both staging roots and
+requires each staged copy to be a non-placeholder, byte-identical copy of the
+derived file. Proof on a fake staged bundle: gate rc=0 with derived copies;
+replacing one staged copy with the dev placeholder produced
+`staged pack-compatibility.json is the dev placeholder` and rc=1. The
+self-test covers derived, placeholder, drift and missing cases.
