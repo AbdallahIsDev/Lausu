@@ -839,6 +839,13 @@ Rationale: `History-date-groups` failed CI with "Found multiple elements with th
 Applies to: All agents, all modes, all sub-agents.
 ```
 
+```
+C-TEST-19
+Rule: DO NOT run the full pytest suite, ever, unless the owner explicitly orders it in that round. Run only targeted tests and `python scripts/run_contract_tests.py`. Mention in the report that the full suite was not run.
+Rationale: Owner order 2026-11-29. The full suite costs ~25 minutes and is the owner's to schedule; agents must not start it on their own.
+Applies to: All agents, all modes, all sub-agents.
+```
+
 ---
 
 ## Category: Code Style & Naming
