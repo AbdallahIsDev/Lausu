@@ -104,6 +104,20 @@ on:
         required: false
         type: string
         default: "3.12.8"
+      reuse_worker_run_id:
+        description: >-
+          OPTIONAL: reuse the worker artifact from an earlier successful run
+          id instead of repeating the ~2h Nuitka freeze. Empty = build fresh.
+        required: false
+        type: string
+        default: ""
+      reuse_worker_allow_other_commit:
+        description: >-
+          Accept a reused worker from a run on a DIFFERENT commit. Off by
+          default; check it only when the owner has reviewed that run.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -122,6 +136,8 @@ env:
   # TX-23 / CRIT-7 pattern: normalize the boolean once at job env level so the
   # signing gates work identically on workflow_call and direct dispatch.
   SIGN_ENABLED: ${{ inputs.sign == true || inputs.sign == 'true' }}
+  REUSE_WORKER_RUN_ID: ${{ inputs.reuse_worker_run_id }}
+  REUSE_ALLOW_OTHER_COMMIT: ${{ inputs.reuse_worker_allow_other_commit == true || inputs.reuse_worker_allow_other_commit == 'true' }}
 
 jobs:
   build-worker:
@@ -153,6 +169,59 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      # Optional cheap retry path. NEVER force-push or delete a release;
+      # a reused worker must come from this repo, a successful run, and
+      # (unless the owner explicitly opts in) this exact commit.
+      - name: Validate reused worker run
+        if: env.REUSE_WORKER_RUN_ID != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN="$REUSE_WORKER_RUN_ID"
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::reuse_worker_run_id must be a numeric run id"; exit 1; }
+          META="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" \
+            --jq '[.repository.full_name,.status,.conclusion,.head_sha] | @tsv')"
+          IFS=$'\t' read -r repo status conclusion sha <<< "$META"
+          if [ "$repo" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::reused run $RUN belongs to $repo, not $GITHUB_REPOSITORY"
+            exit 1
+          fi
+          if [ "$status" != "completed" ] || [ "$conclusion" != "success" ]; then
+            echo "::error::reused run $RUN is $status/$conclusion (need completed/success)"
+            exit 1
+          fi
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            if [ "$REUSE_ALLOW_OTHER_COMMIT" != "true" ]; then
+              echo "::error::reused run $RUN is from $sha, not $GITHUB_SHA; check reuse_worker_allow_other_commit only after reviewing that run"
+              exit 1
+            fi
+            echo "::notice::owner explicitly accepted a reused worker from commit $sha"
+          fi
+          COUNT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" \
+            --jq "[.artifacts[] | select(.name == \"worker-exe-$PYBS_TRIPLE\")] | length")"
+          if [ "$COUNT" -lt 1 ]; then
+            echo "::error::run $RUN has no worker-exe-$PYBS_TRIPLE artifact"
+            exit 1
+          fi
+          echo "Reuse validated: run $RUN, artifact worker-exe-$PYBS_TRIPLE"
+
+      - name: Download reused worker artifact
+        if: env.REUSE_WORKER_RUN_ID != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$REUSE_WORKER_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "worker-exe-$PYBS_TRIPLE" --dir src-tauri/bin
+          WORKER_SUFFIX=""
+          case "$PYBS_TRIPLE" in *windows*) WORKER_SUFFIX=".exe" ;; esac
+          WORKER="src-tauri/bin/lausu-worker-${PYBS_TRIPLE}${WORKER_SUFFIX}"
+          test -f "$WORKER" || { echo "::error::reused worker missing at $WORKER"; exit 1; }
+          if LC_ALL=C grep -aq 'STUB: not a real sidecar\|STUB_NOT_FOR_RELEASE' "$WORKER"; then
+            echo "::error::reused worker is a stub placeholder: $WORKER"
+            exit 1
+          fi
+          echo "Reused worker from run $REUSE_WORKER_RUN_ID: $WORKER"
+
       # C-CI-11: sign=true + missing secrets hard-fails (TX-23); checked
       # FIRST so a misconfigured dispatch dies in seconds, not after the
       # 2h Nuitka freeze. Same condition as the old post-build gate.
@@ -169,6 +238,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install uv
+        if: env.REUSE_WORKER_RUN_ID == ''
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -181,6 +251,7 @@ jobs:
       # for `core`". Install both Apple targets up front (all platforms:
       # harmless elsewhere, required on mac).
       - name: Install Rust targets for cross-arch pip builds
+        if: env.REUSE_WORKER_RUN_ID == ''
         uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: stable
@@ -189,6 +260,7 @@ jobs:
       # C-CI-6: nuitka pinned at 2.8.10 — <2.8.0 crashes compiling numpy 2.5
       # PEP 695 type aliases (NU-105). Never downgrade; bump forward instead.
       - name: Install Python build deps (nuitka==2.8.10)
+        if: env.REUSE_WORKER_RUN_ID == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -197,7 +269,7 @@ jobs:
           python -m nuitka --version
 
       - name: Download + verify python-build-standalone (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.REUSE_WORKER_RUN_ID == ''
         shell: pwsh
         run: |
           $date = $env:PYBS_DATE
@@ -228,7 +300,7 @@ jobs:
           C:\tools\pybs\python\python.exe -c "import voice_typer.worker, onnxruntime, numpy, scipy, websockets; print('worker deps ok')"
 
       - name: Download + verify python-build-standalone (POSIX)
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && env.REUSE_WORKER_RUN_ID == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -257,6 +329,7 @@ jobs:
           "$PYBS_PY" -c "import voice_typer.worker, onnxruntime, numpy, scipy, websockets; print('worker deps ok')"
 
       - name: Build the worker with Nuitka (plan §4.4)
+        if: env.REUSE_WORKER_RUN_ID == ''
         shell: bash
         env:
           VOICE_TYPER_PYBS_DIR: ${{ runner.os == 'Windows' && 'C:\tools\pybs' || format('{0}/.python-build-standalone', github.workspace) }}
@@ -633,17 +706,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Reuse the same publisher against a pack-only rolling tag.
-          # Assets are re-uploaded under `offline-pack` so
-          # .../releases/download/offline-pack/pack-manifest.json stays valid.
-          # NEVER draft: draft release assets are not downloadable and the
-          # silent downloader's stable rolling URL would 404 forever.
+          # Reuse the same publisher against the rolling tag with EXACTLY the
+          # versioned tag's asset set: the verifier downloads these names from
+          # both tags and byte-compares them. Passing pack-manifest.json twice
+          # made one upload batch clobber itself, so iterate the zips once.
+          ASSET_ARGS=()
+          for z in dist/lausu-runtime-pack-*.zip; do
+            ASSET_ARGS+=(--asset "$z")
+          done
           python scripts/release/publish_pack_release.py \
             --tag "offline-pack" \
             --pack-onefile "dist/pack-${PACK_VERSION}.zip" \
             --pack-manifest dist/pack-manifest.json \
-            --asset "dist/pack-manifest.json" \
-            --asset "dist/pack-sha256sums.txt" \
+            --asset dist/pack-sha256sums.txt \
+            "${ASSET_ARGS[@]}" \
             --notes "Rolling runtime-pack channel (pack-manifest.json + pack-${PACK_VERSION}.zip). Updated by runtime-pack-publish.yml." \
             --prerelease \
             --json

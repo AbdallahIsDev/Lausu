@@ -95,6 +95,8 @@ def run_step(
             "GITHUB_ENV": env_file.as_posix(),
             "GITHUB_WORKSPACE": REPO_ROOT.as_posix(),
             "GITHUB_REPOSITORY": "AbdallahIsDev/Lausu",
+            "GITHUB_SHA": "a" * 40,
+            "PYBS_TRIPLE": "x86_64-pc-windows-msvc",
             "RUNNER_TEMP": tmp_path.as_posix(),
             "PACK_VERSION": "3",
             "APP_VERSION": "1.0.0",
@@ -379,3 +381,275 @@ def test_verify_loop_uses_env_triples(bash_exe: Path, workflow: dict[str, Any], 
         env_overrides={"APP_VERSION": app_version},
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def stateful_gh_shim(tmp_path: Path) -> Path:
+    """Fake ``gh`` that records calls and can simulate the publish race."""
+    shim_dir = tmp_path / "fake-bin"
+    shim_dir.mkdir(exist_ok=True)
+    log = tmp_path / "gh-calls.txt"
+    log.touch()
+    script = shim_dir / "gh.sh"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'printf \'%s\\n\' "$*" >> "$GH_FAKE_LOG"\n'
+        'case "$1 $2" in\n'
+        "  'release view'*)\n"
+        '    if [ -n "$GH_FAKE_VIEW_MISSING_FILE" ] && [ -f "$GH_FAKE_VIEW_MISSING_FILE" ]; then exit 1; fi\n'
+        '    case "$*" in\n'
+        "      *'--json url --jq .url'*) echo \"https://github.com/owner/repo/releases/tag/${3}\" ; exit 0 ;;\n"
+        '      *\'--json\'*) echo \'{"isDraft":false,"isPrerelease":true,"databaseId":1}\' ; exit 0 ;;\n'
+        "    esac\n"
+        "    exit 0 ;;\n"
+        "  'release create'|'release edit'|'release upload')\n"
+        '    if [ "$1 $2" = \'release upload\' ] && [ -n "$GH_FAKE_FAIL_ONCE_FILE" ] '
+        '&& [ ! -f "$GH_FAKE_FAIL_ONCE_FILE" ]; then\n'
+        '      : > "$GH_FAKE_FAIL_ONCE_FILE"\n'
+        "      echo 'HTTP 404: Not Found (https://uploads.github.com/repos/owner/repo/releases/1/assets)' >&2\n"
+        "      exit 1\n"
+        "    fi\n"
+        "    exit 0 ;;\n"
+        "esac\n"
+        'case "$1 $2" in\n'
+        "  'api '*) \n"
+        '    if [[ "$*" == */artifacts* ]]; then cat "$GH_FAKE_ARTIFACTS"; else cat "$GH_FAKE_RUN_META"; fi\n'
+        '    exit "${GH_FAKE_API_RC:-0}" ;;\n'
+        "  'run download')\n"
+        "    dir='.'\n"
+        "    while [ $# -gt 0 ]; do\n"
+        '      if [ "$1" = --dir ]; then dir="$2"; shift 2; else shift; fi\n'
+        "    done\n"
+        '    mkdir -p "$dir"\n'
+        "    printf 'MZ%s' 'fake-worker' > \"$dir/lausu-worker-${PYBS_TRIPLE}.exe\"\n"
+        "    exit 0 ;;\n"
+        "esac\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    (shim_dir / "gh").write_bytes(script.read_bytes())
+    (shim_dir / "gh").chmod(0o755)
+    # Windows Python's shutil.which() only sees PATHEXT files; the publisher
+    # resolves `gh` from PATH, so provide a .bat trampoline as well.
+    (shim_dir / "gh.bat").write_text(
+        f'@echo off\r\n"{BASH_CANDIDATES[0]}" "{script.as_posix()}" %*\r\n',
+        encoding="utf-8",
+    )
+    return shim_dir
+
+
+def gh_fake_env(tmp_path: Path, *, fail_once: bool = False) -> dict[str, str]:
+    env = {
+        "GH_CLI": (tmp_path / "fake-bin" / "gh.bat").as_posix(),
+        "GH_FAKE_LOG": (tmp_path / "gh-calls.txt").as_posix(),
+        "GH_FAKE_VIEW_MISSING_FILE": "",
+        "GH_FAKE_FAIL_ONCE_FILE": (tmp_path / "gh-fail-once.txt").as_posix() if fail_once else "",
+        "GH_FAKE_RUN_META": (tmp_path / "gh-run-meta.txt").as_posix(),
+        "GH_FAKE_ARTIFACTS": (tmp_path / "gh-artifacts.txt").as_posix(),
+        "GH_FAKE_API_RC": "0",
+    }
+    (tmp_path / "gh-run-meta.txt").write_text(
+        "AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "a" * 40 + "\n", encoding="utf-8"
+    )
+    (tmp_path / "gh-artifacts.txt").write_text("1\n", encoding="utf-8")
+    return env
+
+
+def test_publish_steps_upload_same_assets_to_both_tags(bash_exe: Path, workflow: dict[str, Any], tmp_path: Path):
+    """Both tags must receive the identical asset set; no duplicate upload."""
+    root = mini_repo(tmp_path)
+    make_pack_zip(root)
+    import voice_typer
+
+    app_version = str(voice_typer.__version__)
+    context = scope_context()
+    manifest_step = step_by_name(workflow, "publish", "Build pack-manifest.json + downloader alias")
+    result = run_step(
+        bash_exe,
+        manifest_step,
+        context,
+        tmp_path,
+        cwd=root,
+        env_overrides={"APP_VERSION": app_version},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    shim_dir = stateful_gh_shim(tmp_path)
+    fake_env = gh_fake_env(tmp_path)
+    for step_name in (
+        "Publish release assets via publish_pack_release.py",
+        "Publish rolling offline-pack tag (stable manifest URL)",
+    ):
+        step = step_by_name(workflow, "publish", step_name)
+        result = run_step(
+            bash_exe,
+            step,
+            context,
+            tmp_path,
+            cwd=root,
+            gh_shim=shim_dir,
+            env_overrides={**fake_env, "APP_VERSION": app_version},
+        )
+        assert result.returncode == 0, f"{step_name}: {result.stdout}{result.stderr}"
+
+    calls = [line.replace("\\", "/") for line in (tmp_path / "gh-calls.txt").read_text(encoding="utf-8").splitlines()]
+    uploads = [line for line in calls if line.startswith("release upload ")]
+    assert len(uploads) == 2, calls
+    for line in uploads:
+        assert "dist/pack-manifest.json" in line
+        assert "dist/pack-sha256sums.txt" in line
+        assert "dist/pack-3.zip" in line
+        assert "dist/lausu-runtime-pack-3-x86_64-pc-windows-msvc.zip" in line
+        assert line.count("dist/pack-manifest.json") == 1, line
+    assert not any(line.startswith("release delete ") for line in calls)
+
+
+def test_rolling_upload_retries_the_404_race(bash_exe: Path, workflow: dict[str, Any], tmp_path: Path):
+    """The first upload 404 must be retried after a fresh tag lookup."""
+    root = mini_repo(tmp_path)
+    make_pack_zip(root)
+    import voice_typer
+
+    app_version = str(voice_typer.__version__)
+    context = scope_context()
+    manifest_step = step_by_name(workflow, "publish", "Build pack-manifest.json + downloader alias")
+    result = run_step(
+        bash_exe,
+        manifest_step,
+        context,
+        tmp_path,
+        cwd=root,
+        env_overrides={"APP_VERSION": app_version},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    shim_dir = stateful_gh_shim(tmp_path)
+    fake_env = gh_fake_env(tmp_path, fail_once=True)
+    step = step_by_name(workflow, "publish", "Publish rolling offline-pack tag (stable manifest URL)")
+    result = run_step(
+        bash_exe,
+        step,
+        context,
+        tmp_path,
+        cwd=root,
+        gh_shim=shim_dir,
+        env_overrides={**fake_env, "APP_VERSION": app_version},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = (tmp_path / "gh-calls.txt").read_text(encoding="utf-8").splitlines()
+    assert len([line for line in calls if line.startswith("release upload ")]) == 2
+    assert not any(line.startswith("release delete ") for line in calls)
+
+
+@pytest.mark.parametrize(
+    ("meta", "artifacts", "api_rc", "allow_other", "expected"),
+    [
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "a" * 40 + "\n", "1\n", "0", "false", 0),
+        ("other/repo\tcompleted\tsuccess\t" + "a" * 40 + "\n", "1\n", "0", "false", 1),
+        ("owner/repo\tcompleted\tfailure\t" + "a" * 40 + "\n", "1\n", "0", "false", 1),
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "b" * 40 + "\n", "1\n", "0", "false", 1),
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "b" * 40 + "\n", "1\n", "0", "true", 0),
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "a" * 40 + "\n", "0\n", "0", "false", 1),
+    ],
+)
+def test_reuse_worker_run_validation(
+    bash_exe: Path,
+    workflow: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    meta: str,
+    artifacts: str,
+    api_rc: str,
+    allow_other: str,
+    expected: int,
+):
+    """Reused workers must come from this repo, a successful run, and a known commit."""
+    job = workflow["jobs"]["build-worker"]
+    step = next(s for s in job["steps"] if s.get("name") == "Validate reused worker run")
+    shim_dir = stateful_gh_shim(tmp_path)
+    fake_env = gh_fake_env(tmp_path)
+    (tmp_path / "gh-run-meta.txt").write_text(meta, encoding="utf-8")
+    (tmp_path / "gh-artifacts.txt").write_text(artifacts, encoding="utf-8")
+    fake_env["GH_FAKE_API_RC"] = api_rc
+    result = run_step(
+        bash_exe,
+        step,
+        scope_context(),
+        tmp_path,
+        gh_shim=shim_dir,
+        env_overrides={
+            **fake_env,
+            "REUSE_WORKER_RUN_ID": "12345",
+            "REUSE_ALLOW_OTHER_COMMIT": allow_other,
+            "GITHUB_SHA": "a" * 40,
+        },
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+
+
+def test_reuse_download_keeps_size_and_stub_gates(bash_exe: Path, workflow: dict[str, Any], tmp_path: Path) -> None:
+    """A reused worker still lands at the canonical path and is stub-checked."""
+    job = workflow["jobs"]["build-worker"]
+    step = next(s for s in job["steps"] if s.get("name") == "Download reused worker artifact")
+    shim_dir = stateful_gh_shim(tmp_path)
+    result = run_step(
+        bash_exe,
+        step,
+        scope_context(),
+        tmp_path,
+        cwd=tmp_path,
+        gh_shim=shim_dir,
+        env_overrides={**gh_fake_env(tmp_path), "REUSE_WORKER_RUN_ID": "12345"},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    worker = tmp_path / "src-tauri/bin/lausu-worker-x86_64-pc-windows-msvc.exe"
+    assert worker.is_file()
+
+    for name in ("gh.sh", "gh"):
+        shim_stub = shim_dir / name
+        shim_stub.write_text(
+            shim_stub.read_text(encoding="utf-8").replace(
+                "printf 'MZ%s' 'fake-worker'",
+                "printf 'STUB: not a real sidecar'",
+            ),
+            encoding="utf-8",
+        )
+    result = run_step(
+        bash_exe,
+        step,
+        scope_context(),
+        tmp_path,
+        cwd=tmp_path,
+        gh_shim=shim_dir,
+        env_overrides={**gh_fake_env(tmp_path), "REUSE_WORKER_RUN_ID": "12345"},
+    )
+    assert result.returncode == 1
+    assert "stub placeholder" in result.stdout + result.stderr
+
+
+def test_reuse_input_skips_only_the_freeze(bash_exe: Path, workflow: dict[str, Any]) -> None:
+    """Cheap retry must skip compilation but keep every gate and upload."""
+    job = workflow["jobs"]["build-worker"]
+    skip = {
+        "Install uv",
+        "Install Rust targets for cross-arch pip builds",
+        "Install Python build deps (nuitka==2.8.10)",
+        "Download + verify python-build-standalone (Windows)",
+        "Download + verify python-build-standalone (POSIX)",
+        "Build the worker with Nuitka (plan §4.4)",
+    }
+    keep = {
+        "Validate reused worker run",
+        "Download reused worker artifact",
+        "Assert worker size <= 200 MB (plan §11.4)",
+        "Sign the worker exe (Windows)",
+        "Upload worker binary",
+    }
+    for step in job["steps"]:
+        name = step.get("name")
+        condition = str(step.get("if", ""))
+        if name in skip:
+            assert "env.REUSE_WORKER_RUN_ID == ''" in condition, f"{name} must be skipped on reuse"
+        if name in keep:
+            assert "REUSE_WORKER_RUN_ID == ''" not in condition, f"{name} must still run on reuse"
