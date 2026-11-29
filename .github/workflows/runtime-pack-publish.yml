@@ -130,8 +130,6 @@ jobs:
     # C-CI-3: freeze is C-compilation-bound; 240 min, never cut.
     # C-CI-4/TX-40: matrix is not legal in jobs.<id>.if. Scope rationale:
     # NOTE: docs/code-notes/runtime-pack-workflow.md#scope
-    # listing their slug in `targets`. The runner/arch/script mapping lives in
-    # ONE place (`prepare`'s LEGS table) instead of duplicated matrices.
     strategy:
       fail-fast: false
       matrix:
@@ -356,7 +354,6 @@ jobs:
           set -euo pipefail
           # Single LEGS table (runner/script/arch/slug); add a leg here only.
           # NOTE: docs/code-notes/runtime-pack-workflow.md#legs
-          # real-machine download→install→verify path (ADR-0024 Step 8).
           python - <<'PY'
           import json
           import os
