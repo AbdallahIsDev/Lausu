@@ -9,6 +9,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.fixtures.wait_helpers import wait_until
+
 
 class TestPermissionErrorClassifier:
     """Verify the error classifier correctly identifies permission issues."""
@@ -1008,68 +1010,91 @@ class TestCancelledFlagBasics:
             permissions.cancel_permission_retry()
 
 
+def _install_finished_timer(monkeypatch, permissions, counter=None):
+    """Patch Timer to signal when a Timer-driven poll actually returns.
+
+    The marker lets a test prove the poll reached (and finished) the critical
+    section instead of guessing from a fixed sleep (C-TEST-16).
+    """
+    finished = threading.Event()
+    original_timer = permissions.threading.Timer
+
+    class _FinishedTimer(original_timer):  # type: ignore[misc, valid-type]
+        def __init__(self, *a, **kw):
+            if counter is not None:
+                counter["n"] += 1
+            super().__init__(*a, **kw)
+
+        def run(self):
+            try:
+                super().run()
+            finally:
+                finished.set()
+
+    monkeypatch.setattr(permissions.threading, "Timer", _FinishedTimer)
+    return finished
+
+
 class TestPollSkipsCallbackAfterCancel:
     """DE-32, the critical race: ``_poll`` fires in a Timer thread,"""
 
     def test_callback_not_invoked_when_cancelled_concurrently(self, monkeypatch):
-        """Simulate the race: schedule a retry, let the timer fire,"""
+        """Cancel lands inside the permission check; the guard must skip the callback."""
         from voice_typer.server import permissions
 
         callback = MagicMock()
+        check_reached = threading.Event()
+        poll_finished = _install_finished_timer(monkeypatch, permissions)
 
-        # We instrument ``check_keyboard_permission`` to call
         def _check_then_cancel():
-            # Simulate the user granting permission.
+            check_reached.set()
             permissions.cancel_permission_retry()
             return permissions.PermissionState.GRANTED
 
         monkeypatch.setattr(permissions, "check_keyboard_permission", _check_then_cancel)
 
-        permissions.schedule_permission_retry(callback, interval=0.01, max_attempts=1)
-        # Wait long enough for the timer to fire (interval=0.01s).
-        time.sleep(0.10)
-
-        assert callback.call_count == 0, (
-            "callback should NOT have been invoked because cancel_permission_retry ran during the _poll window"
-        )
-        # Cleanup
-        permissions.cancel_permission_retry()
+        try:
+            permissions.schedule_permission_retry(callback, interval=0.01, max_attempts=1)
+            assert wait_until(check_reached.is_set, timeout=5.0), "Timer never reached the permission check"
+            assert wait_until(poll_finished.is_set, timeout=5.0), "_poll never returned after the check"
+            assert callback.call_count == 0, (
+                "callback should NOT have been invoked because cancel_permission_retry ran during the _poll window"
+            )
+        finally:
+            permissions.cancel_permission_retry()
 
     def test_callback_invoked_when_not_cancelled(self, monkeypatch):
-        """Baseline: without a concurrent cancel, the callback MUST fire"""
+        """Baseline: without a concurrent cancel, the callback MUST fire once."""
         from voice_typer.server import permissions
 
         callback = MagicMock()
+        callback_fired = threading.Event()
+        callback.side_effect = lambda: callback_fired.set()
         monkeypatch.setattr(
             permissions,
             "check_keyboard_permission",
             lambda: permissions.PermissionState.GRANTED,
         )
 
-        permissions.schedule_permission_retry(callback, interval=0.01, max_attempts=3)
-        time.sleep(0.10)
-        assert callback.call_count == 1
-        permissions.cancel_permission_retry()
+        try:
+            permissions.schedule_permission_retry(callback, interval=0.01, max_attempts=3)
+            assert wait_until(callback_fired.is_set, timeout=5.0), "callback was not invoked on GRANTED"
+            assert callback.call_count == 1
+        finally:
+            permissions.cancel_permission_retry()
 
     def test_no_next_poll_scheduled_after_cancel(self, monkeypatch):
-        """If cancel arrives while _poll is logging (after the GRANTED"""
+        """Cancel during a DENIED poll must suppress the next-poll Timer."""
         from voice_typer.server import permissions
 
-        original_timer = permissions.threading.Timer
         timer_count = {"n": 0}
+        check_reached = threading.Event()
+        poll_finished = _install_finished_timer(monkeypatch, permissions, counter=timer_count)
 
-        class _CountingTimer(original_timer):  # type: ignore[misc, valid-type]
-            def __init__(self, *a, **kw):
-                timer_count["n"] += 1
-                super().__init__(*a, **kw)
-
-        monkeypatch.setattr(permissions.threading, "Timer", _CountingTimer)
-
-        # DENIED so _poll doesn't take the GRANTED branch; instead it
         cancel_called = {"v": False}
 
         def _check_then_cancel():
-            # branch must NOT create another Timer.
+            check_reached.set()
             if not cancel_called["v"]:
                 cancel_called["v"] = True
                 permissions.cancel_permission_retry()
@@ -1078,54 +1103,61 @@ class TestPollSkipsCallbackAfterCancel:
         monkeypatch.setattr(permissions, "check_keyboard_permission", _check_then_cancel)
 
         callback = MagicMock()
-        permissions.schedule_permission_retry(callback, interval=0.01, max_attempts=5)
-        time.sleep(0.10)
-
-        # have been created, the next-poll Timer must NOT have been
-        assert timer_count["n"] == 1, (
-            f"expected 1 Timer (initial schedule), got {timer_count['n']} "
-            "— _poll scheduled a next-poll Timer despite cancel"
-        )
-        permissions.cancel_permission_retry()
+        try:
+            permissions.schedule_permission_retry(callback, interval=0.01, max_attempts=5)
+            assert wait_until(check_reached.is_set, timeout=5.0), "Timer never reached the permission check"
+            assert wait_until(poll_finished.is_set, timeout=5.0), "_poll never returned after the check"
+            assert timer_count["n"] == 1, (
+                f"expected 1 Timer (initial schedule), got {timer_count['n']} "
+                "— _poll scheduled a next-poll Timer despite cancel"
+            )
+        finally:
+            permissions.cancel_permission_retry()
 
 
 class TestConcurrentCancelRace:
     """DE-32, high-concurrency stress test: many threads call"""
 
     def test_callback_never_fires_after_final_cancel(self, monkeypatch):
-        """
-        Schedule a retry, then concurrently: (1) one thread polls
-        After both threads complete, the callback must NOT have been
-        """
+        """Hold the check open so a concurrent cancel lands in the guard window."""
         from voice_typer.server import permissions
 
         callback = MagicMock()
-        # GRANTED so the callback would fire without the cancel guard.
-        monkeypatch.setattr(
-            permissions,
-            "check_keyboard_permission",
-            lambda: permissions.PermissionState.GRANTED,
-        )
+        check_reached = threading.Event()
+        cancel_done = threading.Event()
+        poll_finished = _install_finished_timer(monkeypatch, permissions)
+        errors: list[BaseException] = []
 
-        # Start the retry.
-        permissions.schedule_permission_retry(callback, interval=0.005, max_attempts=10)
+        def _check_blocking_on_cancel():
+            check_reached.set()
+            cancel_done.wait(5.0)
+            return permissions.PermissionState.GRANTED
 
-        # Spawn a concurrent cancel thread that fires ~immediately.
-        def _cancel_after_short_delay():
-            time.sleep(0.002)  # let the first poll start
-            permissions.cancel_permission_retry()
+        def _cancel_after_check():
+            try:
+                if not check_reached.wait(5.0):
+                    errors.append(AssertionError("poll never reached the permission check"))
+                    return
+                permissions.cancel_permission_retry()
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                cancel_done.set()
 
-        cancel_thread = threading.Thread(target=_cancel_after_short_delay)
+        monkeypatch.setattr(permissions, "check_keyboard_permission", _check_blocking_on_cancel)
+
+        cancel_thread = threading.Thread(target=_cancel_after_check)
         cancel_thread.start()
-        cancel_thread.join()
 
-        # Wait a bit longer for any in-flight poll to complete.
-        time.sleep(0.05)
-        permissions.cancel_permission_retry()
-
-        call_count_after_cancel = callback.call_count
-        # Wait another interval to make sure no stale poll fires.
-        time.sleep(0.03)
-        assert callback.call_count == call_count_after_cancel, (
-            "callback was invoked AFTER cancel_permission_retry returned, DE-32 race regression"
-        )
+        try:
+            permissions.schedule_permission_retry(callback, interval=0.005, max_attempts=10)
+            assert wait_until(poll_finished.is_set, timeout=5.0), "_poll never returned"
+            assert wait_until(lambda: not cancel_thread.is_alive(), timeout=5.0), "cancel thread still in-flight"
+            assert not errors, f"worker thread failed: {errors}"
+            assert cancel_done.is_set(), "cancel never landed in the check window"
+            assert callback.call_count == 0, (
+                "callback was invoked after cancel_permission_retry returned, DE-32 race regression"
+            )
+        finally:
+            permissions.cancel_permission_retry()
+            cancel_done.set()
