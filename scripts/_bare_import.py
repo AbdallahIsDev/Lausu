@@ -35,8 +35,11 @@ Contract (pinned by ``tests/release/test_bare_interpreter_scripts.py``)
   facade" into a general-purpose escape hatch.
 * If ``voice_typer.server.service`` was ALREADY imported for real (dev venv,
   test suite, any app process), the shim refuses to install and the caller
-  gets the ordinary module. The helper is therefore a no-op wherever the full
-  environment exists, so CI and a developer machine cannot diverge.
+  gets the ordinary module.
+* The shim is removed again as soon as the leaf import finishes, so a later
+  ``from voice_typer.server.service import LausuService`` in the same process
+  loads the real facade instead of seeing an empty stand-in. CI behaviour is
+  unchanged: the caller keeps the imported leaf module object.
 * Asking for a non-package attribute (e.g. ``LausuService``) raises the
   standard facade ``AttributeError`` path rather than returning a module.
 """
@@ -50,6 +53,7 @@ from types import ModuleType
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SERVICE_PACKAGE = "voice_typer.server.service"
+SERVICE_ATTR = "service"
 
 #: Dependency-free leaves of the service package. Adding a name here is a
 #: deliberate statement that the leaf must not import the facade or any
@@ -57,6 +61,8 @@ SERVICE_PACKAGE = "voice_typer.server.service"
 _ALLOWED_SUBMODULES: frozenset[str] = frozenset({"offline_pack"})
 
 _shim: ModuleType | None = None
+_NOT_SET = object()
+_parent_attr_before: object = _NOT_SET
 
 
 class BareImportError(RuntimeError):
@@ -80,6 +86,10 @@ def _install_shim() -> ModuleType:
     import voice_typer  # noqa: F401  (package marker: no heavy imports)
     import voice_typer.server  # noqa: F401
 
+    global _parent_attr_before
+    parent = sys.modules.get("voice_typer.server")
+    _parent_attr_before = getattr(parent, SERVICE_ATTR, _NOT_SET) if parent is not None else _NOT_SET
+
     folder = _service_package_dir()
     shim = ModuleType(SERVICE_PACKAGE)
     shim.__path__ = [str(folder)]  # type: ignore[attr-defined]
@@ -94,9 +104,26 @@ def _install_shim() -> ModuleType:
     # ``import voice_typer.server.service.X`` also sets the attribute on the
     # parent package; keep both views pointing at the same object so a later
     # ``from voice_typer.server import service`` sees the shim too.
-    voice_typer.server.service = shim  # type: ignore[attr-defined]
+    setattr(voice_typer.server, SERVICE_ATTR, shim)
     _shim = shim
     return shim
+
+
+def _release_shim() -> None:
+    """Remove our stand-in so a later real facade import is not shadowed."""
+    global _shim, _parent_attr_before
+    if _shim is None:
+        return
+    if sys.modules.get(SERVICE_PACKAGE) is _shim:
+        del sys.modules[SERVICE_PACKAGE]
+    parent = sys.modules.get("voice_typer.server")
+    if parent is not None and getattr(parent, SERVICE_ATTR, None) is _shim:
+        if _parent_attr_before is _NOT_SET:
+            delattr(parent, SERVICE_ATTR)
+        else:
+            setattr(parent, SERVICE_ATTR, _parent_attr_before)
+    _shim = None
+    _parent_attr_before = _NOT_SET
 
 
 def service_submodule(name: str) -> ModuleType:
@@ -111,9 +138,16 @@ def service_submodule(name: str) -> ModuleType:
             f"{name!r} is not an allowlisted dependency-free service leaf "
             f"(allowed: {', '.join(sorted(_ALLOWED_SUBMODULES))})"
         )
-    if SERVICE_PACKAGE not in sys.modules:
+    owned = SERVICE_PACKAGE not in sys.modules
+    if owned:
         _install_shim()
-    return importlib.import_module(f"{SERVICE_PACKAGE}.{name}")
+    try:
+        return importlib.import_module(f"{SERVICE_PACKAGE}.{name}")
+    finally:
+        if owned:
+            # The caller keeps the leaf module object; the stand-in itself must
+            # not outlive this call in a process that may later load the facade.
+            _release_shim()
 
 
 __all__ = ["BareImportError", "REPO_ROOT", "SERVICE_PACKAGE", "service_submodule"]

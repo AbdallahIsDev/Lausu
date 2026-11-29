@@ -109,9 +109,7 @@ def _run_script(script: Path, *args: str, cwd: Path | None = None) -> subprocess
     """Run ``script`` in a subprocess whose interpreter blocks heavy imports."""
     command = [*_bare_python(), str(script), *args]
     env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith(("VT_", "VOICE_TYPER_", "LAUSU_", "TRANSCRIBE_", "HF_"))
+        k: v for k, v in os.environ.items() if not k.startswith(("VT_", "VOICE_TYPER_", "LAUSU_", "TRANSCRIBE_", "HF_"))
     }
     env["PYTHONPATH"] = str(REPO_ROOT)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -265,9 +263,7 @@ class TestPipelineRunsWithoutAppDependencies:
         # verifier installed the archive through the app's own install path.
         metadata = json.loads((work / "pack-compatibility.json").read_text(encoding="utf-8"))
         assert metadata["pack_version"] == manifest["version"] == "3"
-        assert metadata["manifest_sha256"] == hashlib.sha256(
-            (work / "pack-manifest.json").read_bytes()
-        ).hexdigest()
+        assert metadata["manifest_sha256"] == hashlib.sha256((work / "pack-manifest.json").read_bytes()).hexdigest()
         assert (work / "pack-sha256sums.txt").is_file()
 
     @pytest.mark.parametrize("rel", sorted(_CI_INVOCATIONS))
@@ -314,9 +310,10 @@ class TestServiceLeafAllowlist:
             for name in sorted(_ALLOWED_SUBMODULES):
                 module = service_submodule(name)
                 assert module.__file__.startswith({str(REPO_ROOT / "voice_typer")!r}), module.__file__
-            facade = sys.modules["voice_typer.server.service"]
-            assert not hasattr(facade, "LausuService"), (
-                "the service facade must NOT be executed for a dependency-free leaf"
+            facade = sys.modules.get("voice_typer.server.service")
+            assert facade is None or not hasattr(facade, "LausuService"), (
+                "the service facade must NOT be executed for a dependency-free leaf; "
+                "the temporary stand-in is removed after the import"
             )
             print("ALLOWLIST-OK")
             """
@@ -331,6 +328,41 @@ class TestServiceLeafAllowlist:
         )
         _assert_ok(result, "_bare_import allowlist")
         assert "ALLOWLIST-OK" in result.stdout
+
+    def test_script_import_does_not_poison_later_facade_import(self) -> None:
+        """Fresh process: a release script import must not shadow the real facade.
+
+        The shim is needed only on CI's bare interpreter. In a dev/test process
+        that imports a release script FIRST, a later
+        ``from voice_typer.server.service import LausuService`` must still work.
+        """
+        code = textwrap.dedent(
+            f"""
+            import sys
+            sys.path.insert(0, {str(REPO_ROOT)!r})
+
+            import scripts.build.assemble_runtime_pack  # installs the leaf shim
+
+            from voice_typer.server.service import LausuService
+            import voice_typer.server.service as facade
+
+            assert sys.modules["voice_typer.server.service"] is facade
+            assert facade.__name__ == "voice_typer.server.service"
+            assert LausuService.__name__ == "LausuService"
+            assert hasattr(facade, "LausuService")
+            print("FACADE-AFTER-SCRIPT-OK")
+            """
+        )
+        result = subprocess.run(
+            [sys.executable, "-"],
+            input=code,
+            capture_output=True,
+            text=True,
+            cwd=str(REPO_ROOT),
+            timeout=180,
+        )
+        _assert_ok(result, "facade import after release-script import")
+        assert "FACADE-AFTER-SCRIPT-OK" in result.stdout
 
     def test_helper_refuses_non_allowlisted_names(self) -> None:
         code = textwrap.dedent(

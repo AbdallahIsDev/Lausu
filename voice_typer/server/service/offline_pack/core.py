@@ -13,6 +13,10 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import NotRequired, TypedDict, cast
 
+# Dependency-free sibling leaf: resolving it at call time through the absolute
+# package path would re-import the service facade on a bare interpreter.
+from ..update_check_versions import _parse_version  # noqa: E402
+
 log = logging.getLogger(__name__)
 
 
@@ -343,8 +347,6 @@ def check_pack_compatibility(
     compatible one instead. Legacy manifests with no v2 metadata stay
     compatible with any app version (their protocol floor still applies).
     """
-    from voice_typer.server.service.update_check_versions import _parse_version
-
     min_proto = manifest.get("min_proto_version", 0)
     worker_proto = manifest.get("worker_protocol_version", min_proto)
     if not isinstance(min_proto, int) or not isinstance(worker_proto, int):
