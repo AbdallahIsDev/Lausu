@@ -188,27 +188,48 @@ def plugin_display_name_for(config: Any | None) -> str:
     return str(getattr(plugin, "DISPLAY_NAME", "") or "")
 
 
+_DISPLAY_NAMES_BY_MODEL_LABEL: dict[str, str] | None = None
+
+
+def _plugin_display_names() -> dict[str, str]:
+    """Build the label map once per process from the real plugin modules."""
+    global _DISPLAY_NAMES_BY_MODEL_LABEL
+    if _DISPLAY_NAMES_BY_MODEL_LABEL is None:
+        try:
+            mapping: dict[str, str] = {}
+            for plugin_id in PLUGIN_MODULES:
+                plugin = _plugin_for(plugin_id)
+                if plugin is None:
+                    continue
+                label = str(
+                    getattr(plugin, "MODEL_LABEL", None)
+                    or getattr(plugin, "_MODEL_LABEL", "")
+                    or ""
+                )
+                name = str(getattr(plugin, "DISPLAY_NAME", "") or "")
+                if label and name:
+                    mapping[label] = name
+            _DISPLAY_NAMES_BY_MODEL_LABEL = mapping
+        except Exception:
+            log.debug("[PLUGIN] display-name map build failed", exc_info=True)
+            _DISPLAY_NAMES_BY_MODEL_LABEL = {}
+    return _DISPLAY_NAMES_BY_MODEL_LABEL
+
+
 def plugin_display_name_for_model_label(model_label: object) -> str:
     """Display name for a stored history ``model`` label ("" = no plugin).
 
-    History rows keep the plugin's ``MODEL_LABEL`` (e.g. ``chatgpt-web``),
-    while the sidebar shows ``DISPLAY_NAME`` (``ChatGPT STT``). Resolve through
-    the same plugin modules so old rows and a renamed plugin cannot drift.
-    Never raises: a probe failure falls back to the renderer's formatter.
+    History rows keep the plugin's model label (e.g. ``chatgpt-web``), while
+    the sidebar shows ``DISPLAY_NAME`` (``ChatGPT STT``). Resolve through the
+    same plugin modules so old rows and a renamed plugin cannot drift. Never
+    raises: a probe failure falls back to the renderer's formatter.
     """
-    label = str(model_label or "")
-    if not label:
-        return ""
     try:
-        for plugin_id in PLUGIN_MODULES:
-            plugin = _plugin_for(plugin_id)
-            if plugin is None:
-                continue
-            if str(getattr(plugin, "MODEL_LABEL", "") or "") == label:
-                return str(getattr(plugin, "DISPLAY_NAME", "") or "")
+        label = str(model_label or "")
+        return _plugin_display_names().get(label, "") if label else ""
     except Exception:
         log.debug("[PLUGIN] display-name lookup failed", exc_info=True)
-    return ""
+        return ""
 
 
 def plugin_display_name(app: Any | None = None) -> str:
