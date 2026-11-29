@@ -465,19 +465,18 @@ scratch output was removed; no user artifact was touched.
 
 The owner's manual dispatch `runtime-pack-publish` run **46198730552** (main,
 `b650e63`) built all four workers and then failed or skipped everything after
-them. The evidence below is from the run's job graph (`gh run view`) plus the
-workflow/source files; the job LOGS could not be downloaded from this session
-(the Actions log storage host is not reachable, `gh run view --log-failed`
-returns `EOF` on the signed blob URL), so every "cause" line below names the
-file it is derived from and is marked VERIFIED (derived from source) or
-UNVERIFIED (no log line was read).
+them. The evidence below is from the run's job graph (`gh run view`) and its FAILED
+LOG, read on 2026-11-29 with `gh run view 46198730552 --log-failed` into
+`/tmp/r12a-failed-log.txt` (4,118 lines). Every cause line names both the
+source file and the log line where available; build results stay UNVERIFIED
+because no dispatch was permitted.
 
 | Leg | Step that failed | Cause | Evidence |
 | --- | --- | --- | --- |
 | Windows x64 | *Resolve canonical zip name + assemble the runtime pack* | `ModuleNotFoundError: No module named 'numpy'` while importing the pack schema | VERIFIED from source: `assemble_runtime_pack.py:28` imported `voice_typer.server.service.offline_pack`, which executed `voice_typer/server/service/__init__.py:11` (the service facade composing every mixin) → `service/microphone_test.py:7` → `conversation/__init__.py:3` → `conversation/capture.py:13` `import numpy as np`. Fixed this round. |
-| Linux x64 | same step | same cause: this leg has no macOS quirk and no llama staging, so the numpy import is the only thing between a built worker and a zip | VERIFIED by elimination: `matrix.triple != 'x86_64-pc-windows-msvc'` skips the llama steps, `runner.os != 'Windows'` skips the sign step, so `assemble_runtime_pack.py` is the first Python import of the step chain. The log itself is UNVERIFIED (not downloadable here). |
-| macOS arm64 | *Build the worker with Nuitka* | `FATAL: failed to find path @rpath/libonnxruntime.1.dylib for onnxruntime/capi/libonnxruntime.1.32.0.dylib` (dll-files plugin) | See "Known non-Windows build failures" below. UNVERIFIED log; mechanism VERIFIED against the pinned Nuitka. |
-| macOS x64 | *Build the worker with Nuitka* | `FATAL: cannot use file .../_sounddevice_data/portaudio-binaries/libportaudio32bit-asio.dll (PE32 Windows DLL) for build arch x86_64` | See below. Mechanism VERIFIED: the macOS `sounddevice` wheel really ships six PE32 DLLs. |
+| Linux x64 | same step | **Verified from the failed log**: the same `ModuleNotFoundError: numpy` in `assemble_runtime_pack.py:28`. Log lines `2026-11-29T00:34:54.3953303Z ... line 28 ... from voice_typer.server.service.offline_pack`, `.3961512Z ... capture.py:13 import numpy as np`, `.3962222Z ModuleNotFoundError: No module named 'numpy'`; the worker freeze and 200 MB gate both passed first. | VERIFIED from `gh run view --log-failed` (the earlier "UNVERIFIED" note was wrong). The bare-interpreter fix applies to this leg too. |
+| macOS arm64 | *Build the worker with Nuitka* | `FATAL: failed to find path @rpath/libonnxruntime.1.dylib for onnxruntime/capi/libonnxruntime.1.32.0.dylib` (dll-files plugin) | Log line `2026-11-29T00:38:22.6182360Z FATAL: failed to find path @rpath/libonnxruntime.1.dylib ...`. Mechanism VERIFIED against the pinned Nuitka; fix UNVERIFIED. |
+| macOS x64 | *Build the worker with Nuitka* | `FATAL: cannot use file .../_sounddevice_data/portaudio-binaries/libportaudio32bit-asio.dll (PE32 Windows DLL) for build arch x86_64` | Log line `2026-11-29T01:29:12.8942600Z FATAL: ... libportaudio32bit-asio.dll (PE32 executable ... Intel 80386) to build arch 'x86_64'`. Mechanism VERIFIED: the macOS `sounddevice` wheel really ships six PE32 DLLs; fix UNVERIFIED. |
 
 ### Windows: the bare-interpreter fix (what changed)
 
@@ -539,7 +538,7 @@ prepare (seconds)            ->  build-worker (240 min, Nuitka freeze, per selec
 
 ### Known non-Windows build failures
 
-**macOS arm64 — `@rpath/libonnxruntime.1.dylib` (UNVERIFIED as a run log; mechanism VERIFIED against `nuitka==2.8.10`)**
+**macOS arm64 — `@rpath/libonnxruntime.1.dylib` (log line VERIFIED; build fix UNVERIFIED)**
 
 Mechanism: `nuitka/plugins/standard/standard.nuitka-package.config.yml` (pinned
 2.8.10, lines 3574-3586) collects `capi/libonnxruntime*` for `not win32` and
@@ -564,7 +563,7 @@ the task forbids spending CI on it):
 3. Do NOT "fix" it with `--include-dll` of the short name: that would ship a
    second 35 MB copy and still leave the load command wrong.
 
-**macOS x64 — `libportaudio32bit-asio.dll (PE32 Windows DLL)` (UNVERIFIED as a run log; wheel contents VERIFIED)**
+**macOS x64 — `libportaudio32bit-asio.dll (PE32 Windows DLL)` (log line VERIFIED; build fix UNVERIFIED)**
 
 VERIFIED: the macOS wheel `sounddevice-0.5.6-py3-none-macosx_10_6_x86_64.macosx_10_6_universal2.whl`
 ships, under `_sounddevice_data/portaudio-binaries/`, one universal2
@@ -592,3 +591,12 @@ The macOS/Linux legs are still the only way to produce those triples, and the
 `targets` input now makes them opt-in, so they cost nothing on a Windows-only
 retry. Nothing above is verified on a real macOS runner; treat it as the next
 experiment, not as a fix.
+
+### Failed-log retrieval note (2026-11-29)
+
+The earlier note that `gh run view --log-failed` returned `EOF` was a
+transient sandbox limitation, not a GitHub restriction. Re-running the
+read-only command from this Windows session returned the full 4,118-line
+log, including the exact Linux traceback and both macOS FATAL lines quoted
+above. Nothing in the workflow or scripts changed as a result; only this
+documentation now reflects the verified evidence.

@@ -629,7 +629,7 @@ jobs:
             --pack-manifest dist/pack-manifest.json \
             --asset dist/pack-sha256sums.txt \
             "${ASSET_ARGS[@]}" \
-            --notes "Runtime pack ${PACK_VERSION} (worker onefile per triple; Windows x64 carries the pinned llama.cpp Vulkan translation runtime). Manifest: pack-manifest.json; hashes: pack-sha256sums.txt." \
+            --notes "Runtime pack ${PACK_VERSION} (worker onefile per triple; Windows x64 carries the pinned llama.cpp Vulkan + CPU translation runtimes). Manifest: pack-manifest.json; hashes: pack-sha256sums.txt." \
             ${{ inputs.draft == true && '--draft' || '' }} \
             ${{ inputs.prerelease == true && '--prerelease' || '' }} \
             --json
