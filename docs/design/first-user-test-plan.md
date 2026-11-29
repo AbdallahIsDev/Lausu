@@ -53,23 +53,83 @@ smoke test, not for the full acceptance script.
 
 ## 2. Owner's GitHub clicks, in order
 
-1. Land the reviewed code on `main`.
-2. Actions → **runtime-pack-publish** → *Run workflow*:
-   - `pack_version`: next integer (e.g. `1`)
-   - `tag`: e.g. `pack-v1`
-   - `primary_triple`: `x86_64-pc-windows-msvc`
-   - `app_version`: the version being shipped (X.Y.Z, e.g. `1.0.0`)
-   - `prerelease`: checked (default)
-   - `draft`: **unchecked** (checked skips the verification job and makes assets undownloadable)
-   - `sign`: unchecked if no signing secrets are configured
-   - wait for **Verify just-published pack with the app's own gates** to be green. It downloads both just-published tags, compares the manifests byte-for-byte, and installs the pack through the app's own `install_offline_pack`.
-3. Actions → **Build Windows** → *Run workflow*:
-   - `app_version`: the same X.Y.Z used in step 2
-   - `pack_version`: the same integer used in step 2 (the job fails if the installer's compatibility metadata does not match the published manifest)
-   - `sign`: unchecked if no signing secrets are configured
-   - wait for the **Post-build verification gate** to pass.
-4. Open that Build Windows run → Artifacts → download **`Lausu-Windows-Installer`** (NSIS `.exe`). Optional evidence: `Lausu-Windows-SHA256SUMS`, `Lausu-Windows-Pack-Compatibility`, `Lausu-Windows-Gate-Output`, `Lausu-Windows-Third-Party-Notices`.
-   **Do NOT install** from `windows-worker-exe`, `windows-sidecar-exe`, `Lausu-Windows-Sidecar-Binaries`, `runtime-pack-*` artifacts, the raw `pack-<n>.zip` release asset, or `pack-manifest.json`. Those are build inputs; the app downloads the pack itself.
+Every dispatch below is `workflow_dispatch` only (C-CI-4). Nothing runs on a
+push.
+
+### 2a. Publish the runtime pack (Windows only)
+
+Actions → **runtime-pack-publish** → *Run workflow* (branch `main`):
+
+| Input | Value | Why |
+| --- | --- | --- |
+| `pack_version` | next integer (e.g. `1`) | names `lausu-runtime-pack-1-<triple>.zip` and the downloader alias `pack-1.zip` |
+| `tag` | e.g. `pack-v1` | release the assets attach to |
+| `primary_triple` | `x86_64-pc-windows-msvc` | the zip that `pack-manifest.json` hashes |
+| `app_version` | the version being shipped (X.Y.Z) | must equal `voice_typer.__version__` or `publish` stops |
+| `targets` | **`windows-x64`** (default) | scope switch; see below |
+| `prerelease` | checked (default) | the rolling `offline-pack` tag is always updated too |
+| `draft` | **unchecked** | a draft's assets are not downloadable and skips verification |
+| `sign` | unchecked if no signing secrets | with `sign=true` and no secrets the run fails in seconds |
+
+`targets` is a choice list: `windows-x64` (default), `windows-x64,linux-x64`,
+`windows-x64,macos-arm64,macos-x64`,
+`windows-x64,linux-x64,macos-arm64,macos-x64`. Only the legs you name are
+built; the manifest lists only the triples that were built. `primary_triple`
+must be one of them, otherwise the run stops in the `prepare` job in seconds.
+
+Jobs, in order, and what a green run means:
+
+1. **Resolve target scope** — resolves the slugs, rejects an unknown one or a
+   non-integer `pack_version` in seconds. No build.
+2. **Build worker (<triple>)** — the ~1h47m Nuitka freeze; ends by uploading
+   `worker-exe-<triple>` (7 days). Fails fast if `sign=true` without secrets or
+   if the worker exceeds 200 MB.
+3. **Assemble pack (<triple>)** — downloads the worker, fetches the pinned
+   llama.cpp runtimes (Windows only), runs `assemble_runtime_pack.py`, uploads
+   `runtime-pack-<triple>`.
+4. **Write manifest + publish release** — builds `pack-manifest.json` +
+   `pack-sha256sums.txt` + the `pack-<n>.zip` alias and publishes the
+   versioned tag AND the rolling `offline-pack` tag.
+5. **Verify just-published pack with the app's own gates** — re-downloads both
+   tags, compares them byte-for-byte, and installs the archive through
+   `install_offline_pack`.
+
+### 2b. If a job fails: "Re-run failed jobs", not a full re-dispatch
+
+Run page → **Re-run failed jobs** is the correct button for every failure
+EXCEPT a failure inside **Build worker**:
+
+| Failing job | What to click | Cost |
+| --- | --- | --- |
+| Assemble pack / Write manifest / Verify | **Re-run failed jobs** and tick *"Re-run all jobs"* OFF | seconds-to-minutes; reuses `worker-exe-<triple>` |
+| Build worker | **Re-run failed jobs** (it re-runs the dependents too) | the ~2h freeze again |
+
+If GitHub's "Re-run failed jobs" refuses because a dependency artifact expired
+(7 days), re-dispatch the workflow with the same inputs.
+
+### 2c. Build the Windows installer (after 2a is green)
+
+Actions → **Build Windows** → *Run workflow*:
+
+| Input | Value | Why |
+| --- | --- | --- |
+| `app_version` | the same X.Y.Z as 2a | compared with the published pack range |
+| `pack_version` | the same integer as 2a | the pre-bundle gate fails on mismatch |
+| `sign` | unchecked if no signing secrets | |
+
+The run's **Post-build verification gate** step now also fails if
+`src-tauri/resources/pack-compatibility.json` is still the dev placeholder
+(empty `manifest_sha256`) or does not match the published manifest. That is
+deliberate: a placeholder must never ship.
+
+### 2d. What to download
+
+Open that Build Windows run → Artifacts → download **`Lausu-Windows-Installer`**
+(NSIS `.exe`). Optional evidence: `Lausu-Windows-SHA256SUMS`,
+`Lausu-Windows-Pack-Compatibility`, `Lausu-Windows-Gate-Output`,
+`Lausu-Windows-Third-Party-Notices`.
+
+**Do NOT install** from `windows-worker-exe`, `windows-sidecar-exe`, `Lausu-Windows-Sidecar-Binaries`, `runtime-pack-*` artifacts, the raw `pack-<n>.zip` release asset, or `pack-manifest.json`. Those are build inputs; the app downloads the pack itself.
 
 ## 3. Clean-user install steps
 
@@ -112,6 +172,24 @@ Lines are grep fragments from the current source; exact values depend on the run
 4. Reinstall the same artifact and repeat from step 1.
 
 ## 6. What to send back on failure
+
+### 6a. If a workflow run fails (before you even install)
+
+For each red job, the run page → the failed job → **the step log**, plus:
+
+- the run URL (`https://github.com/AbdallahIsDev/Lausu/actions/runs/<id>`),
+- the job name (`Build worker (x86_64-pc-windows-msvc)` / `Assemble pack (...)` /
+  `Write manifest + publish release` / `Verify just-published pack ...`),
+- the failing step name and the last ~50 lines of its log,
+- the dispatch inputs you used (paste the table row values, especially
+  `targets`, `pack_version`, `primary_triple`, `sign`, `draft`).
+
+The post-freeze jobs run on a bare Python with no app dependencies, so an
+`ImportError`/`ModuleNotFoundError` there is a release-tooling bug (it is
+covered by `tests/release/test_bare_interpreter_scripts.py` locally) — send the
+traceback verbatim.
+
+### 6b. If the installed app fails
 
 - The four log files listed in §3, copied in full (not screenshots of the tail), with the wall-clock time of the failing action.
 - The screenshot of the failing screen and the expected row number from §4.

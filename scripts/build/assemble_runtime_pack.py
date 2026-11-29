@@ -24,8 +24,12 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts._bare_import import service_submodule  # noqa: E402
 from scripts.build.fetch_llama_vulkan_win64 import PinError, _safe_member_name, load_pin  # noqa: E402
-from voice_typer.server.service.offline_pack import core as pack_core  # noqa: E402
+
+# Runs on the CI's bare interpreter (no app dependencies): reach the pack's
+# dependency-free core leaf without the service facade (numpy/sounddevice...).
+pack_core = service_submodule("offline_pack").core
 
 WORKER_STUB_MARKERS = (b"STUB: not a real sidecar", b"STUB_NOT_FOR_RELEASE")
 MIN_REAL_WORKER_BYTES = 1024 * 1024

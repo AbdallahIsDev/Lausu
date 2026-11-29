@@ -56,6 +56,11 @@ def workflow_doc(workflow_text: str) -> dict:
     return parsed
 
 
+def _needs(job: dict) -> list[str]:
+    needs = job.get("needs")
+    return [needs] if isinstance(needs, str) else list(needs or [])
+
+
 class TestTriggerContract:
     """C-CI-4: manual dispatch only, no push/PR automation."""
 
@@ -86,12 +91,17 @@ class TestTriggerContract:
 
 
 class TestBudgetAndEnvContract:
-    """C-CI-3 (timeout) + C-CI-12 (CLCACHE_DISABLE job-level)."""
+    """C-CI-3 (timeout) + C-CI-12 (CLCACHE_DISABLE job-level).
+
+    The freeze used to live in ``build-pack``. It now lives in ``build-worker``
+    (the job split that makes "Re-run failed jobs" cheap); the pins follow the
+    job that actually runs Nuitka, they are not relaxed.
+    """
 
     def _build_job(self, workflow_doc: dict) -> dict:
         jobs = workflow_doc["jobs"]
-        assert "build-pack" in jobs, "build-pack job missing"
-        return jobs["build-pack"]
+        assert "build-worker" in jobs, "build-worker job (the Nuitka freeze) missing"
+        return jobs["build-worker"]
 
     def test_build_job_timeout_is_at_least_240(self, workflow_doc: dict):
         job = self._build_job(workflow_doc)
@@ -120,6 +130,36 @@ class TestBudgetAndEnvContract:
         assert re.search(r"CLCACHE_DISABLE:\s*[\"']1[\"']", workflow_text), (
             "C-CI-12: CLCACHE_DISABLE: \"1\" must appear as a job-level env entry"
         )
+
+    def test_pack_assembly_is_a_separate_cheap_job(self, workflow_doc: dict) -> None:
+        """The 2-hour freeze must not be repeated to retry a packing failure."""
+        jobs = workflow_doc["jobs"]
+        assert "build-pack" in jobs, "build-pack job missing"
+        pack_job = jobs["build-pack"]
+        assert isinstance(pack_job.get("timeout-minutes"), int), "build-pack must set a timeout"
+        assert pack_job["timeout-minutes"] <= 60, (
+            "build-pack assembles a zip; it must stay a cheap job so "
+            "'Re-run failed jobs' never repeats the Nuitka freeze"
+        )
+        needs = pack_job.get("needs")
+        needs_list = [needs] if isinstance(needs, str) else list(needs or [])
+        assert "build-worker" in needs_list, (
+            "build-pack must consume build-worker's artifact, not rebuild it"
+        )
+        worker_text = yaml.safe_dump(jobs["build-worker"])
+        assert "assemble_runtime_pack.py" not in worker_text, (
+            "the freeze job must stop at the worker binary; assembly belongs to build-pack"
+        )
+        assert "worker-exe-" in worker_text, "build-worker must upload the worker artifact"
+
+    def test_worker_artifact_is_handed_to_the_pack_job(self, workflow_text: str) -> None:
+        assert "name: worker-exe-${{ matrix.triple }}" in workflow_text, (
+            "build-worker must upload the worker under worker-exe-<triple>"
+        )
+        assert re.search(
+            r"download-artifact@v6\s*\n\s*with:\s*\n\s*name: worker-exe-\$\{\{ matrix\.triple \}\}",
+            workflow_text,
+        ), "build-pack must download the worker-exe-<triple> artifact"
 
 
 class TestActionPinContract:
@@ -333,3 +373,82 @@ class TestFetchableAssetContract:
         pack_url = f"{parsed.scheme}://{parsed.netloc}{dir_path}/pack-{loaded['version']}.zip"
         assert pack_url.endswith(f"/pack-{pack_version}.zip")
         assert pack_url.startswith("https://github.com/")
+
+
+class TestTargetScopeContract:
+    """The `targets` input is the cost switch: Windows-only by default.
+
+    Pins the two things that would silently cost another 2-hour run:
+      * macOS/Linux legs still EXIST (definitions kept, never deleted);
+      * publish/verify depend on the selected set, not on all four triples;
+      * no job-level `if:` mentions `matrix` (workflow-validation failure:
+        "Unrecognized named-value: 'matrix'" -> 0 jobs, no logs).
+    """
+
+    def _inputs(self, workflow_doc: dict) -> dict:
+        triggers = workflow_doc.get("on") or workflow_doc.get(True)
+        return triggers["workflow_dispatch"].get("inputs", {})
+
+    def test_targets_input_defaults_to_windows_only(self, workflow_doc: dict) -> None:
+        targets = self._inputs(workflow_doc).get("targets")
+        assert targets is not None, "the targets input is the scope switch"
+        assert targets.get("default") == "windows-x64", (
+            f"a dispatch must default to the cheap Windows-only rebuild, got {targets.get('default')!r}"
+        )
+        options = " ".join(targets.get("options") or [])
+        for slug in ("windows-x64", "linux-x64", "macos-arm64", "macos-x64"):
+            assert slug in options, f"{slug} must stay selectable (definitions are never deleted)"
+
+    def test_every_primary_triple_option_is_reachable(self, workflow_doc: dict) -> None:
+        inputs = self._inputs(workflow_doc)
+        primary_options = inputs["primary_triple"]["options"]
+        targets = " ".join(inputs["targets"]["options"])
+        slug_by_triple = {
+            "x86_64-pc-windows-msvc": "windows-x64",
+            "x86_64-unknown-linux-gnu": "linux-x64",
+            "aarch64-apple-darwin": "macos-arm64",
+            "x86_64-apple-darwin": "macos-x64",
+        }
+        for triple in primary_options:
+            assert slug_by_triple[triple] in targets, (
+                f"primary_triple {triple} can be chosen but no targets option selects it"
+            )
+
+    def test_non_windows_legs_are_still_defined(self, workflow_text: str) -> None:
+        """Task 3: scope now, do not delete macOS/Linux."""
+        for script in ("build_worker_macos.sh", "build_worker_linux.sh", "build_worker_windows.sh"):
+            assert script in workflow_text, f"{script} leg definition was deleted"
+        for runner in ("macos-latest", "ubuntu-latest", "windows-latest"):
+            assert runner in workflow_text, f"{runner} runner mapping was deleted"
+
+    def test_no_job_level_if_references_matrix(self, workflow_doc: dict) -> None:
+        """GitHub rejects `matrix` in jobs.<id>.if (0 jobs, no downloadable logs)."""
+        for name, job in workflow_doc["jobs"].items():
+            condition = job.get("if")
+            assert condition is None or "matrix" not in str(condition), (
+                f"job {name!r} has a job-level if: that references `matrix`: {condition!r}"
+            )
+
+    def test_pack_scope_comes_from_the_prepare_job(self, workflow_doc: dict) -> None:
+        jobs = workflow_doc["jobs"]
+        assert "prepare" in jobs, "prepare resolves the selected triples"
+        outputs = jobs["prepare"].get("outputs") or {}
+        for key in ("triples", "rows", "labels"):
+            assert key in outputs, f"prepare must expose `{key}`"
+        assert "prepare" in _needs(jobs["build-pack"]), "build-pack needs prepare"
+        assert "prepare" in _needs(jobs["publish"]), "publish needs prepare"
+        assert "prepare" in _needs(jobs["verify-published"]), "verify-published needs prepare"
+        # The whole matrix must be derived from the selection, not hardcoded.
+        assert "fromJSON(needs.prepare.outputs" in str(jobs["build-pack"]["strategy"]), (
+            "build-pack's matrix must come from the selected triples"
+        )
+        assert "fromJSON(needs.prepare.outputs" in str(jobs["build-worker"]["strategy"]), (
+            "build-worker's matrix must come from the selected triples"
+        )
+
+    def test_verify_downloads_only_selected_zips(self, workflow_text: str) -> None:
+        """A Windows-only run must not look for macOS/Linux assets it never built."""
+        assert "lausu-runtime-pack-${PACK_VERSION}-${triple}.zip" in workflow_text, (
+            "verify must iterate the selected triples from prepare, not a fixed list"
+        )
+        assert "needs.prepare.outputs.triples" in workflow_text

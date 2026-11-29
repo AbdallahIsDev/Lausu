@@ -26,9 +26,14 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Runs on the CI's bare interpreter (no app dependencies): the pack service
+# leaf is dependency-free, its facade parent is not.
 from voice_typer.server.ipc.protocol_version import PROTOCOL_VERSION  # noqa: E402
-from voice_typer.server.service import offline_pack  # noqa: E402
-from voice_typer.server.service.offline_pack.core import OfflinePackManifest  # noqa: E402
+
+from scripts._bare_import import service_submodule  # noqa: E402
+
+offline_pack = service_submodule("offline_pack")
+OfflinePackManifest = offline_pack.core.OfflinePackManifest
 
 from scripts.build.assemble_runtime_pack import LLAMA_PINS, is_stub_worker  # noqa: E402
 from scripts.build.fetch_llama_vulkan_win64 import load_pin  # noqa: E402
