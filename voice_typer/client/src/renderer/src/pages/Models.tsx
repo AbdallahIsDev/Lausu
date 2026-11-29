@@ -46,7 +46,7 @@ import { PluginsPanel } from "@/components/models/PluginsPanel";
 import { TtsPanel } from "@/components/models/TtsPanel";
 import { Button } from "@/components/ui/button";
 import { useModelLifecycle } from "@/hooks/useModelLifecycle";
-import { usePluginsUnlocked } from "@/hooks/usePluginCatalog";
+import { usePluginsUnlockedState } from "@/hooks/usePluginCatalog";
 import { t } from "@/i18n/i18n";
 import {
 	getActiveFamilyId,
@@ -72,10 +72,15 @@ export default function ModelsPage() {
 	// Developer-only Plugins tab: BOTH the local reveal and the backend's
 	// `get_plugins.available` must be true. The switcher hides the option
 	// and this page refuses to render the panel when either gate is off.
-	const pluginsUnlocked = usePluginsUnlocked();
+	const { unlocked: pluginsUnlocked, resolved: pluginsGateResolved } =
+		usePluginsUnlockedState();
 	useEffect(() => {
-		if (activeTab === "plugins" && !pluginsUnlocked) setActiveTab("local");
-	}, [activeTab, pluginsUnlocked, setActiveTab]);
+		// The get_plugins probe is async. Resetting while it is still pending
+		// used to flip a restored Plugins tab back to Local on every revisit.
+		if (pluginsGateResolved && activeTab === "plugins" && !pluginsUnlocked) {
+			setActiveTab("local");
+		}
+	}, [activeTab, pluginsGateResolved, pluginsUnlocked, setActiveTab]);
 
 	const handleApiKeyChange = useCallback(
 		(provider: string, value: string) =>

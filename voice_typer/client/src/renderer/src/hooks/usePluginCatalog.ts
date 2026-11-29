@@ -68,25 +68,43 @@ export function usePluginsAvailable(): boolean {
  * alone is enough to render or activate the tab. A failed probe resolves
  * `{available: false}` and hides the tab; there is no cached fallback.
  */
-export function usePluginsUnlocked(): boolean {
+export function usePluginsUnlockedState(): {
+	unlocked: boolean;
+	resolved: boolean;
+} {
 	const developerMode = usePluginsAvailable();
 	const [serverAvailable, setServerAvailable] = useState(false);
+	const [resolved, setResolved] = useState(false);
 	const { call } = usePython();
 	const callRef = useLatestRef(call);
 
 	useEffect(() => {
 		if (!developerMode) {
 			setServerAvailable(false);
+			setResolved(true);
 			return undefined;
 		}
 		let active = true;
+		setResolved(false);
 		void loadPluginCatalog(callRef.current).then((catalog) => {
-			if (active) setServerAvailable(catalog.available);
+			if (active) {
+				setServerAvailable(catalog.available);
+				setResolved(true);
+			}
 		});
 		return () => {
 			active = false;
 		};
 	}, [callRef, developerMode]);
 
-	return developerMode && serverAvailable;
+	return {
+		unlocked: developerMode && serverAvailable,
+		// A locked developer mode is settled immediately; an enabled one is
+		// only settled after the async get_plugins probe answers.
+		resolved: developerMode ? resolved : true,
+	};
+}
+
+export function usePluginsUnlocked(): boolean {
+	return usePluginsUnlockedState().unlocked;
 }

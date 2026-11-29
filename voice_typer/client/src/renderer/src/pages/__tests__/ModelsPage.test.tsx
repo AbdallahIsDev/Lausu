@@ -29,12 +29,19 @@ import {
 } from "@/__tests__/helpers/stableMocks";
 
 const { mockCall, showSnack } = stableMocks;
-const pluginsGate = vi.hoisted(() => ({ unlocked: false }));
+const pluginsGate = vi.hoisted(() => ({ unlocked: false, resolved: true }));
 
 vi.mock("@/hooks/usePluginCatalog", async (importOriginal) => {
 	const actual =
 		await importOriginal<typeof import("@/hooks/usePluginCatalog")>();
-	return { ...actual, usePluginsUnlocked: () => pluginsGate.unlocked };
+	return {
+		...actual,
+		usePluginsUnlocked: () => pluginsGate.unlocked,
+		usePluginsUnlockedState: () => ({
+			unlocked: pluginsGate.unlocked,
+			resolved: pluginsGate.resolved,
+		}),
+	};
 });
 vi.mock("@hugeicons/react", () => hugeiconsReactMock({ spreadProps: true }));
 vi.mock("@hugeicons/core-free-icons", () => hugeiconsCoreMock());
@@ -1220,6 +1227,7 @@ describe("ModelsPage, restored tab + preserved accordion state", () => {
 		vi.clearAllMocks();
 		removeDialogMock();
 		pluginsGate.unlocked = false;
+		pluginsGate.resolved = true;
 	});
 
 	// Local render helper (mirrors the suite above): resolve get_config
@@ -1304,10 +1312,29 @@ describe("ModelsPage, restored tab + preserved accordion state", () => {
 
 	it("restores a selected Plugins tab when returning to Models", async () => {
 		pluginsGate.unlocked = true;
+		pluginsGate.resolved = true;
 		act(() => useModelsTab.getState().setActiveTab("plugins"));
 		await renderWithConfig(MOCK_CONFIG);
 
 		expect(useModelsTab.getState().activeTab).toBe("plugins");
+	});
+
+	it("keeps a stored Plugins tab while the async gate probe is pending", async () => {
+		pluginsGate.unlocked = false;
+		pluginsGate.resolved = false;
+		act(() => useModelsTab.getState().setActiveTab("plugins"));
+		await renderWithConfig(MOCK_CONFIG);
+
+		expect(useModelsTab.getState().activeTab).toBe("plugins");
+	});
+
+	it("drops a Plugins tab only once the gate resolves locked", async () => {
+		pluginsGate.unlocked = false;
+		pluginsGate.resolved = true;
+		act(() => useModelsTab.getState().setActiveTab("plugins"));
+		await renderWithConfig(MOCK_CONFIG);
+
+		expect(useModelsTab.getState().activeTab).toBe("local");
 	});
 
 	it("preserves an explicit TTS tab across a new visit", async () => {
