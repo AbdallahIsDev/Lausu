@@ -393,15 +393,25 @@ jobs:
       # that does not build it can never publish a usable pack.
       - name: Primary triple must be a selected target
         shell: bash
+        # JSON and free text go through the environment, never through a
+        # command line: bash strips the quotes in `"[...]"` and json.loads
+        # then sees `[x86_64-...]` (observed on the first GitHub run).
+        env:
+          SELECTED_TRIPLES: ${{ steps.scope.outputs.triples }}
+          SELECTED_LABELS: ${{ steps.scope.outputs.labels }}
         run: |
           set -euo pipefail
-          python - "${{ steps.scope.outputs.triples }}" "$PRIMARY_TRIPLE" "${{ steps.scope.outputs.labels }}" <<'PY'
+          python - <<'PY'
           import json
+          import os
           import sys
 
-          triples = json.loads(sys.argv[1])
-          primary = sys.argv[2]
-          labels = sys.argv[3]
+          raw = os.environ.get("SELECTED_TRIPLES", "")
+          if not raw.strip():
+              sys.exit("::error::prepare produced no triples output")
+          triples = json.loads(raw)
+          primary = os.environ["PRIMARY_TRIPLE"]
+          labels = os.environ.get("SELECTED_LABELS", "")
           if primary not in triples:
               raise SystemExit(
                   f"::error::primary_triple={primary!r} is not among the selected targets "
@@ -503,6 +513,7 @@ jobs:
         run: |
           set -euo pipefail
           ZIP_NAME="$(python scripts/build/artifact_names.py --runtime-pack --pack-version "$PACK_VERSION" --triple "${{ matrix.triple }}")"
+          test -n "$ZIP_NAME" || { echo "::error::artifact_names returned an empty zip name"; exit 1; }
           echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
           WORKER_SUFFIX=""
           case "${{ matrix.triple }}" in *windows*) WORKER_SUFFIX=".exe" ;; esac
@@ -589,12 +600,20 @@ jobs:
 
       - name: Publish release assets via publish_pack_release.py
         shell: bash
+        # Boolean dispatch inputs produce free text; resolve them in env and
+        # append only the flags that are actually set.
+        env:
+          DRAFT_FLAG: ${{ inputs.draft == true && '--draft' || '' }}
+          PRERELEASE_FLAG: ${{ inputs.prerelease == true && '--prerelease' || '' }}
         run: |
           set -euo pipefail
           ASSET_ARGS=()
           for z in dist/lausu-runtime-pack-*.zip; do
             ASSET_ARGS+=(--asset "$z")
           done
+          FLAGS=()
+          if [ -n "$DRAFT_FLAG" ]; then FLAGS+=("$DRAFT_FLAG"); fi
+          if [ -n "$PRERELEASE_FLAG" ]; then FLAGS+=("$PRERELEASE_FLAG"); fi
           # --pack-onefile carries the downloader alias (what update_check.py
           # fetches as pack-<version>.zip); --pack-manifest the schema manifest.
           python scripts/release/publish_pack_release.py \
@@ -604,8 +623,7 @@ jobs:
             --asset dist/pack-sha256sums.txt \
             "${ASSET_ARGS[@]}" \
             --notes "Runtime pack ${PACK_VERSION} (worker onefile per triple; Windows x64 carries the pinned llama.cpp Vulkan + CPU translation runtimes). Manifest: pack-manifest.json; hashes: pack-sha256sums.txt." \
-            ${{ inputs.draft == true && '--draft' || '' }} \
-            ${{ inputs.prerelease == true && '--prerelease' || '' }} \
+            "${FLAGS[@]}" \
             --json
 
       - name: Publish rolling offline-pack tag (stable manifest URL)
@@ -664,6 +682,11 @@ jobs:
 
       - name: Download the assets that were just published
         shell: bash
+        # The triple list is JSON produced by `prepare`; passing it through
+        # the environment keeps its quotes intact on bash (a single-quoted
+        # ${{ }} interpolation happened to work but broke on any quote inside).
+        env:
+          SELECTED_TRIPLES: ${{ needs.prepare.outputs.triples }}
         run: |
           set -euo pipefail
           mkdir -p published rolling
@@ -678,8 +701,23 @@ jobs:
           # One zip per SELECTED triple. The list comes from `prepare`, so a
           # Windows-only dispatch verifies exactly one zip and never fails
           # looking for a macOS/Linux asset that was intentionally not built.
-          for triple in $(printf '%s' '${{ needs.prepare.outputs.triples }}' \
-              | python -c 'import json,sys; print(" ".join(json.load(sys.stdin)))'); do
+          # Write one triple per line, then read with `while IFS= read -r`:
+          # no shell word splitting, no JSON in a command line.
+          TRIPLE_LIST="$RUNNER_TEMP/selected-triples.txt"
+          python - <<'PY' > "$TRIPLE_LIST"
+          import json
+          import os
+          import sys
+
+          raw = os.environ.get("SELECTED_TRIPLES", "")
+          if not raw.strip():
+              sys.exit("::error::prepare produced no triples output")
+          for triple in json.loads(raw):
+              # binary write keeps LF on Windows too (this step runs on
+              # ubuntu, but the local bash harness runs cross-platform).
+              sys.stdout.buffer.write(f"{triple}\n".encode("utf-8"))
+          PY
+          while IFS= read -r triple; do
             asset="lausu-runtime-pack-${PACK_VERSION}-${triple}.zip"
             gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --pattern "$asset" --dir published --clobber
@@ -687,7 +725,7 @@ jobs:
               --pattern "$asset" --dir rolling --clobber
             cmp "published/$asset" "rolling/$asset"
             rm -f "rolling/$asset"
-          done
+          done < "$TRIPLE_LIST"
           cmp published/pack-manifest.json rolling/pack-manifest.json
           cmp "published/pack-${PACK_VERSION}.zip" "rolling/pack-${PACK_VERSION}.zip"
 
