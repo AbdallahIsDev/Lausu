@@ -88,6 +88,9 @@ class EarlyPhases:
     def _phase_1_init_and_vad_preload(self) -> StageResult:
         """Anchor the startup duration + preload Silero VAD."""
         app = self._app
+        _shutdown_event = getattr(app, "_shutting_down_event", None)
+        if not isinstance(_shutdown_event, threading.Event):
+            _shutdown_event = None
         log.info("[STARTUP] Initializing: autostart, microphones, hotkey, model...")
 
         # Bind the provider layer's config accessor once, early: client
@@ -114,6 +117,8 @@ class EarlyPhases:
             else:
 
                 def _vad_preload_worker() -> None:
+                    if _shutdown_event is not None and _shutdown_event.is_set():
+                        return
                     try:
                         vad.preload()
                     except Exception:
@@ -125,6 +130,7 @@ class EarlyPhases:
                     registry.spawn_and_register(
                         "vad-preload-startup",
                         _vad_preload_worker,
+                        stop_event=_shutdown_event,
                         daemon=True,
                         join_timeout=2.0,
                     )
@@ -143,6 +149,8 @@ class EarlyPhases:
             from voice_typer.server.audio_filters import gtcrn_backend
 
             def _gtcrn_preload_worker() -> None:
+                if _shutdown_event is not None and _shutdown_event.is_set():
+                    return
                 try:
                     gtcrn_backend.preload()
                 except Exception:
@@ -153,6 +161,7 @@ class EarlyPhases:
                 registry.spawn_and_register(
                     "gtcrn-preload-startup",
                     _gtcrn_preload_worker,
+                    stop_event=_shutdown_event,
                     daemon=True,
                     join_timeout=2.0,
                 )
@@ -358,6 +367,9 @@ class EarlyPhases:
         # apply history retention policy at startup.
         import threading as _threading
 
+        _shutdown_event = getattr(app, "_shutting_down_event", None)
+        if not isinstance(_shutdown_event, _threading.Event):
+            _shutdown_event = None
         retention_stop_event = _threading.Event()
 
         # Resolve the lazy history database once on this thread BEFORE
@@ -369,6 +381,8 @@ class EarlyPhases:
 
         def _apply_retention_bg(stop_event: _threading.Event) -> None:
             try:
+                if _shutdown_event is not None and _shutdown_event.is_set():
+                    return
                 target = _history_db if _history_db is not None else app.history_db
                 target.apply_retention(
                     retention_days=app.config.history_retention_days,
@@ -399,7 +413,7 @@ class EarlyPhases:
                 registry.register(
                     name="history-retention-apply",
                     thread=retention_thread,
-                    stop_event=retention_stop_event,
+                    stop_event=_shutdown_event,
                     join_timeout=2.0,
                 )
             except Exception:

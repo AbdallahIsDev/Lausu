@@ -154,10 +154,17 @@ class LatePhases:
     def _phase_6_autostart_prewarm_mics(self) -> StageResult:
         """``app.tray.set_microphones``). A final RACE-020 shutdown check"""
         app = self._app
+        # RACE-020: pass the shutdown event to executor tasks so they
+        _shutdown_event = getattr(app, "_shutting_down_event", None)
+        if not isinstance(_shutdown_event, threading.Event):
+            _shutdown_event = None
+        registry = getattr(app, "_thread_registry", None)
         # 1. Sync autostart config with platform. OFF the critical
         from voice_typer.server import startup_tasks
 
         def _autostart_task() -> None:
+            if _shutdown_event is not None and _shutdown_event.is_set():
+                return
             try:
                 autostart_result = startup_tasks.sync_autostart(app)
             except Exception:
@@ -175,12 +182,20 @@ class LatePhases:
                     return
             app.tray.set_autostart_enabled(autostart_enabled)
 
-        autostart_thread = threading.Thread(
-            target=_autostart_task,
-            name="startup-autostart-sync",
-            daemon=True,
-        )
-        autostart_thread.start()
+        if registry is not None and hasattr(registry, "spawn_and_register"):
+            registry.spawn_and_register(
+                name="startup-autostart-sync",
+                target=_autostart_task,
+                stop_event=_shutdown_event,
+                daemon=True,
+                join_timeout=2.0,
+            )
+        else:
+            threading.Thread(
+                target=_autostart_task,
+                name="startup-autostart-sync",
+                daemon=True,
+            ).start()
         log.debug(
             "[STARTUP] autostart sync dispatched to fire-and-forget "
             "daemon thread (no wait, no timeout), hotkey registration "
@@ -200,8 +215,8 @@ class LatePhases:
             _run_parallel_with_timeout,
         )
 
-        # RACE-020: pass the shutdown event to executor tasks so they
-        _shutdown_event = app._shutting_down_event if hasattr(app, "_shutting_down_event") else None
+        # RACE-020: the shutdown event is captured at phase entry above and
+        # handed to every fire-and-forget worker via the registry.
 
         # Runtime-pack split (§8.10, §8.16): launch-time offline-pack existence
         def _pack_check_task() -> None:
@@ -210,12 +225,20 @@ class LatePhases:
 
             startup_tasks.check_offline_pack_on_launch(cast(_AppProtocol, app), _shutdown_event)
 
-        pack_thread = threading.Thread(
-            target=_pack_check_task,
-            name="startup-pack-check",
-            daemon=True,
-        )
-        pack_thread.start()
+        if registry is not None and hasattr(registry, "spawn_and_register"):
+            registry.spawn_and_register(
+                name="startup-pack-check",
+                target=_pack_check_task,
+                stop_event=_shutdown_event,
+                daemon=True,
+                join_timeout=2.0,
+            )
+        else:
+            threading.Thread(
+                target=_pack_check_task,
+                name="startup-pack-check",
+                daemon=True,
+            ).start()
         log.debug("[STARTUP] Pack existence check dispatched to fire-and-forget daemon thread (no wait, no timeout)")
 
         # ADR-0023: extractor freshness is CHECK-ONLY at launch (metadata
@@ -225,12 +248,20 @@ class LatePhases:
 
             startup_tasks.check_media_extractor_refresh(cast(_AppProtocol, app), _shutdown_event)
 
-        extractor_thread = threading.Thread(
-            target=_extractor_refresh_task,
-            name="startup-extractor-refresh",
-            daemon=True,
-        )
-        extractor_thread.start()
+        if registry is not None and hasattr(registry, "spawn_and_register"):
+            registry.spawn_and_register(
+                name="startup-extractor-refresh",
+                target=_extractor_refresh_task,
+                stop_event=_shutdown_event,
+                daemon=True,
+                join_timeout=2.0,
+            )
+        else:
+            threading.Thread(
+                target=_extractor_refresh_task,
+                name="startup-extractor-refresh",
+                daemon=True,
+            ).start()
         log.debug("[STARTUP] Extractor refresh check dispatched to fire-and-forget daemon thread (no wait, no timeout)")
 
         # Connect-time get_config runs keyring + GPU probes inline; their
@@ -238,14 +269,24 @@ class LatePhases:
         # import) can stall a readonly-pool worker for seconds mid-storm.
         # Pre-warm both caches here so the handshake answers from cache.
         def _probe_prewarm_task() -> None:
+            if _shutdown_event is not None and _shutdown_event.is_set():
+                return
             startup_tasks.prewarm_connect_probes()
 
-        probe_thread = threading.Thread(
-            target=_probe_prewarm_task,
-            name="startup-probe-prewarm",
-            daemon=True,
-        )
-        probe_thread.start()
+        if registry is not None and hasattr(registry, "spawn_and_register"):
+            registry.spawn_and_register(
+                name="startup-probe-prewarm",
+                target=_probe_prewarm_task,
+                stop_event=_shutdown_event,
+                daemon=True,
+                join_timeout=2.0,
+            )
+        else:
+            threading.Thread(
+                target=_probe_prewarm_task,
+                name="startup-probe-prewarm",
+                daemon=True,
+            ).start()
         log.debug("[STARTUP] Probe pre-warm dispatched to fire-and-forget daemon thread (no wait, no timeout)")
 
         # enumeration (below) runs in a bounded parallel pool under a 5s
@@ -282,17 +323,27 @@ class LatePhases:
 
         # 1b. Create desktop launcher shortcut on first run (if absent).
         def _desktop_shortcut_task() -> None:
+            if _shutdown_event is not None and _shutdown_event.is_set():
+                return
             try:
                 startup_tasks.ensure_desktop_shortcut(app)
             except Exception:
                 log.debug("[STARTUP] desktop shortcut creation failed", exc_info=True)
 
-        shortcut_thread = threading.Thread(
-            target=_desktop_shortcut_task,
-            name="startup-desktop-shortcut",
-            daemon=True,
-        )
-        shortcut_thread.start()
+        if registry is not None and hasattr(registry, "spawn_and_register"):
+            registry.spawn_and_register(
+                name="startup-desktop-shortcut",
+                target=_desktop_shortcut_task,
+                stop_event=_shutdown_event,
+                daemon=True,
+                join_timeout=2.0,
+            )
+        else:
+            threading.Thread(
+                target=_desktop_shortcut_task,
+                name="startup-desktop-shortcut",
+                daemon=True,
+            ).start()
         log.debug(
             "[STARTUP] desktop shortcut creation dispatched to fire-and-forget "
             "daemon thread, hotkey registration proceeds without waiting on it"
@@ -304,6 +355,8 @@ class LatePhases:
         # loud events; the watcher restores it. Fire-and-forget because
         # initialize() touches a COM endpoint / spawns a subprocess.
         def _mic_guard_task() -> None:
+            if _shutdown_event is not None and _shutdown_event.is_set():
+                return
             guard = app._mic_guard
             if guard is None:
                 log.info("[STARTUP] Mic guard unavailable, capture gain not pinned")
@@ -312,12 +365,20 @@ class LatePhases:
                 return
             guard.start()
 
-        guard_thread = threading.Thread(
-            target=_mic_guard_task,
-            name="startup-mic-guard",
-            daemon=True,
-        )
-        guard_thread.start()
+        if registry is not None and hasattr(registry, "spawn_and_register"):
+            registry.spawn_and_register(
+                name="startup-mic-guard",
+                target=_mic_guard_task,
+                stop_event=_shutdown_event,
+                daemon=True,
+                join_timeout=2.0,
+            )
+        else:
+            threading.Thread(
+                target=_mic_guard_task,
+                name="startup-mic-guard",
+                daemon=True,
+            ).start()
         log.debug("[STARTUP] Mic guard dispatched to fire-and-forget daemon thread (no wait, no timeout)")
 
         # RACE-020: check for shutdown after parallel work
