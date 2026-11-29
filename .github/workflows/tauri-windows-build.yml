@@ -1234,6 +1234,8 @@ jobs:
             --pack-manifest pack-compat/pack-manifest.json \
             --pack-compatibility src-tauri/resources/pack-compatibility.json \
             --require-pack-compatibility src-tauri/resources/pack-compatibility.json \
+            --staged-pack-compatibility "src-tauri/target/${{ matrix.target }}/release/resources/pack-compatibility.json" \
+            --staged-pack-compatibility "src-tauri/target/release/resources/pack-compatibility.json" \
             --enforce-no-gpl-dlls "$ENFORCE_NO_GPL_DLLS" \
             2>&1 | tee gate-output.txt
 

@@ -283,6 +283,33 @@ def check_pack_compatibility_bundle(manifest_path: Path, metadata_path: Path) ->
     ]
 
 
+def check_staged_pack_compatibility(staged_path: Path, source_path: Path) -> list[str]:
+    """The bundle's staged resource must be the derived copy, byte for byte.
+
+    The workflow copies the derived file into ``target/<triple>/release/resources``
+    (and the flat ``target/release/resources`` fallback) before bundling. A gate
+    that only inspects ``src-tauri/resources`` cannot catch a stale or
+    placeholder file that actually reached the installer, so check the staged
+    copies too.
+    """
+    if not staged_path.is_file():
+        raise BundleVerificationError(f"staged pack compatibility missing: {staged_path}")
+    try:
+        staged = json.loads(staged_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        raise BundleVerificationError(f"staged pack compatibility unreadable: {exc}") from exc
+    problems = placeholder_problems(staged)
+    if problems:
+        raise BundleVerificationError(
+            "staged pack-compatibility.json is the dev placeholder:\n  - " + "\n  - ".join(problems)
+        )
+    if staged_path.read_bytes() != source_path.read_bytes():
+        raise BundleVerificationError(
+            f"staged pack compatibility differs from the derived copy: {staged_path} != {source_path}"
+        )
+    return [f"staged pack compatibility matches derived copy: {staged_path}"]
+
+
 def check_pack_compatibility_not_placeholder(metadata_path: Path) -> list[str]:
     """Hard gate for an installer built WITHOUT the published-manifest inputs.
 
@@ -770,9 +797,27 @@ def self_test() -> int:
         derived = build_metadata(raw, "1.0.0")
         meta_path.write_text(json.dumps(derived), encoding="utf-8")
         assert check_pack_compatibility_not_placeholder(meta_path)
-        assert check_pack_compatibility_bundle(manifest_path, meta_path), (
-            "a derived copy must pass both gates"
-        )
+        assert check_pack_compatibility_bundle(manifest_path, meta_path), "a derived copy must pass both gates"
+        # STAGED RESOURCE: the copy that actually reaches the installer must
+        # match the derived source; a stale placeholder must fail here.
+        staged_path = Path(tmp) / "resources" / "pack-compatibility.json"
+        staged_path.parent.mkdir(parents=True, exist_ok=True)
+        staged_path.write_bytes(meta_path.read_bytes())
+        assert check_staged_pack_compatibility(staged_path, meta_path)
+        staged_path.write_text(json.dumps(placeholder), encoding="utf-8")
+        try:
+            check_staged_pack_compatibility(staged_path, meta_path)
+        except BundleVerificationError as exc:
+            assert "placeholder" in str(exc)
+        else:
+            raise AssertionError("a staged placeholder must fail the bundle gate")
+        staged_path.write_text(json.dumps(derived) + " ", encoding="utf-8")
+        try:
+            check_staged_pack_compatibility(staged_path, meta_path)
+        except BundleVerificationError as exc:
+            assert "differs" in str(exc)
+        else:
+            raise AssertionError("a staged copy that differs from the derived file must fail")
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp) / "stub.exe"
         stub.write_bytes(b"STUB: not a real sidecar (worker)")
@@ -807,6 +852,16 @@ def main(argv: list[str] | None = None) -> int:
         "--pack-compatibility",
         type=Path,
         help="Installer resource pack-compatibility.json (derived copy)",
+    )
+    parser.add_argument(
+        "--staged-pack-compatibility",
+        type=Path,
+        action="append",
+        default=[],
+        help=(
+            "Staged bundle resource to verify byte-for-byte against the "
+            "derived copy. Repeat for every staging root the workflow uses."
+        ),
     )
     parser.add_argument(
         "--enforce-no-gpl-dlls",
@@ -861,12 +916,21 @@ def main(argv: list[str] | None = None) -> int:
             "pack compatibility",
             lambda: check_pack_compatibility_bundle(args.pack_manifest, args.pack_compatibility),
         )
+    source_metadata = args.pack_compatibility or args.require_pack_compatibility
     if args.require_pack_compatibility is not None:
         # Fail-closed placeholder gate: the committed resource is a dev
         # placeholder until the workflow derives it from the published pack.
         collect(
             "pack compatibility placeholder",
             lambda: check_pack_compatibility_not_placeholder(args.require_pack_compatibility),
+        )
+    for staged in args.staged_pack_compatibility:
+        if source_metadata is None:
+            failed.append("staged pack compatibility needs --pack-compatibility or --require-pack-compatibility")
+            continue
+        collect(
+            f"staged pack compatibility ({staged})",
+            lambda staged=staged: check_staged_pack_compatibility(staged, source_metadata),
         )
     if args.sidecar is not None:
         collect("frozen self-check", lambda: run_sidecar_smoke(args.sidecar, args.wav, args.target))

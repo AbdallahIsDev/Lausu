@@ -30,6 +30,7 @@ from scripts.verify_windows_bundle import (
     BundleVerificationError,
     check_pack_compatibility_bundle,
     check_pack_compatibility_not_placeholder,
+    check_staged_pack_compatibility,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -125,17 +126,13 @@ class TestGatesAcceptDerivedCopy:
     def test_compare_gate_passes(self, manifest_bytes: bytes, derived_metadata: dict) -> None:
         assert compare_manifest_to_metadata(manifest_bytes, derived_metadata) == []
 
-    def test_bundle_gates_pass(
-        self, tmp_path: Path, manifest_bytes: bytes, derived_metadata: dict
-    ) -> None:
+    def test_bundle_gates_pass(self, tmp_path: Path, manifest_bytes: bytes, derived_metadata: dict) -> None:
         manifest_path, meta_path = _write_pair(tmp_path, derived_metadata, manifest_bytes)
         lines = check_pack_compatibility_bundle(manifest_path, meta_path)
         assert any("manifest-derived" in line for line in lines)
         assert check_pack_compatibility_not_placeholder(meta_path)
 
-    def test_placeholder_fails_inside_the_bundle_gate(
-        self, tmp_path: Path, manifest_bytes: bytes
-    ) -> None:
+    def test_placeholder_fails_inside_the_bundle_gate(self, tmp_path: Path, manifest_bytes: bytes) -> None:
         placeholder = json.loads(PLACEHOLDER_PATH.read_text(encoding="utf-8"))
         manifest_path, meta_path = _write_pair(tmp_path, placeholder, manifest_bytes)
         with pytest.raises(BundleVerificationError):
@@ -145,9 +142,7 @@ class TestGatesAcceptDerivedCopy:
 class TestCliContract:
     """The workflow invokes the scripts by path: the CLI must fail closed."""
 
-    def test_check_script_exits_nonzero_on_placeholder(
-        self, tmp_path: Path, manifest_bytes: bytes
-    ) -> None:
+    def test_check_script_exits_nonzero_on_placeholder(self, tmp_path: Path, manifest_bytes: bytes) -> None:
         placeholder = json.loads(PLACEHOLDER_PATH.read_text(encoding="utf-8"))
         manifest_path, meta_path = _write_pair(tmp_path, placeholder, manifest_bytes)
         result = subprocess.run(
@@ -178,3 +173,39 @@ class TestCliContract:
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert "self-test: PASS" in result.stdout
+
+
+class TestStagedBundleResource:
+    """The file that actually reaches the installer is gated, not just the source."""
+
+    def test_staged_derived_copy_passes(self, tmp_path: Path, derived_metadata: dict, manifest_bytes: bytes) -> None:
+        _, meta_path = _write_pair(tmp_path, derived_metadata, manifest_bytes)
+        staged = tmp_path / "release" / "resources" / "pack-compatibility.json"
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_bytes(meta_path.read_bytes())
+        assert check_staged_pack_compatibility(staged, meta_path)
+
+    def test_staged_placeholder_fails(self, tmp_path: Path, derived_metadata: dict, manifest_bytes: bytes) -> None:
+        _, meta_path = _write_pair(tmp_path, derived_metadata, manifest_bytes)
+        staged = tmp_path / "release" / "resources" / "pack-compatibility.json"
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_bytes(PLACEHOLDER_PATH.read_bytes())
+        with pytest.raises(BundleVerificationError) as excinfo:
+            check_staged_pack_compatibility(staged, meta_path)
+        assert "placeholder" in str(excinfo.value)
+
+    def test_staged_drift_fails(self, tmp_path: Path, derived_metadata: dict, manifest_bytes: bytes) -> None:
+        _, meta_path = _write_pair(tmp_path, derived_metadata, manifest_bytes)
+        staged = tmp_path / "release" / "resources" / "pack-compatibility.json"
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        drifted = dict(derived_metadata, pack_version="999")
+        staged.write_text(json.dumps(drifted), encoding="utf-8")
+        with pytest.raises(BundleVerificationError) as excinfo:
+            check_staged_pack_compatibility(staged, meta_path)
+        assert "differs" in str(excinfo.value)
+
+    def test_missing_staged_resource_fails(self, tmp_path: Path, derived_metadata: dict, manifest_bytes: bytes) -> None:
+        _, meta_path = _write_pair(tmp_path, derived_metadata, manifest_bytes)
+        with pytest.raises(BundleVerificationError) as excinfo:
+            check_staged_pack_compatibility(tmp_path / "missing.json", meta_path)
+        assert "missing" in str(excinfo.value)
