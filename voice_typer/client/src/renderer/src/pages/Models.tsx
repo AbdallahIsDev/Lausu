@@ -34,7 +34,7 @@ import {
 	Folder02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Skeleton } from "skullet/react";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import PageHeading from "@/components/common/PageHeading";
@@ -63,12 +63,10 @@ import {
 
 export default function ModelsPage() {
 	const lifecycle = useModelLifecycle();
-	// Persist the active tab (Local / Cloud / Text-to-Speech) across
-	// navigation via sessionStorage. The entry effect below normally
-	// follows the active ASR model, preserving the existing context-aware
-	// Local/Cloud behavior; an explicit TTS choice is independent of ASR
-	// and therefore survives page navigation. The title-bar switcher
-	// shares this zustand store (`stores/useModelsTab`).
+	// Persist the active tab (Local / Cloud / Text-to-Speech / Plugins)
+	// across navigation via sessionStorage. The Models page and the
+	// title-bar switcher share this zustand store, so sidebar navigation
+	// and Back/Forward restore the last tab the user viewed.
 	const activeTab = useModelsTab((s) => s.activeTab);
 	const setActiveTab = useModelsTab((s) => s.setActiveTab);
 	// Developer-only Plugins tab: BOTH the local reveal and the backend's
@@ -143,24 +141,10 @@ export default function ModelsPage() {
 	const effectiveCloudAccordionValue =
 		userCloudAccordionValue ?? initialCloudAccordionValue;
 
-	// Context-aware entry: navigating to the Models page lands on the tab
-	// matching the active ASR model — a local model opens Local with its
-	// family expanded, a cloud model opens Cloud with its provider
-	// expanded. Text-to-Speech is independent of ASR, so an explicit TTS
-	// choice is preserved instead. Runs once per page visit, when config
-	// first resolves; manual tab switches afterwards never re-trigger it.
-	const entrySyncedRef = useRef(false);
-	useEffect(() => {
-		const cfg = lifecycle.config;
-		if (entrySyncedRef.current || !cfg) return;
-		entrySyncedRef.current = true;
-		if (activeTab === "tts" || activeTab === "plugins") return;
-		if (cfg.asr_backend === "cloud" && (cfg.cloud_provider ?? "") !== "") {
-			setActiveTab("cloud");
-		} else {
-			setActiveTab("local");
-		}
-	}, [activeTab, lifecycle.config, setActiveTab]);
+	// Tab choice lives entirely in `useModelsTab` (+ sessionStorage). The
+	// entry effect that used to follow the active ASR model is intentionally
+	// gone: re-entering Models from the sidebar or via Back/Forward must
+	// restore the last tab the user viewed, not reset it to the model's tab.
 
 	// Dismissible "no model selected" banner, compact, sticky, independent
 	// of the main content flow. Replaces the former centered EmptyState which

@@ -29,7 +29,13 @@ import {
 } from "@/__tests__/helpers/stableMocks";
 
 const { mockCall, showSnack } = stableMocks;
+const pluginsGate = vi.hoisted(() => ({ unlocked: false }));
 
+vi.mock("@/hooks/usePluginCatalog", async (importOriginal) => {
+	const actual =
+		await importOriginal<typeof import("@/hooks/usePluginCatalog")>();
+	return { ...actual, usePluginsUnlocked: () => pluginsGate.unlocked };
+});
 vi.mock("@hugeicons/react", () => hugeiconsReactMock({ spreadProps: true }));
 vi.mock("@hugeicons/core-free-icons", () => hugeiconsCoreMock());
 vi.mock("@/hooks/usePython", () => pythonMock({ noopEvent: true }));
@@ -1208,11 +1214,12 @@ describe("ModelsPage, initial load failure shows an error state with Retry", () 
 	});
 });
 
-describe("ModelsPage, context-aware tab + preserved accordion state", () => {
+describe("ModelsPage, restored tab + preserved accordion state", () => {
 	afterEach(() => {
 		cleanup();
 		vi.clearAllMocks();
 		removeDialogMock();
+		pluginsGate.unlocked = false;
 	});
 
 	// Local render helper (mirrors the suite above): resolve get_config
@@ -1224,12 +1231,13 @@ describe("ModelsPage, context-aware tab + preserved accordion state", () => {
 			if (type === "get_model_catalog") return Promise.resolve({ models: [] });
 			return Promise.resolve(config);
 		});
-		renderWithProviders(<ModelsPage />);
+		const view = renderWithProviders(<ModelsPage />);
 		await waitFor(() => {
 			expect(
 				screen.queryByRole("heading", { level: 1, name: /Models/i }),
 			).toBeTruthy();
 		});
+		return view;
 	}
 
 	// The cloud trigger wraps the whole row, so its accessible name
@@ -1263,7 +1271,24 @@ describe("ModelsPage, context-aware tab + preserved accordion state", () => {
 		expect(cloudTrigger("OpenAI").getAttribute("aria-expanded")).toBe("true");
 	});
 
-	it("opens the cloud tab with the active provider expanded when the active model is cloud", async () => {
+	it("restores a stored cloud tab on a new visit even when the active model is local", async () => {
+		act(() => useModelsTab.getState().setActiveTab("cloud"));
+		await renderWithConfig(MOCK_CONFIG);
+
+		expect(useModelsTab.getState().activeTab).toBe("cloud");
+		expect(cloudTrigger("OpenAI")).toBeTruthy();
+	});
+
+	it("restores the last tab after leaving and re-entering the page", async () => {
+		const firstVisit = await renderWithConfig(MOCK_CONFIG);
+		act(() => useModelsTab.getState().setActiveTab("cloud"));
+		firstVisit.unmount();
+
+		await renderWithConfig(MOCK_CONFIG);
+		expect(useModelsTab.getState().activeTab).toBe("cloud");
+	});
+
+	it("restores a stored local tab when the active model is cloud", async () => {
 		await renderWithConfig({
 			...MOCK_CONFIG,
 			asr_backend: "cloud",
@@ -1271,27 +1296,22 @@ describe("ModelsPage, context-aware tab + preserved accordion state", () => {
 			cloud_model: "whisper-1",
 		});
 
-		// Entry lands on the relevant tab (store started on Local)…
-		await waitFor(() => {
-			expect(useModelsTab.getState().activeTab).toBe("cloud");
-		});
-		// …with the active model's provider already expanded.
-		expect(cloudTrigger("OpenAI").getAttribute("aria-expanded")).toBe("true");
+		expect(useModelsTab.getState().activeTab).toBe("local");
+		expect(
+			screen.queryByRole("button", { name: "OpenAI Configure" }),
+		).toBeNull();
 	});
 
-	it("opens the local tab when the active model is local, even with a stored cloud tab", async () => {
-		// A previous visit left the persisted tab on Cloud…
-		useModelsTab.setState({ activeTab: "cloud" });
+	it("restores a selected Plugins tab when returning to Models", async () => {
+		pluginsGate.unlocked = true;
+		act(() => useModelsTab.getState().setActiveTab("plugins"));
 		await renderWithConfig(MOCK_CONFIG);
 
-		// …but the active model is local, so entry lands on Local.
-		await waitFor(() => {
-			expect(useModelsTab.getState().activeTab).toBe("local");
-		});
+		expect(useModelsTab.getState().activeTab).toBe("plugins");
 	});
 
-	it("preserves an explicit TTS tab because it is independent of the active ASR model", async () => {
-		useModelsTab.setState({ activeTab: "tts" });
+	it("preserves an explicit TTS tab across a new visit", async () => {
+		act(() => useModelsTab.getState().setActiveTab("tts"));
 		await renderWithConfig(MOCK_CONFIG);
 
 		expect(useModelsTab.getState().activeTab).toBe("tts");
