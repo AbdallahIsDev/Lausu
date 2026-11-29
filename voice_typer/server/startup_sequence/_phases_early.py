@@ -370,8 +370,6 @@ class EarlyPhases:
         _shutdown_event = getattr(app, "_shutting_down_event", None)
         if not isinstance(_shutdown_event, _threading.Event):
             _shutdown_event = None
-        retention_stop_event = _threading.Event()
-
         # Resolve the lazy history database once on this thread BEFORE
         try:
             _history_db = app.history_db
@@ -379,7 +377,7 @@ class EarlyPhases:
             _history_db = None
             log.debug("[STARTUP] history_db pre-resolve failed, worker will retry", exc_info=True)
 
-        def _apply_retention_bg(stop_event: _threading.Event) -> None:
+        def _apply_retention_bg() -> None:
             try:
                 if _shutdown_event is not None and _shutdown_event.is_set():
                     return
@@ -392,16 +390,9 @@ class EarlyPhases:
             except Exception:
                 # Promote debug→warning so the failure surfaces in
                 log.warning("[STARTUP] History retention apply failed", exc_info=True)
-            finally:
-                # finished thread (defensive, the thread exits on its
-                with contextlib.suppress(Exception):
-                    # `# type: ignore[unused-ignore]` meta-suppression —
-                    # there was no other `# type: ignore` on this line
-                    stop_event.set()
 
         retention_thread = _threading.Thread(
             target=_apply_retention_bg,
-            args=(retention_stop_event,),
             name="history-retention-apply",
             daemon=True,
         )
