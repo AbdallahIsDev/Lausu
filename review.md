@@ -105,7 +105,7 @@ These items are the highest-priority remaining work for the project. They block 
 Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pack-publish API idempotency and draft rolling-tag — release-create `already_exists` is handled at `publish_pack_release.py:552-574`, `--clobber` is present at `:172,487`, the manifest is uploaded once, and `runtime-pack-publish.yml` is `workflow_dispatch`-only with intentional `draft=true`), merged 3 into one doc-drift entry, and corrected severities/numbers. 16 canonical entries follow.
 
 ### RH-21 — Mic-level worker slot cleared while its thread is still alive
-**Status:** ✅ Fixed (2026-11-29, commit `e61351b47`): worker slot clears only when the thread is dead; generation token stops a late worker after restart. Slow-publish stop/restart test proves exactly one live worker; 46 scoped tests green.
+**Status:** ✅ Fixed (2026-11-29, commits `e61351b47`, `80e392725`): worker slot clears only when its generation and thread identity still own it; spawn/stop/cleanup are serialized under one lock, so a late old worker cannot evict the replacement's slot or registry entry. Slow-publish and late-cleanup tests green.
 
 **Description:** `voice_typer/server/level_monitor/mic_level_push.py:118` unconditionally clears `_state._mic_level_worker_thread = None` and unregisters after a `join(timeout=1.0)`, even if the thread is still alive; `:94` then resets the shared stop bool to `False` and spawns a new worker. The two sibling paths guard correctly: `level_monitor/worker.py:128-136` returns early while the worker is alive, and `recording/capture_audio_worker.py:266-269` clears the slot only when `not is_alive()`.
 
@@ -139,7 +139,7 @@ Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pa
 ---
 
 ### RH-22 — Prewarm timeout bounds the waiter, not the PortAudio stream
-**Status:** ✅ Fixed (2026-11-29, commit `2235fb0d3`): prewarm timeout sets a cancel flag checked before `stream.start()`; two fake-InputStream tests prove no started/unclosed stream remains. 2s timeout unchanged.
+**Status:** ✅ Fixed (2026-11-29, commits `2235fb0d3`, `814db2d95`): prewarm timeout sets a cancel flag checked before `stream.start()`; the worker is registered with `ThreadRegistry` using that same cancel Event (2s bounded join) and unregisters on completion. Blocking-open, blocking-start and registration tests green.
 
 **Description:** `voice_typer/server/recording/device_prewarm.py:213-226` spawns a nested daemon that opens/starts/stops/closes an `sd.InputStream` (close only in its own `finally`, `:197-201`). The outer thread waits `result["done"].wait(timeout=2.0)` and returns on timeout with no cancel handle. C-MIC-23 records real WASAPI opens blocking ~12s after idle.
 
@@ -172,7 +172,7 @@ Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pa
 ---
 
 ### RH-23 — Startup daemons lack a uniform cancellation contract
-**Status:** ✅ Fixed (2026-11-29, commit `f9fd812c3`): all startup fire-and-forget daemons register with the real shutdown Event via ThreadRegistry with bounded joins; entry guards added. New shutdown-contract test green; 196 scoped tests green.
+**Status:** ✅ Fixed (2026-11-29, commits `f9fd812c3`, `3e30e9d23`): in the real app path every startup fire-and-forget daemon registers with the app shutdown Event via `ThreadRegistry.spawn_and_register` with bounded joins; entry guards and shutdown-contract test green. Registry-less fallback remains only for test fakes; vestigial retention stop event removed.
 
 **Description:** `voice_typer/server/startup_sequence/_phases_late.py:178-188,213-219,228-234,243-249,290-299,315-321` and `_phases_early.py:132-136,160-164` spawn roughly ten fire-and-forget daemon threads (autostart-sync, pack-check, extractor-refresh, probe-prewarm, desktop-shortcut, mic-guard, VAD/GTCRN preload, history-retention). Only `_pack_check_task` and `_extractor_refresh_task` receive `_shutdown_event` (`_phases_late.py:204,211,226`); the others have no stop event, no `ThreadRegistry` registration, and no join, so `ThreadRegistry.shutdown_all()` cannot signal them. RACE-020's `_shutting_down` re-checks exist between phases, not inside these threads. `_phases_early.py:388-409` registers `history-retention-apply`, proving the pattern is available but applied inconsistently.
 
