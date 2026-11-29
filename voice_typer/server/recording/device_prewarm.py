@@ -169,7 +169,14 @@ class DevicePrewarm:
         here would block tests that hold the lock for setup.
         """
         recorder = self._recorder
-        result: dict[str, Any] = {"done": threading.Event(), "ok": False, "err": None}
+        result: dict[str, Any] = {
+            "done": threading.Event(),
+            "ok": False,
+            "err": None,
+            # Waiter sets this on timeout: a late PortAudio open must not
+            # start the stream (mic indicator + first-dictation race).
+            "cancel": threading.Event(),
+        }
 
         def _do_open() -> None:
             try:
@@ -194,6 +201,10 @@ class DevicePrewarm:
                 )
                 # lit, the C-BG-1 privacy concern, on the visible-
                 try:
+                    # The waiter may have timed out while the open above
+                    # was blocked; never start a stream nobody is waiting for.
+                    if result["cancel"].is_set():
+                        return
                     prewarm_stream.start()
                     prewarm_stream.stop()
                 finally:
@@ -215,9 +226,13 @@ class DevicePrewarm:
             name="recorder-stream-prewarm",
             daemon=True,
         )
+        # Register the worker alongside its stop event so the waiter can
+        # abandon the attempt without leaving a started stream behind.
+        result["worker"] = worker
         worker.start()
         # thread (which itself is a daemon, the wait is defensive
         if not result["done"].wait(timeout=timeout_s):
+            result["cancel"].set()
             log.info(
                 "[RECORDING] Input stream prewarm timed out after %.1fs "
                 "(device may be stuck, the first start() will retry)",

@@ -218,6 +218,115 @@ class TestPrewarmStreamStartFailureCloses:
         assert "stop" not in events, "stop() must only run when start() succeeded"
 
 
+class TestPrewarmTimeoutCancelsStream:
+    """A timed-out prewarm must abandon its stream, never open it late."""
+
+    def test_timeout_during_open_skips_start_and_closes(self, monkeypatch):
+        """When the PortAudio open blocks past the waiter's timeout (the
+        ~12s WASAPI shape from C-MIC-23), the cancel flag set by the waiter
+        must keep the inner thread from calling ``start()`` — otherwise the
+        OS mic indicator lights after the timeout and the late open races
+        the first dictation.
+        """
+        import voice_typer.server.recording as recording_mod
+
+        state = {
+            "constructed": threading.Event(),
+            "release_open": threading.Event(),
+            "start_calls": 0,
+            "close_calls": 0,
+        }
+
+        class BlockingOpenStream:
+            def __init__(self, *a, **kw):
+                state["constructed"].set()
+                assert state["release_open"].wait(timeout=5.0), "test deadlock: open never released"
+
+            def start(self):
+                state["start_calls"] += 1
+
+            def stop(self):
+                pass
+
+            def close(self):
+                state["close_calls"] += 1
+
+        # Construct with the hidden-start gate ON so __init__'s own prewarm
+        monkeypatch.setenv("VT_START_HIDDEN", "1")
+        r = _make_recorder()
+        monkeypatch.delenv("VT_START_HIDDEN", raising=False)
+        monkeypatch.setattr(recording_mod.sd, "InputStream", BlockingOpenStream)
+
+        r._prewarm_input_stream(timeout_s=0.2)
+
+        state["release_open"].set()
+        deadline = time.perf_counter() + 5.0
+        while time.perf_counter() < deadline:
+            if state["close_calls"]:
+                break
+            time.sleep(0.005)
+
+        assert state["constructed"].is_set()
+        assert state["close_calls"] == 1, "the timed-out prewarm stream must still be closed"
+        assert state["start_calls"] == 0, (
+            "timed-out prewarm started the stream after the waiter gave up: "
+            "the OS mic indicator stays lit and the late open can overlap "
+            "the first dictation."
+        )
+
+    def test_blocking_start_released_after_timeout_leaves_no_orphan(self, monkeypatch):
+        """``start()`` itself blocks past the waiter's timeout. Once it is
+        released, the stream must end up stopped + closed, never left
+        started with the mic still lit.
+        """
+        import voice_typer.server.recording as recording_mod
+
+        state = {
+            "stream": None,
+            "start_entered": threading.Event(),
+            "release_start": threading.Event(),
+        }
+
+        class BlockingStartStream:
+            def __init__(self, *a, **kw):
+                self.started = False
+                self.stopped = False
+                self.closed = False
+                state["stream"] = self
+
+            def start(self):
+                self.started = True
+                state["start_entered"].set()
+                assert state["release_start"].wait(timeout=5.0), "test deadlock: start never released"
+
+            def stop(self):
+                self.stopped = True
+                self.started = False
+
+            def close(self):
+                self.closed = True
+
+        monkeypatch.setenv("VT_START_HIDDEN", "1")
+        r = _make_recorder()
+        monkeypatch.delenv("VT_START_HIDDEN", raising=False)
+        monkeypatch.setattr(recording_mod.sd, "InputStream", BlockingStartStream)
+
+        r._prewarm_input_stream(timeout_s=0.2)
+
+        assert state["start_entered"].wait(timeout=2.0), "prewarm never reached start()"
+        state["release_start"].set()
+        deadline = time.perf_counter() + 5.0
+        while time.perf_counter() < deadline:
+            if state["stream"] is not None and state["stream"].closed:
+                break
+            time.sleep(0.005)
+
+        stream = state["stream"]
+        assert stream is not None
+        assert stream.closed, "prewarm stream was left open (mic indicator stays lit)"
+        assert not stream.started, "prewarm stream was left started after the timeout"
+
+
 class TestCachedMaxInputChannels:
     """``_cached_max_input_channels`` returns the cached value or a safe fallback."""
 
