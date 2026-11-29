@@ -97,3 +97,37 @@ def test_stop_then_restart_while_publish_blocked_keeps_one_worker(monkeypatch):
     while worker_b.is_alive() and time.perf_counter() < deadline:
         time.sleep(0.01)
     assert not worker_b.is_alive()
+
+
+def test_late_idle_cleanup_cannot_evict_replacement_worker():
+    """An old worker's late cleanup must not clear the new worker's ownership."""
+    import voice_typer.server.level_monitor as lm
+    from voice_typer.server.level_monitor import mic_level_push as mp
+    from voice_typer.server.level_monitor.worker import set_thread_registry
+    from voice_typer.server.thread_registry import ThreadRegistry
+
+    registry = ThreadRegistry()
+    set_thread_registry(registry)
+    try:
+        lm._monitor_active = True
+        lm._ensure_mic_level_worker_running()
+        old_worker = lm._mic_level_worker_thread
+        old_generation = mp._mic_level_worker_generation
+        assert old_worker is not None
+
+        lm._stop_mic_level_worker()
+        old_worker.join(timeout=3.0)
+        lm._ensure_mic_level_worker_running()
+        new_worker = lm._mic_level_worker_thread
+        assert new_worker is not None and new_worker is not old_worker
+        name = lm.MIC_LEVEL_WORKER_NAME
+        assert registry.list_active() == [name]
+
+        # The old worker is about to exit on its idle path after the restart.
+        assert mp._release_mic_worker_slot(old_worker, old_generation) is False
+        assert lm._mic_level_worker_thread is new_worker
+        assert registry.list_active() == [name]
+    finally:
+        lm._monitor_active = False
+        lm._stop_mic_level_worker()
+        set_thread_registry(None)
