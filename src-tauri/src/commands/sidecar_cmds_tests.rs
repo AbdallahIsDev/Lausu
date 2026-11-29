@@ -151,9 +151,9 @@ fn test_allowed_commands_set_is_nonempty() {
 #[test]
 fn test_allowed_commands_count_matches_python_registry_parity() {
     // The Rust literal is exactly the renderer-reachable subset of the
-    // Python `_COMMAND_REGISTRY`: 110 registry entries minus the five
+    // Python `_COMMAND_REGISTRY`: 111 registry entries minus the five
     // host-dispatched commands (`heartbeat`, `relaunch_ack`, `shutdown`,
-    // `tray_click`, `bubble_host_hidden`) = 105. The Python parity test
+    // `tray_click`, `bubble_host_hidden`) = 106. The Python parity test
     // `tests/test_ipc_command_parity.py::test_registry_minus_rust_equals_host_dispatched_delta`
     // asserts the entries match exactly; this Rust-side test pins the
     // COUNT so a local `cargo test` catches drift before the Python test
@@ -161,8 +161,8 @@ fn test_allowed_commands_count_matches_python_registry_parity() {
     // (see `dispatch_inner`), so they are intentionally ABSENT here.
     assert_eq!(
         allowed_commands().len(),
-        105,
-        "must match the Python registry (110 entries) minus the 5 host-dispatched \
+        106,
+        "must match the Python registry (111 entries) minus the 5 host-dispatched \
          commands (heartbeat, relaunch_ack, shutdown, tray_click, bubble_host_hidden)"
     );
 }
@@ -207,10 +207,11 @@ fn test_allowed_commands_set_contains_no_duplicates() {
     // 105 → 104 (2026-11): `set_plugin_setting` removed by the
     // unified-plugin architecture.
     // 104 → 105: `tts_delete` (Models pack removal).
+    // 105 → 106: `cancel_offline_pack_download` (instant pack cancel).
     assert_eq!(
         set.len(),
-        105,
-        "ALLOWED_COMMANDS contains a duplicate entry: set len ({}) < literal len (105). \
+        106,
+        "ALLOWED_COMMANDS contains a duplicate entry: set len ({}) < literal len (106). \
          Check the constructor log for the duplicate name.",
         set.len()
     );

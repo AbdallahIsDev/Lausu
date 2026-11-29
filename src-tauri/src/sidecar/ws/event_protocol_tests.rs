@@ -166,6 +166,10 @@ fn test_allowlist_is_exact_canonical_set() {
         "chat_turn",
         // CUDA install job progress for the device-switch flow.
         "cuda_progress",
+        // Plugin runtime failures (browser bridge down / tab gone).
+        "plugin_failure",
+        // TTS runtime/model prepare progress on the Models rows.
+        "tts_prepare_progress",
     ]
     .into_iter()
     .collect();
