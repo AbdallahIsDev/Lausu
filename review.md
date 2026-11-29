@@ -105,7 +105,7 @@ These items are the highest-priority remaining work for the project. They block 
 Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pack-publish API idempotency and draft rolling-tag — release-create `already_exists` is handled at `publish_pack_release.py:552-574`, `--clobber` is present at `:172,487`, the manifest is uploaded once, and `runtime-pack-publish.yml` is `workflow_dispatch`-only with intentional `draft=true`), merged 3 into one doc-drift entry, and corrected severities/numbers. 16 canonical entries follow.
 
 ### RH-21 — Mic-level worker slot cleared while its thread is still alive
-**Status:** ❌ Not Fixed
+**Status:** ✅ Fixed (2026-11-29, commit `e61351b47`): worker slot clears only when the thread is dead; generation token stops a late worker after restart. Slow-publish stop/restart test proves exactly one live worker; 46 scoped tests green.
 
 **Description:** `voice_typer/server/level_monitor/mic_level_push.py:118` unconditionally clears `_state._mic_level_worker_thread = None` and unregisters after a `join(timeout=1.0)`, even if the thread is still alive; `:94` then resets the shared stop bool to `False` and spawns a new worker. The two sibling paths guard correctly: `level_monitor/worker.py:128-136` returns early while the worker is alive, and `recording/capture_audio_worker.py:266-269` clears the slot only when `not is_alive()`.
 
@@ -139,7 +139,7 @@ Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pa
 ---
 
 ### RH-22 — Prewarm timeout bounds the waiter, not the PortAudio stream
-**Status:** ❌ Not Fixed
+**Status:** ✅ Fixed (2026-11-29, commit `2235fb0d3`): prewarm timeout sets a cancel flag checked before `stream.start()`; two fake-InputStream tests prove no started/unclosed stream remains. 2s timeout unchanged.
 
 **Description:** `voice_typer/server/recording/device_prewarm.py:213-226` spawns a nested daemon that opens/starts/stops/closes an `sd.InputStream` (close only in its own `finally`, `:197-201`). The outer thread waits `result["done"].wait(timeout=2.0)` and returns on timeout with no cancel handle. C-MIC-23 records real WASAPI opens blocking ~12s after idle.
 
@@ -172,7 +172,7 @@ Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pa
 ---
 
 ### RH-23 — Startup daemons lack a uniform cancellation contract
-**Status:** ❌ Not Fixed
+**Status:** ✅ Fixed (2026-11-29, commit `f9fd812c3`): all startup fire-and-forget daemons register with the real shutdown Event via ThreadRegistry with bounded joins; entry guards added. New shutdown-contract test green; 196 scoped tests green.
 
 **Description:** `voice_typer/server/startup_sequence/_phases_late.py:178-188,213-219,228-234,243-249,290-299,315-321` and `_phases_early.py:132-136,160-164` spawn roughly ten fire-and-forget daemon threads (autostart-sync, pack-check, extractor-refresh, probe-prewarm, desktop-shortcut, mic-guard, VAD/GTCRN preload, history-retention). Only `_pack_check_task` and `_extractor_refresh_task` receive `_shutdown_event` (`_phases_late.py:204,211,226`); the others have no stop event, no `ThreadRegistry` registration, and no join, so `ThreadRegistry.shutdown_all()` cannot signal them. RACE-020's `_shutting_down` re-checks exist between phases, not inside these threads. `_phases_early.py:388-409` registers `history-retention-apply`, proving the pattern is available but applied inconsistently.
 
@@ -206,7 +206,7 @@ Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pa
 ---
 
 ### RH-24 — Permission tests assert callback counts after fixed sleeps
-**Status:** ❌ Not Fixed
+**Status:** ✅ Fixed (2026-11-29, commit `d2ca1cd2d`): permission tests wait on timer/callback Events with a 5s deadline instead of fixed sleeps; DE-32 guard mutation check fails 3 tests as intended. 65 scoped tests green.
 
 **Description:** `tests/test_permissions.py:1014-1131` uses `time.sleep(0.10)` at 1030/1050/1082 against `Timer(interval=0.01)`, and `sleep(0.002)`/`0.05`/`0.03` at 1115/1123/1128 against `interval=0.005`. Assertions such as `assert callback.call_count == 0` (1032) and `assert timer_count["n"] == 1` (1085) depend on those sleeps; `wait_until` appears zero times in the file although `tests/fixtures/wait_helpers.py:34-40` provides it. This is an instance of C-TEST-16 ("do not assert a cross-thread transition with a fixed short wait").
 
@@ -239,7 +239,7 @@ Wave 3 returned 21 findings. The final Review Wave dropped 2 as false claims (pa
 ---
 
 ### RH-25 — numpy lazy-import guard is a no-op in the full suite
-**Status:** ❌ Not Fixed
+**Status:** ✅ Fixed (2026-11-29, commit `e009594d8`): numpy guard runs in a fresh subprocess with no ambient-state skip, plus an eager-import self-check. `vad_policy.py` and `filter_divergence.py` now use lazy numpy so all four original targets stay guarded. 19 + 50 scoped tests green.
 
 **Description:** `tests/test_numpy_lazy_import.py:21-22` returns `False` from `_purge_numpy_and_targets()` when `"numpy" in sys.modules`, and both guard tests gate their entire assertion on `if clean_baseline:` (`:46-49,82-92`). Full-suite collection imports numpy via `tests/fixtures/ipc_test_helpers.py:9`, itself imported by `tests/handlers/conftest.py:7-10`. Therefore under CI's `pytest tests/ -n auto` the numpy-absence assertions never execute; only an isolated single-file run activates them. This is the C-TEST-9 class (hermeticity depending on ambient import state).
 
