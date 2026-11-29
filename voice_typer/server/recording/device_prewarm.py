@@ -220,15 +220,26 @@ class DevicePrewarm:
                 result["err"] = e
             finally:
                 result["done"].set()
+                if registry is not None:
+                    with contextlib.suppress(Exception):
+                        registry.unregister("recorder-stream-prewarm")
 
+        registry = getattr(recorder, "_thread_registry", None)
         worker = threading.Thread(
             target=_do_open,
             name="recorder-stream-prewarm",
             daemon=True,
         )
-        # Register the worker alongside its stop event so the waiter can
-        # abandon the attempt without leaving a started stream behind.
-        result["worker"] = worker
+        # Register the worker with its cancel Event so shutdown_all() can
+        # signal and bounded-join a stuck PortAudio open (RH-22).
+        if registry is not None:
+            with contextlib.suppress(Exception):
+                registry.register(
+                    name="recorder-stream-prewarm",
+                    thread=worker,
+                    stop_event=result["cancel"],
+                    join_timeout=2.0,
+                )
         worker.start()
         # thread (which itself is a daemon, the wait is defensive
         if not result["done"].wait(timeout=timeout_s):

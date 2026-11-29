@@ -274,6 +274,34 @@ class TestPrewarmTimeoutCancelsStream:
             "the first dictation."
         )
 
+    def test_prewarm_worker_is_registered_with_its_cancel_event(self, monkeypatch):
+        """The inner worker must be cancellable by ThreadRegistry.shutdown_all()."""
+        import voice_typer.server.recording as recording_mod
+
+        registered = {}
+        unregistered = []
+
+        class FakeRegistry:
+            def register(self, *, name, thread, stop_event, join_timeout):
+                registered.update(name=name, thread=thread, stop_event=stop_event, join_timeout=join_timeout)
+
+            def unregister(self, name):
+                unregistered.append(name)
+
+        monkeypatch.setenv("VT_START_HIDDEN", "1")
+        r = _make_recorder()
+        monkeypatch.delenv("VT_START_HIDDEN", raising=False)
+        r._thread_registry = FakeRegistry()
+        monkeypatch.setattr(recording_mod.sd, "InputStream", MagicMock())
+
+        r._prewarm_input_stream(timeout_s=2.0)
+
+        assert registered["name"] == "recorder-stream-prewarm"
+        assert isinstance(registered["stop_event"], threading.Event)
+        assert registered["join_timeout"] == 2.0
+        assert registered["thread"].name == "recorder-stream-prewarm"
+        assert "recorder-stream-prewarm" in unregistered
+
     def test_blocking_start_released_after_timeout_leaves_no_orphan(self, monkeypatch):
         """``start()`` itself blocks past the waiter's timeout. Once it is
         released, the stream must end up stopped + closed, never left
