@@ -201,11 +201,7 @@ def _plugin_display_names() -> dict[str, str]:
                 plugin = _plugin_for(plugin_id)
                 if plugin is None:
                     continue
-                label = str(
-                    getattr(plugin, "MODEL_LABEL", None)
-                    or getattr(plugin, "_MODEL_LABEL", "")
-                    or ""
-                )
+                label = str(getattr(plugin, "MODEL_LABEL", None) or getattr(plugin, "_MODEL_LABEL", "") or "")
                 name = str(getattr(plugin, "DISPLAY_NAME", "") or "")
                 if label and name:
                     mapping[label] = name
