@@ -2,6 +2,12 @@
 
 Premium offline background voice-to-text utility. Runs in your system tray. Press the hotkey, talk, press it again, final text is copied to your clipboard and pasted safely when a text field is focused.
 
+## Screenshots
+
+| Home | History |
+|---|---|
+| ![Lausu home screen with the microphone button and today's stats](docs/images/home.png) | ![Lausu history screen with recent dictations](docs/images/history.png) |
+
 ## How It Works
 
 1. App starts in the system tray (tray icon appears quickly, model loads in the background)
@@ -14,23 +20,6 @@ Premium offline background voice-to-text utility. Runs in your system tray. Pres
 8. If a text field is focused, text is auto-pasted there; otherwise it stays in the clipboard
 
 No cloud. No API keys. No rate limits. Fully offline after first model download.
-
-## Screenshots
-
-<!-- PLACEHOLDER SECTION: no screenshot assets exist yet (docs/images/ is
-     not present in the repo). Capture real screenshots on a running install
-     and place them under docs/images/ with the exact filenames below, then
-     replace the placeholder rows with embedded images
-     (e.g. ![Home](docs/images/home.png)). Do not commit fabricated images. -->
-
-| View | Target path (to be captured) |
-|---|---|
-| Home page with the mic button | `docs/images/home.png` |
-| Tray icon + tray menu | `docs/images/tray-menu.png` |
-| Settings: General/Recording | `docs/images/settings.png` |
-| Models page (download/select) | `docs/images/models.png` |
-| Help overlay (`?`) with shortcut cheat sheet | `docs/images/help-overlay.png` |
-| Microphone page with live level meter | `docs/images/microphone.png` |
 
 ## Frequently Asked Questions
 
