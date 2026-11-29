@@ -32,12 +32,15 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from voice_typer.server.service.offline_pack import (  # noqa: E402
-    OFFLINE_PACK_MAX_PER_FILE_BYTES,
-    OfflinePackManifest,
-    validate_offline_pack_manifest_dict,
-)
-from voice_typer.server.service.offline_pack.core import _safe_pack_member_name  # noqa: E402
+# Runs on the CI's bare interpreter (no app dependencies): reach the pack's
+# dependency-free leaf without executing the service facade's mixin imports.
+from scripts._bare_import import service_submodule  # noqa: E402
+
+_offline_pack = service_submodule("offline_pack")
+OFFLINE_PACK_MAX_PER_FILE_BYTES = _offline_pack.OFFLINE_PACK_MAX_PER_FILE_BYTES
+OfflinePackManifest = _offline_pack.OfflinePackManifest
+validate_offline_pack_manifest_dict = _offline_pack.validate_offline_pack_manifest_dict
+_safe_pack_member_name = _offline_pack.core._safe_pack_member_name
 
 # Worker wire-protocol floor. The worker handshake reports ``protocol=1``
 # (ADR-0024 Step 6 evidence); a pack may only declare a floor it satisfies.
