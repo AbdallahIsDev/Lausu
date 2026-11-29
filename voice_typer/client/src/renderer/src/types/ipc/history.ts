@@ -12,6 +12,9 @@ export interface HistoryRecord {
 	timestamp: string;
 	duration: number;
 	model: string;
+	// Authoritative display name for plugin rows (sidebar's DISPLAY_NAME).
+	// Optional so older payloads and local-model rows keep their formatter.
+	model_display_name?: string;
 	device: string;
 	word_count: number;
 	char_count: number;

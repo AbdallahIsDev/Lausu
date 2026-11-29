@@ -118,7 +118,11 @@ function metaPieces(item: HistoryRecord, grouped: boolean): MetaPiece[] {
 	) {
 		push("processing", formatElapsedShort(item.processing_seconds));
 	}
-	if (item.model?.trim()) push("model", formatSourceDisplayName(item.model));
+	if (item.model?.trim())
+		push(
+			"model",
+			item.model_display_name || formatSourceDisplayName(item.model),
+		);
 	const source = sourceLabel(item);
 	if (source) push("source", source);
 	const method = methodLabel(item.method);

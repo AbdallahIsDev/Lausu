@@ -189,6 +189,22 @@ describe("ActivityList badges and metadata", () => {
 		expect(meta).not.toContain("google-stt");
 	});
 
+	it("uses the payload's authoritative plugin display name verbatim", () => {
+		render(
+			<ActivityList
+				items={[
+					rec(1, localIso(0, 12), {
+						model: "chatgpt-web",
+						model_display_name: "ChatGPT STT",
+					}),
+				]}
+			/>,
+		);
+		const meta = screen.getByTestId("activity-row-meta").textContent ?? "";
+		expect(meta).toContain("ChatGPT STT");
+		expect(meta).not.toContain("Chatgpt");
+	});
+
 	it("puts the transcription before its metadata and action buttons", () => {
 		render(
 			<ActivityList
