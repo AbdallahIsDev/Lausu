@@ -222,7 +222,7 @@ function ConsentRow({
 		<div
 			data-consent-field={field}
 			className={cn(
-				"rounded-lg transition-shadow duration-500",
+				"transition-shadow duration-500",
 				highlighted && "ring-1ring-primary bg-muted",
 			)}
 		>

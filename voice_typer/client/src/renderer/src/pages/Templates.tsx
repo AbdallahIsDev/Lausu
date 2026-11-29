@@ -178,111 +178,104 @@ export default function TemplatesPage({
 			>
 				{(loaded) => (
 					<>
-						<div className="relative mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
-							{/* Heading, then the toolbar on its OWN full-width row BELOW
-                                    it (not inside PageHeading's children slot), mirrors
-                                    the Vocabulary page layout exactly. */}
-							{!embedded && (
-								<PageHeading
-									title={t("templates.title")}
-									description={t("templates.description")}
-								/>
-							)}
-							<div className="flex flex-col gap-4">
-								{/* Shared collection toolbar shell, the page injects
+						{!embedded && (
+							<PageHeading
+								title={t("templates.title")}
+								description={t("templates.description")}
+							/>
+						)}
+						<div className="flex flex-col gap-4">
+							{/* Shared collection toolbar shell, the page injects
                                                 every label key + the drift-decision values (Add is
                                                 never disabled, the dialog owns its own save
                                                 gating; JSON-only import accept because the
                                                 templates parser reads JSON only). The hidden file
                                                 input for Import renders inside the shell and
                                                 re-uses the page hook's ref. */}
-								<CollectionToolbar
-									importInputRef={importInputRef}
-									importAccept="application/json,.json"
-									onImportClick={handleImportClick}
-									onImportFile={handleImportFile}
-									importAriaLabelKey="common.importAria"
-									importLabelKey="common.import"
-									importTitleKey="templates.importFormatHint"
-									onExport={doExport}
-									exportDisabled={loaded.templates.length === 0}
-									onClearAll={() => setShowClearAllConfirm(true)}
-									clearAllDisabled={loaded.templates.length === 0}
-									clearAllAriaLabelKey="templates.clearAllAria"
-									clearAllLabelKey="templates.clearAll"
-									addAriaLabelKey="templates.addNewAria"
-									addLabelKey="templates.addTemplate"
-									onAdd={openAddDialog}
-									sortOrder={sortOrder}
-									onSortOrderChange={setSortOrder}
-									hasEntries={loaded.templates.length > 0}
-								/>
+							<CollectionToolbar
+								importInputRef={importInputRef}
+								importAccept="application/json,.json"
+								onImportClick={handleImportClick}
+								onImportFile={handleImportFile}
+								importAriaLabelKey="common.importAria"
+								importLabelKey="common.import"
+								importTitleKey="templates.importFormatHint"
+								onExport={doExport}
+								exportDisabled={loaded.templates.length === 0}
+								onClearAll={() => setShowClearAllConfirm(true)}
+								clearAllDisabled={loaded.templates.length === 0}
+								clearAllAriaLabelKey="templates.clearAllAria"
+								clearAllLabelKey="templates.clearAll"
+								addAriaLabelKey="templates.addNewAria"
+								addLabelKey="templates.addTemplate"
+								onAdd={openAddDialog}
+								sortOrder={sortOrder}
+								onSortOrderChange={setSortOrder}
+								hasEntries={loaded.templates.length > 0}
+							/>
 
-								<div className="flex flex-col gap-3">
-									{loaded.templates.length === 0 ? (
-										<EmptyState
-											icon={File02Icon}
-											title={t("templates.emptyTitle")}
-											description={t("templates.emptyDescription")}
-											actionLabel={t("templates.createFirst")}
-											onAction={openAddDialog}
-										/>
-									) : loaded.filteredSortedTemplates.length === 0 ? (
-										//search returned no matches, use the dedicated
-										// templates.noResults / templates.noResultsDescription
-										// keys instead of borrowing history.noResultsDescription
-										// (cross-module coupling) and the misleading
-										// templates.emptyTitle ("No templates yet").
-										<EmptyState
-											icon={File02Icon}
-											title={t("templates.noResults")}
-											description={t("templates.noResultsDescription")}
-										/>
-									) : (
-										<>
-											<div className="overflow-clip rounded-lg border border-border/8 bg-surface-subtle">
-												{/* Shared column-header shell, keys + the
+							<div className="flex flex-col gap-3">
+								{loaded.templates.length === 0 ? (
+									<EmptyState
+										icon={File02Icon}
+										title={t("templates.emptyTitle")}
+										description={t("templates.emptyDescription")}
+										actionLabel={t("templates.createFirst")}
+										onAction={openAddDialog}
+									/>
+								) : loaded.filteredSortedTemplates.length === 0 ? (
+									//search returned no matches, use the dedicated
+									// templates.noResults / templates.noResultsDescription
+									// keys instead of borrowing history.noResultsDescription
+									// (cross-module coupling) and the misleading
+									// templates.emptyTitle ("No templates yet").
+									<EmptyState
+										icon={File02Icon}
+										title={t("templates.noResults")}
+										description={t("templates.noResultsDescription")}
+									/>
+								) : (
+									<>
+										<div className="overflow-clip rounded-lg border border-border/8 bg-surface-subtle">
+											{/* Shared column-header shell, keys + the
                                                                                 page-unique testid are injected.
                                                                                 visibleIds is capped at displayCount to
                                                                                 mirror the rows actually mounted. */}
-												<CollectionListHeader
-													testId="template-list-header"
-													visibleIds={loaded.filteredSortedTemplates
-														.slice(0, displayCount)
-														.map((r) => r.id)}
-													selectedIds={selection.selectedIds}
-													onSelectAll={selection.setSelectMany}
-													selectAllAriaKey="templates.selectAll"
-													primaryColumnKey="templates.columnTrigger"
-													secondaryColumnKey="templates.columnOutput"
-													actionsColumnKey="templates.columnActions"
-												/>
-												<div className="divide-y divide-border/8">
-													{loaded.filteredSortedTemplates
-														.slice(0, displayCount)
-														.map((row) => (
-															<TemplateListRow
-																key={row.id}
-																row={row}
-																selected={selection.selectedIds.has(row.id)}
-																onToggleSelect={selection.toggleSelect}
-																onEdit={handleEdit}
-																onDelete={instantDeleteTemplate}
-															/>
-														))}
-												</div>
+											<CollectionListHeader
+												testId="template-list-header"
+												visibleIds={loaded.filteredSortedTemplates
+													.slice(0, displayCount)
+													.map((r) => r.id)}
+												selectedIds={selection.selectedIds}
+												onSelectAll={selection.setSelectMany}
+												selectAllAriaKey="templates.selectAll"
+												primaryColumnKey="templates.columnTrigger"
+												secondaryColumnKey="templates.columnOutput"
+												actionsColumnKey="templates.columnActions"
+											/>
+											<div className="divide-y divide-border/8">
+												{loaded.filteredSortedTemplates
+													.slice(0, displayCount)
+													.map((row) => (
+														<TemplateListRow
+															key={row.id}
+															row={row}
+															selected={selection.selectedIds.has(row.id)}
+															onToggleSelect={selection.toggleSelect}
+															onEdit={handleEdit}
+															onDelete={instantDeleteTemplate}
+														/>
+													))}
 											</div>
-											{loaded.filteredSortedTemplates.length > displayCount && (
-												<ShowMoreButton
-													testid="templates-show-more"
-													onClick={() =>
-														setDisplayCount((c) => c + DISPLAY_CAP)
-													}
-												/>
-											)}
-										</>
-									)}
-								</div>
+										</div>
+										{loaded.filteredSortedTemplates.length > displayCount && (
+											<ShowMoreButton
+												testid="templates-show-more"
+												onClick={() => setDisplayCount((c) => c + DISPLAY_CAP)}
+											/>
+										)}
+									</>
+								)}
 							</div>
 
 							{/* Floating bulk bar, appears when templates are
