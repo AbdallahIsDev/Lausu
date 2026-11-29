@@ -18,6 +18,10 @@ from ._state import _state
 
 log = logging.getLogger("voice_typer.server.level_monitor")
 
+# Bumped on every stop/spawn so a worker that outlives its stop signal exits
+# even if a late restart resets the shared stop flag.
+_mic_level_worker_generation: int = 0
+
 
 def _push_mic_level(rms: float, peak: float, active: bool) -> None:
     """Coalesce + enqueue a mic_level push-event payload."""
@@ -32,20 +36,22 @@ def _push_mic_level(rms: float, peak: float, active: bool) -> None:
     _state._mic_level_worker_wake_event.set()
 
 
-def _mic_level_worker_loop() -> None:
+def _mic_level_worker_loop(generation: int | None = None) -> None:
     """Drains the coalesce queue (keeping the latest payload only, PERF-3"""
     from .worker import (
         MIC_LEVEL_WORKER_NAME,
         _unregister_from_thread_registry,
     )
 
+    if generation is None:
+        generation = _mic_level_worker_generation
     _consecutive_idle_ticks = 0
     while True:
         _state._mic_level_worker_wake_event.wait(
             timeout=_state._LEVEL_WORKER_BACKSTOP_TIMEOUT_SEC,
         )
         _state._mic_level_worker_wake_event.clear()
-        if _state._mic_level_worker_stop:
+        if _state._mic_level_worker_stop or generation != _mic_level_worker_generation:
             return
         # PERF-3 latest-only: drain all pending payloads, keep the last.
         latest = None
@@ -84,6 +90,7 @@ def _mic_level_worker_loop() -> None:
 
 def _ensure_mic_level_worker_running() -> None:
     """Start the mic_level push-event worker thread if not already running."""
+    global _mic_level_worker_generation
     from .worker import (
         MIC_LEVEL_WORKER_NAME,
         _register_with_thread_registry,
@@ -92,8 +99,10 @@ def _ensure_mic_level_worker_running() -> None:
     if _state._mic_level_worker_thread is not None and _state._mic_level_worker_thread.is_alive():
         return
     _state._mic_level_worker_stop = False
+    _mic_level_worker_generation += 1
     _state._mic_level_worker_thread = threading.Thread(
         target=_mic_level_worker_loop,
+        args=(_mic_level_worker_generation,),
         name=MIC_LEVEL_WORKER_NAME,
         daemon=True,
     )
@@ -109,12 +118,23 @@ def _ensure_mic_level_worker_running() -> None:
 
 def _stop_mic_level_worker() -> None:
     """Signal the mic_level worker thread to stop and join it (best-effort)."""
+    global _mic_level_worker_generation
+    _mic_level_worker_generation += 1
     _state._mic_level_worker_stop = True
     _state._mic_level_worker_wake_event.set()
     t = _state._mic_level_worker_thread
     if t is not None and t is not threading.current_thread():
         with contextlib.suppress(Exception):
             t.join(timeout=1.0)
+        if t.is_alive():
+            # Keep the slot occupied so no second consumer can be spawned;
+            # the stuck daemon exits on its own once publish returns.
+            log.error(
+                "[LEVEL-MON] mic_level worker did not exit within the 1s "
+                "join timeout, leaving the thread slot occupied to prevent "
+                "duplicate workers",
+            )
+            return
     _state._mic_level_worker_thread = None
     from .worker import (
         MIC_LEVEL_WORKER_NAME,
