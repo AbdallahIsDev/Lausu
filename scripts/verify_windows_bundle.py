@@ -48,7 +48,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.build.assemble_runtime_pack import is_stub_worker  # noqa: E402
-from scripts.build.check_pack_compatibility import compare_manifest_to_metadata  # noqa: E402
+from scripts.build.check_pack_compatibility import (  # noqa: E402
+    compare_manifest_to_metadata,
+    placeholder_problems,
+)
 
 DEFAULT_TARGET = "x86_64-pc-windows-msvc"
 FFMPEG_EXE = f"ffmpeg-{DEFAULT_TARGET}.exe"
@@ -255,18 +258,51 @@ def check_transcribe_cpp_bundle(
 
 
 def check_pack_compatibility_bundle(manifest_path: Path, metadata_path: Path) -> list[str]:
-    """Hard gate: the installer's derived metadata must equal the published pack."""
+    """Hard gate: the installer's derived metadata must equal the published pack.
+
+    The committed ``src-tauri/resources/pack-compatibility.json`` is a DEV
+    PLACEHOLDER (empty ``manifest_sha256`` + a ``_comment`` that says so). The
+    Windows workflow derives the real file from the published manifest before
+    bundling, so a placeholder reaching this gate means the derive step did not
+    run or did not land: fail closed instead of shipping a range nobody
+    published.
+    """
     try:
         manifest_bytes = Path(manifest_path).read_bytes()
         metadata = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
-        problems = compare_manifest_to_metadata(manifest_bytes, metadata)
+        placeholder = placeholder_problems(metadata)
+        problems = placeholder or compare_manifest_to_metadata(manifest_bytes, metadata)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         raise BundleVerificationError(f"pack compatibility inputs unreadable: {exc}") from exc
     if problems:
         raise BundleVerificationError("pack compatibility mismatch:\n  - " + "\n  - ".join(problems))
     return [
         f"pack compatibility metadata matches published manifest "
-        f"(app={metadata['app_version']}, pack={metadata['pack_version']})"
+        f"(app={metadata['app_version']}, pack={metadata['pack_version']})",
+        f"installer metadata is manifest-derived (manifest_sha256={metadata['manifest_sha256'][:12]}...)",
+    ]
+
+
+def check_pack_compatibility_not_placeholder(metadata_path: Path) -> list[str]:
+    """Hard gate for an installer built WITHOUT the published-manifest inputs.
+
+    ``--pack-manifest`` is optional locally, but the COMMITTED resource must
+    never be a placeholder when the bundle is inspected: if the file at
+    ``metadata_path`` still looks un-derived, say so loudly even when no
+    manifest is supplied to compare against.
+    """
+    try:
+        metadata = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        raise BundleVerificationError(f"installer pack compatibility unreadable: {exc}") from exc
+    problems = placeholder_problems(metadata)
+    if problems:
+        raise BundleVerificationError(
+            "installer pack-compatibility.json is the dev placeholder:\n  - " + "\n  - ".join(problems)
+        )
+    return [
+        f"installer pack-compatibility.json is manifest-derived "
+        f"(pack={metadata.get('pack_version')}, sha={str(metadata.get('manifest_sha256'))[:12]}...)"
     ]
 
 
@@ -698,8 +734,45 @@ def self_test() -> int:
     raw = json.dumps(fake_manifest).encode("utf-8")
     metadata = build_metadata(raw, "1.0.0")
     assert compare_manifest_to_metadata(raw, metadata) == []
+    assert placeholder_problems(metadata) == [], "a manifest-derived copy is never a placeholder"
     metadata["pack_version"] = "8"
     assert compare_manifest_to_metadata(raw, metadata), "a pack-version drift must fail the gate"
+
+    # PLACEHOLDER GATE: the checked-in dev placeholder must be rejected on its
+    # own, and must not slip through even against a manifest that agrees with
+    # it (empty manifest_sha256 can never equal a real manifest's digest).
+    placeholder = json.loads(
+        (REPO_ROOT / "src-tauri" / "resources" / "pack-compatibility.json").read_text(encoding="utf-8")
+    )
+    assert placeholder_problems(placeholder), (
+        "the committed src-tauri/resources/pack-compatibility.json must still read as the "
+        "dev placeholder; if it became a derived copy this self-test lost its control case"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        meta_path = Path(tmp) / "pack-compatibility.json"
+        meta_path.write_text(json.dumps(placeholder), encoding="utf-8")
+        manifest_path = Path(tmp) / "pack-manifest.json"
+        manifest_path.write_bytes(raw)
+        try:
+            check_pack_compatibility_not_placeholder(meta_path)
+        except BundleVerificationError as exc:
+            assert "placeholder" in str(exc)
+        else:
+            raise AssertionError("the dev placeholder must fail the standalone placeholder gate")
+        try:
+            check_pack_compatibility_bundle(manifest_path, meta_path)
+        except BundleVerificationError as exc:
+            assert "placeholder" in str(exc) or "manifest_sha256" in str(exc)
+        else:
+            raise AssertionError("the dev placeholder must fail the manifest-compare gate")
+        # The derived copy passes both gates (fresh build: ``metadata`` above
+        # was mutated on purpose to prove drift is caught).
+        derived = build_metadata(raw, "1.0.0")
+        meta_path.write_text(json.dumps(derived), encoding="utf-8")
+        assert check_pack_compatibility_not_placeholder(meta_path)
+        assert check_pack_compatibility_bundle(manifest_path, meta_path), (
+            "a derived copy must pass both gates"
+        )
     with tempfile.TemporaryDirectory() as tmp:
         stub = Path(tmp) / "stub.exe"
         stub.write_bytes(b"STUB: not a real sidecar (worker)")
@@ -720,6 +793,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--msi", type=Path)
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--pack-manifest", type=Path, help="Published pack-manifest.json (compatibility authority)")
+    parser.add_argument(
+        "--require-pack-compatibility",
+        type=Path,
+        default=None,
+        help=(
+            "Installer pack-compatibility.json that must NOT be the dev "
+            "placeholder. Independent of --pack-manifest/--pack-compatibility: "
+            "the build workflow passes this for every release build."
+        ),
+    )
     parser.add_argument(
         "--pack-compatibility",
         type=Path,
@@ -777,6 +860,13 @@ def main(argv: list[str] | None = None) -> int:
         collect(
             "pack compatibility",
             lambda: check_pack_compatibility_bundle(args.pack_manifest, args.pack_compatibility),
+        )
+    if args.require_pack_compatibility is not None:
+        # Fail-closed placeholder gate: the committed resource is a dev
+        # placeholder until the workflow derives it from the published pack.
+        collect(
+            "pack compatibility placeholder",
+            lambda: check_pack_compatibility_not_placeholder(args.require_pack_compatibility),
         )
     if args.sidecar is not None:
         collect("frozen self-check", lambda: run_sidecar_smoke(args.sidecar, args.wav, args.target))

@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -39,6 +40,37 @@ REQUIRED_METADATA_KEYS = (
     "manifest_sha256",
 )
 
+#: The dev placeholder committed at ``src-tauri/resources/pack-compatibility.json``
+#: declares an EMPTY manifest hash. A derived copy always carries the SHA-256 of
+#: the published ``pack-manifest.json`` it was derived from, so an empty/short
+#: value means the placeholder shipped instead of the derived file — the
+#: installer would then claim a pack range nobody published.
+_MANIFEST_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+#: Comment key the placeholder uses to explain itself. The deriver never emits
+#: it, so its presence in a shipped file is itself evidence of the placeholder.
+PLACEHOLDER_COMMENT_KEY = "_comment"
+PLACEHOLDER_COMMENT_HINT = "placeholder"
+
+
+def placeholder_problems(metadata: Any) -> list[str]:
+    """Return why *metadata* looks like the un-derived dev placeholder."""
+    if not isinstance(metadata, dict):
+        return ["installer pack-compatibility metadata is not a JSON object"]
+    problems: list[str] = []
+    sha = metadata.get("manifest_sha256")
+    if not isinstance(sha, str) or not _MANIFEST_SHA256_RE.fullmatch(sha.lower()):
+        problems.append(
+            "manifest_sha256 is empty or not a 64-hex digest "
+            f"(got {sha!r}); this is the dev placeholder, not a manifest-derived copy"
+        )
+    comment = metadata.get(PLACEHOLDER_COMMENT_KEY)
+    if isinstance(comment, str) and PLACEHOLDER_COMMENT_HINT in comment.lower():
+        problems.append(
+            f"file still carries the placeholder {PLACEHOLDER_COMMENT_KEY!r} marker ({comment!r})"
+        )
+    return problems
+
 
 def compare_manifest_to_metadata(manifest_bytes: bytes, metadata: Any) -> list[str]:
     """Return every mismatch; empty list means the pair is consistent."""
@@ -51,6 +83,11 @@ def compare_manifest_to_metadata(manifest_bytes: bytes, metadata: Any) -> list[s
     missing = [key for key in REQUIRED_METADATA_KEYS if key not in metadata]
     if missing:
         return [f"installer metadata missing keys: {', '.join(missing)}"]
+    # PLACEHOLDER GATE: a checked-in dev placeholder must never pass as a
+    # derived copy, even when the published manifest happens to match it.
+    placeholder = placeholder_problems(metadata)
+    if placeholder:
+        return placeholder
 
     plain: dict = dict(manifest)
     problems: list[str] = []
