@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -75,7 +76,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--prerelease", action="store_true", help="Mark as pre-release")
     parser.add_argument("--target", default=None, help="Target commitish (branch/SHA)")
     parser.add_argument("--title", default=None, help="Release title (defaults to tag)")
-    parser.add_argument("--gh-cli", default=DEFAULT_GH_CLI, help="gh CLI binary name")
+    parser.add_argument(
+        "--gh-cli",
+        default=os.environ.get("GH_CLI", DEFAULT_GH_CLI),
+        help="gh CLI binary name (GH_CLI env overrides the default)",
+    )
     parser.add_argument(
         "--backend",
         choices=["gh", "api"],

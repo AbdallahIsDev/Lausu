@@ -15,12 +15,13 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from release.backends import api as api_backend, gh as gh_backend  # noqa: E402
+from voice_typer.server import branding  # noqa: E402
+
 from release import (  # noqa: E402
     publish_pack_release as pub,  # type: ignore[import-not-found]  # noqa: E402
     publisher as publisher_mod,  # noqa: E402
 )
-from release.backends import api as api_backend, gh as gh_backend  # noqa: E402
-from voice_typer.server import branding  # noqa: E402
 
 
 @pytest.fixture
@@ -660,8 +661,9 @@ class TestEmittedManifestSchemaRoundTrip:
     def test_publisher_manifest_asset_passes_load_offline_pack_manifest(self, tmp_path: Path):
         import zipfile
 
-        from release import build_pack_manifest as bpm
         from voice_typer.server.service.offline_pack import load_offline_pack_manifest
+
+        from release import build_pack_manifest as bpm
 
         worker = "lausu-worker-x86_64-pc-windows-msvc.exe"
         zip_path = tmp_path / "lausu-runtime-pack-3-x86_64-pc-windows-msvc.zip"
@@ -683,8 +685,9 @@ class TestPublisherModuleSplit:
     """Facade is a pure re-export layer over the split modules."""
 
     def test_facade_reexports_are_the_source_module_objects(self):
-        from release import cli as cli_mod, publisher as publisher_mod, result as result_mod
         from release.backends import api as api_backend, gh as gh_backend
+
+        from release import cli as cli_mod, publisher as publisher_mod, result as result_mod
 
         assert pub.PublishResult is result_mod.PublishResult
         assert pub.publish_release is publisher_mod.publish_release
@@ -781,3 +784,144 @@ class TestPublisherModuleSplit:
         assert result.backend == "api"
         assert set(result.uploaded) == set(fake_assets)
         assert mock_upload.call_count == len(fake_assets)
+
+
+class TestPublishHardening:
+    """Rolling/versioned publish must survive drafts, races and re-runs."""
+
+    @staticmethod
+    def _runner(
+        calls: list[list[str]],
+        *,
+        visible: bool,
+        draft: bool,
+        upload_failures: int,
+        create_error: str | None = None,
+    ):
+        state = {"visible": visible, "draft": draft, "upload_failures": upload_failures}
+
+        def runner(cmd, **_kw):
+            calls.append(list(cmd))
+            if cmd[:3] == ["gh", "release", "view"]:
+                if not state["visible"]:
+                    return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="release not found")
+                if "--json" in cmd or "--jq" in cmd:
+                    payload = {
+                        "url": "https://github.com/owner/repo/releases/tag/v1.2.3",
+                        "isDraft": state["draft"],
+                        "isPrerelease": True,
+                    }
+                    if "--jq" in cmd:
+                        return subprocess.CompletedProcess(cmd, 0, stdout=payload["url"], stderr="")
+                    return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+                return subprocess.CompletedProcess(cmd, 0, stdout="release exists", stderr="")
+            if cmd[:3] == ["gh", "release", "create"]:
+                if create_error:
+                    return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=create_error)
+                state["visible"] = True
+                state["draft"] = False
+                return subprocess.CompletedProcess(cmd, 0, stdout="created", stderr="")
+            if cmd[:3] == ["gh", "release", "edit"]:
+                state["draft"] = "--draft=true" in cmd
+                state["visible"] = True
+                return subprocess.CompletedProcess(cmd, 0, stdout="edited", stderr="")
+            if cmd[:3] == ["gh", "release", "upload"]:
+                if state["upload_failures"]:
+                    state["upload_failures"] -= 1
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        1,
+                        stdout="",
+                        stderr="HTTP 404: Not Found (https://uploads.github.com/repos/owner/repo/releases/1/assets)",
+                    )
+                return subprocess.CompletedProcess(cmd, 0, stdout="uploaded", stderr="")
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=f"unexpected: {cmd}")
+
+        return runner
+
+    def _publish(self, runner, assets, monkeypatch, *, prerelease=True):
+        monkeypatch.setattr(gh_backend, "_sleep", lambda *_args: None)
+        return pub.publish_release(
+            tag="offline-pack",
+            assets=assets,
+            repo="owner/repo",
+            backend="gh",
+            runner=runner,
+            prerelease=prerelease,
+        )
+
+    def test_upload_race_after_create_retries_with_fresh_lookup(self, fake_assets, monkeypatch):
+        """A just-created release is not immediately selectable by tag (404)."""
+        calls: list[list[str]] = []
+        runner = self._runner(calls, visible=False, draft=False, upload_failures=1)
+        result = self._publish(runner, [fake_assets["pack-manifest.json"]], monkeypatch)
+        assert result.success is True, result.errors
+        uploads = [c for c in calls if c[:3] == ["gh", "release", "upload"]]
+        views = [c for c in calls if c[:3] == ["gh", "release", "view"]]
+        assert len(uploads) == 2
+        assert len(views) >= 3, "each upload attempt must re-resolve the release by tag"
+        assert not any("delete" in c for c in calls)
+
+    def test_existing_draft_is_published_in_place(self, fake_assets, monkeypatch):
+        """A draft left by an earlier attempt is edited, never deleted/recreated."""
+        calls: list[list[str]] = []
+        runner = self._runner(calls, visible=True, draft=True, upload_failures=0)
+        result = self._publish(runner, [fake_assets["pack-manifest.json"]], monkeypatch)
+        assert result.success is True, result.errors
+        edits = [c for c in calls if c[:3] == ["gh", "release", "edit"]]
+        assert edits and "--draft=false" in edits[0]
+        assert "--prerelease" in edits[0]
+        assert not any(c[:3] == ["gh", "release", "create"] for c in calls)
+        assert not any("delete" in c for c in calls)
+
+    def test_existing_release_with_assets_replaces_them(self, fake_assets, monkeypatch):
+        calls: list[list[str]] = []
+        runner = self._runner(calls, visible=True, draft=False, upload_failures=0)
+        result = self._publish(runner, [fake_assets["pack-manifest.json"]], monkeypatch)
+        assert result.success is True, result.errors
+        upload = [c for c in calls if c[:3] == ["gh", "release", "upload"]][0]
+        assert "--clobber" in upload
+        assert not any(c[:3] == ["gh", "release", "create"] for c in calls)
+
+    def test_tag_without_release_but_create_says_exists(self, fake_assets, monkeypatch):
+        """A tag whose release is briefly invisible must still converge."""
+        calls: list[list[str]] = []
+        runner = self._runner(
+            calls,
+            visible=False,
+            draft=False,
+            upload_failures=0,
+            create_error="HTTP 422: Validation Failed (already_exists)",
+        )
+        result = self._publish(runner, [fake_assets["pack-manifest.json"]], monkeypatch)
+        assert result.success is True, result.errors
+        assert any(c[:3] == ["gh", "release", "edit"] for c in calls)
+        assert not any("delete" in c for c in calls)
+
+    def test_duplicate_asset_is_uploaded_once(self, fake_assets, monkeypatch):
+        """The rolling step used to pass pack-manifest.json twice."""
+        calls: list[list[str]] = []
+        runner = self._runner(calls, visible=True, draft=False, upload_failures=0)
+        asset = fake_assets["pack-manifest.json"]
+        result = self._publish(runner, [asset, asset], monkeypatch)
+        assert result.success is True, result.errors
+        assert result.uploaded.count("pack-manifest.json") == 1
+        assert result.skipped.count("pack-manifest.json") == 1
+        upload = [c for c in calls if c[:3] == ["gh", "release", "upload"]][0]
+        assert upload.count(str(asset)) == 1
+
+    def test_non_not_found_upload_error_fails_fast(self, fake_assets, monkeypatch):
+        calls: list[list[str]] = []
+
+        def runner(cmd, **_kw):
+            calls.append(list(cmd))
+            if cmd[:3] == ["gh", "release", "view"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="release exists", stderr="")
+            if cmd[:3] == ["gh", "release", "upload"]:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="permission denied")
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        result = self._publish(runner, [fake_assets["pack-manifest.json"]], monkeypatch)
+        assert result.success is False
+        assert any("permission denied" in e for e in result.errors)
+        assert len([c for c in calls if c[:3] == ["gh", "release", "upload"]]) == 1

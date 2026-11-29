@@ -34,6 +34,26 @@ def validate_assets(assets: list[Path]) -> list[str]:
     return errors
 
 
+def dedupe_assets(assets: list[Path]) -> tuple[list[Path], list[str]]:
+    """Drop repeated paths; ``gh upload`` races duplicate asset names.
+
+    Returns the unique paths and the names that were skipped. Two different
+    paths with the same basename are rejected by validate_assets below:
+    uploading both would let one clobber the other in the same batch.
+    """
+    seen: set[str] = set()
+    unique: list[Path] = []
+    skipped: list[str] = []
+    for asset in assets:
+        key = str(asset.resolve())
+        if key in seen:
+            skipped.append(asset.name)
+            continue
+        seen.add(key)
+        unique.append(asset)
+    return unique, skipped
+
+
 def publish_release(
     tag: str,
     assets: list[Path],
@@ -77,8 +97,20 @@ def publish_release(
         :class:`PublishResult`. Never raises, all errors are captured
         in ``result.errors``. The caller checks ``result.success``.
     """
+    # A repeated path (the rolling step used to pass the manifest twice)
+    # makes one ``gh release upload`` batch clobber itself. Drop repeats,
+    # but keep different files that share a name as a hard error.
+    assets, skipped = dedupe_assets(assets)
+    by_name: dict[str, Path] = {}
+    name_errors: list[str] = []
+    for asset in assets:
+        previous = by_name.get(asset.name)
+        if previous is not None and previous.resolve() != asset.resolve():
+            name_errors.append(f"duplicate asset name {asset.name!r} from different paths")
+        by_name[asset.name] = asset
+
     # Validate assets first, fail fast on missing/empty files.
-    asset_errors = validate_assets(assets)
+    asset_errors = validate_assets(assets) + name_errors
     if asset_errors:
         return PublishResult(
             success=False,
@@ -93,37 +125,47 @@ def publish_release(
         backend = "gh" if gh_path else "api"
         log.info("[RELEASE] auto-selected backend: %s", backend)
 
+    def with_skipped(result: PublishResult) -> PublishResult:
+        result.skipped = skipped + result.skipped
+        return result
+
     if backend == "gh":
-        return _publish_via_gh(
-            tag,
-            assets,
-            repo=repo,
-            notes=notes,
-            notes_file=notes_file,
-            draft=draft,
-            prerelease=prerelease,
-            target=target,
-            title=title,
-            gh_cli=gh_cli,
-            runner=runner,
+        return with_skipped(
+            _publish_via_gh(
+                tag,
+                assets,
+                repo=repo,
+                notes=notes,
+                notes_file=notes_file,
+                draft=draft,
+                prerelease=prerelease,
+                target=target,
+                title=title,
+                gh_cli=gh_cli,
+                runner=runner,
+            )
         )
     if backend == "api":
-        return _publish_via_api(
-            tag,
-            assets,
-            repo=repo,
-            notes=notes,
-            draft=draft,
-            prerelease=prerelease,
-            target=target,
-            title=title,
-            token=token,
+        return with_skipped(
+            _publish_via_api(
+                tag,
+                assets,
+                repo=repo,
+                notes=notes,
+                draft=draft,
+                prerelease=prerelease,
+                target=target,
+                title=title,
+                token=token,
+            )
         )
-    return PublishResult(
-        success=False,
-        tag=tag,
-        errors=[f"unknown backend: {backend!r} (expected 'gh' or 'api')"],
-        backend=backend,
+    return with_skipped(
+        PublishResult(
+            success=False,
+            tag=tag,
+            errors=[f"unknown backend: {backend!r} (expected 'gh' or 'api')"],
+            backend=backend,
+        )
     )
 
 
