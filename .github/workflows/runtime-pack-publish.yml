@@ -81,6 +81,19 @@ on:
         required: false
         type: boolean
         default: true
+      targets:
+        description: >-
+          Which platform legs to build (comma-separated). This is the main
+          cost switch: a Windows-only pack retry rebuilds ONLY the Windows
+          worker. macOS/Linux legs run only when named here.
+        required: true
+        type: choice
+        default: windows-x64
+        options:
+          - windows-x64
+          - windows-x64,linux-x64
+          - windows-x64,macos-arm64,macos-x64
+          - windows-x64,linux-x64,macos-arm64,macos-x64
       pybs_date:
         description: "python-build-standalone release date (YYYYMMDD)"
         required: false
@@ -103,42 +116,37 @@ env:
   APP_VERSION: ${{ inputs.app_version }}
   RELEASE_TAG: ${{ inputs.tag }}
   PRIMARY_TRIPLE: ${{ inputs.primary_triple }}
+  # Comma-separated scope list from the dispatch form (see the `targets` input).
+  TARGETS: ${{ inputs.targets || 'windows-x64' }}
   PRERELEASE_ENABLED: ${{ inputs.prerelease == true || inputs.prerelease == 'true' }}
   # TX-23 / CRIT-7 pattern: normalize the boolean once at job env level so the
   # signing gates work identically on workflow_call and direct dispatch.
   SIGN_ENABLED: ${{ inputs.sign == true || inputs.sign == 'true' }}
 
 jobs:
-  build-pack:
-    name: Build pack (${{ matrix.triple }})
-    strategy:
-      fail-fast: false
-      # Deliberate matrix (cf. C-CI-4): windows-aarch64 is omitted (no public
-      # runner), linux-aarch64 is omitted (qemu cross-build is fragile); both
-      # can be added later in lockstep with the PYBS asset. Windows x86_64 is
-      # the primary_triple default because that is the platform with the
-      # real-machine download-install-verify path (ADR-0024 Step 8 acceptance).
-      matrix:
-        include:
-          - os: windows-latest
-            triple: x86_64-pc-windows-msvc
-            arch: x86_64
-            script: build_worker_windows.sh
-          - os: ubuntu-latest
-            triple: x86_64-unknown-linux-gnu
-            arch: x86_64
-            script: build_worker_linux.sh
-          - os: macos-latest
-            triple: aarch64-apple-darwin
-            arch: aarch64
-            script: build_worker_macos.sh
-          - os: macos-latest
-            triple: x86_64-apple-darwin
-            arch: x86_64
-            script: build_worker_macos.sh
-    runs-on: ${{ matrix.os }}
+  build-worker:
+    name: Build worker (${{ matrix.triple }})
+    needs: prepare
     # C-CI-3: the Nuitka worker freeze is C-compilation-bound (90-110 min on the
     # sidecar; the worker is smaller but same toolchain). 240 min, never cut.
+    #
+    # SCOPE SWITCH (targets input): the matrix is the JSON list `prepare`
+    # resolved, so a Windows-only dispatch freezes ONE worker. There is no
+    # job-level `if:` here on purpose — `matrix` is NOT available in
+    # jobs.<id>.if (workflow validation fails with 0 jobs; see
+    # docs/code-notes/ci-workflows.md and tauri-windows-build.yml), and every
+    # row of this matrix is already a selected triple. An all-skipped matrix
+    # would also silently skip `build-pack` and `publish`.
+    #
+    # macOS/Linux definitions are kept, never deleted: they come back by
+    # listing their slug in `targets`. The runner/arch/script mapping lives in
+    # ONE place (`prepare`'s LEGS table) instead of duplicated matrices.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.rows) }}
+    runs-on: ${{ matrix.os }}
+    # C-CI-3: 240 minutes, never cut (the freeze is C-compilation-bound).
     timeout-minutes: 240
     env:
       # C-CI-12: CLCACHE_DISABLE must be job-level — step-level never reaches
@@ -325,6 +333,164 @@ jobs:
           WORKER="src-tauri/bin/lausu-worker-${{ matrix.triple }}"
           codesign --verify --strict --verbose=2 "$WORKER"
 
+      # The worker onefile is the ONLY expensive output of this job. Upload it
+      # so `build-pack` can assemble the pack without re-running Nuitka: on a
+      # failure in assemble/manifest/publish, GitHub's "Re-run failed jobs"
+      # re-executes only the cheap jobs (the artifact is still available for
+      # 7 days), instead of paying another 1h47m freeze.
+      - name: Upload worker binary
+        uses: actions/upload-artifact@v6
+        with:
+          name: worker-exe-${{ matrix.triple }}
+          path: |
+            src-tauri/bin/lausu-worker-${{ matrix.triple }}${{ runner.os == 'Windows' && '.exe' || '' }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # ── Job: resolve which triples this dispatch builds ───────────────────────
+  # Cheap (seconds) and the SINGLE source of the scope decision: it turns the
+  # `targets` slugs into matrix rows for `build-worker`, a triple list for
+  # `build-pack` (fromJSON) and a label list for the publish/verify error
+  # paths. GitHub resolves `jobs.<id>.strategy.matrix` before any job runs, so
+  # this is also the only way to make the worker matrix conditional without
+  # touching `matrix` in a job-level `if:` (illegal — C-CI-4 / TX-40).
+  prepare:
+    name: Resolve target scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      triples: ${{ steps.scope.outputs.triples }}
+      rows: ${{ steps.scope.outputs.rows }}
+      labels: ${{ steps.scope.outputs.labels }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Resolve selected triples
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          # WORKER ROWS are the macOS/Linux/Windows leg definitions. Adding a
+          # leg = adding one row here (runner + freeze script + arch + slug);
+          # nothing else in this workflow repeats that mapping.
+          # `windows-x64` is the only default and the platform with the
+          # real-machine download→install→verify path (ADR-0024 Step 8).
+          python - <<'PY'
+          import json
+          import os
+          import sys
+
+          # label -> (runner, arch, freeze script). Slugs are what the
+          # dispatch form offers; triples are what artifact_names accepts.
+          LEGS = {
+              "windows-x64": ("x86_64-pc-windows-msvc", "windows-latest", "x86_64", "build_worker_windows.sh"),
+              "linux-x64": ("x86_64-unknown-linux-gnu", "ubuntu-latest", "x86_64", "build_worker_linux.sh"),
+              "macos-arm64": ("aarch64-apple-darwin", "macos-latest", "aarch64", "build_worker_macos.sh"),
+              "macos-x64": ("x86_64-apple-darwin", "macos-latest", "x86_64", "build_worker_macos.sh"),
+          }
+          targets = os.environ.get("TARGETS", "")
+          requested = [slug.strip() for slug in targets.split(",") if slug.strip()]
+          unknown = [slug for slug in requested if slug not in LEGS]
+          if unknown:
+              sys.exit(f"::error::unknown target(s) {unknown} in targets={targets!r} (known: {sorted(LEGS)})")
+          if not requested:
+              sys.exit(f"::error::targets={targets!r} selected no platforms")
+          rows = []
+          labels = []
+          for slug in requested:
+              triple, runner, arch, script = LEGS[slug]
+              rows.append({"os": runner, "triple": triple, "arch": arch, "script": script, "slug": slug})
+              labels.append(slug)
+          triples = [row["triple"] for row in rows]
+          print(f"selected: {', '.join(labels)} -> {triples}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"triples={json.dumps(triples)}\n")
+              handle.write(f"rows={json.dumps(rows)}\n")
+              handle.write(f"labels={','.join(labels)}\n")
+          PY
+
+      # Fail in seconds, not after a 1h47m freeze: pack-manifest.json hashes
+      # the PRIMARY triple's zip and pack-<n>.zip aliases it, so a dispatch
+      # that does not build it can never publish a usable pack.
+      - name: Primary triple must be a selected target
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "${{ steps.scope.outputs.triples }}" "$PRIMARY_TRIPLE" "${{ steps.scope.outputs.labels }}" <<'PY'
+          import json
+          import sys
+
+          triples = json.loads(sys.argv[1])
+          primary = sys.argv[2]
+          labels = sys.argv[3]
+          if primary not in triples:
+              raise SystemExit(
+                  f"::error::primary_triple={primary!r} is not among the selected targets "
+                  f"({labels!r} -> {triples}). Add that platform to the targets input: "
+                  "pack-manifest.json and pack-<n>.zip describe its zip."
+              )
+          print(f"primary triple {primary} is selected")
+          PY
+
+  # ── Job: assemble one pack zip per SELECTED triple ────────────────────────
+  # Deliberately separate from `build-worker`: this job is minutes, the freeze
+  # is ~2 hours. A failure here is retried with "Re-run failed jobs" without
+  # rebuilding the worker.
+  build-pack:
+    name: Assemble pack (${{ matrix.triple }})
+    needs: [prepare, build-worker]
+    # The ALL-SELECTED matrix comes from `prepare`. `fromJSON(...)` of a
+    # computed list is the only way to build a matrix from a job output; the
+    # worker job above cannot do this because GitHub resolves its matrix before
+    # any job runs, hence the duplicate-entry trick there.
+    strategy:
+      fail-fast: false
+      matrix:
+        triple: ${{ fromJSON(needs.prepare.outputs.triples) }}
+    runs-on: ${{ contains(matrix.triple, 'windows') && 'windows-latest' || (contains(matrix.triple, 'linux') && 'ubuntu-latest' || 'macos-latest') }}
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYBS_TRIPLE: ${{ matrix.triple }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # The worker the freeze job produced. `name` is resolved per matrix leg;
+      # a missing artifact fails this job loudly (if-no-files-found: error on
+      # the upload side means it can only be missing if the worker job failed,
+      # and then this job would not have started).
+      - name: Download the built worker
+        uses: actions/download-artifact@v6
+        with:
+          name: worker-exe-${{ matrix.triple }}
+          path: src-tauri/bin
+
+      - name: Show the worker we were handed
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKER_SUFFIX=""
+          case "${{ matrix.triple }}" in *windows*) WORKER_SUFFIX=".exe" ;; esac
+          WORKER="src-tauri/bin/lausu-worker-${{ matrix.triple }}${WORKER_SUFFIX}"
+          test -f "$WORKER" || { echo "ERROR: worker artifact not found at $WORKER"; ls -la src-tauri/bin || true; exit 1; }
+          ls -lh "$WORKER"
+          # plan §11.4 gate is owned by build-worker; re-assert here so a pack
+          # is never assembled around an oversized/absent binary (cheap, and it
+          # keeps the assertion in the job that ships the zip).
+          SIZE_MB=$(du -m "$WORKER" | cut -f1)
+          echo "Worker onefile size: ${SIZE_MB} MB (limit: 200 MB)"
+          if [ "$SIZE_MB" -gt 200 ]; then
+            echo "::error::Worker exceeds 200 MB limit (got ${SIZE_MB} MB)."
+            exit 1
+          fi
+
       # Upstream release-asset digest is authoritative for this build. The
       # committed pin must equal it before any archive is downloaded.
       - name: Read pinned llama.cpp upstream asset digests (Windows)
@@ -365,14 +531,16 @@ jobs:
           ZIP_NAME="$(python scripts/build/artifact_names.py --runtime-pack --pack-version "$PACK_VERSION" --triple "${{ matrix.triple }}")"
           echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
           WORKER_SUFFIX=""
-          if [ "${{ runner.os }}" = "Windows" ]; then WORKER_SUFFIX=".exe"; fi
+          case "${{ matrix.triple }}" in *windows*) WORKER_SUFFIX=".exe" ;; esac
           WORKER_NAME="lausu-worker-${{ matrix.triple }}${WORKER_SUFFIX}"
           ASSEMBLE_ARGS=(--worker "src-tauri/bin/$WORKER_NAME" --target "${{ matrix.triple }}" --output "$ZIP_NAME")
           if [ -d build/llama-runtime ]; then
             ASSEMBLE_ARGS+=(--llama-dir build/llama-runtime)
           fi
           # assemble_runtime_pack.py refuses stubs, wrong binary headers and
-          # oversized archives; THIRD_PARTY_NOTICES.md is always staged.
+          # oversized archives; THIRD_PARTY_NOTICES.md is always staged. It
+          # runs on this bare interpreter (no app deps) through
+          # scripts/_bare_import.py — see tests/release/test_bare_interpreter_scripts.py.
           python scripts/build/assemble_runtime_pack.py "${ASSEMBLE_ARGS[@]}"
           ls -lh "$ZIP_NAME"
 
@@ -386,7 +554,10 @@ jobs:
 
   publish:
     name: Write manifest + publish release
-    needs: build-pack
+    # Only the legs selected in `targets` were built (fail-fast: false), so the
+    # manifest describes exactly the triples in this run's pack zips — never a
+    # triple that was skipped.
+    needs: [prepare, build-pack]
     runs-on: ubuntu-latest
     # Upload is small; the 240-min budget belongs to the Nuitka freeze (C-CI-3).
     timeout-minutes: 60
@@ -496,7 +667,7 @@ jobs:
 
   verify-published:
     name: Verify just-published pack with the app's own gates
-    needs: publish
+    needs: [prepare, publish]
     # Draft assets are not downloadable; a draft dispatch cannot be verified.
     if: ${{ inputs.draft == false || inputs.draft == 'false' }}
     runs-on: ubuntu-latest
@@ -530,6 +701,19 @@ jobs:
           gh release download offline-pack --repo "$GITHUB_REPOSITORY" \
             --pattern 'pack-manifest.json' --pattern "pack-${PACK_VERSION}.zip" \
             --pattern 'pack-sha256sums.txt' --dir rolling --clobber
+          # One zip per SELECTED triple. The list comes from `prepare`, so a
+          # Windows-only dispatch verifies exactly one zip and never fails
+          # looking for a macOS/Linux asset that was intentionally not built.
+          for triple in $(printf '%s' '${{ needs.prepare.outputs.triples }}' \
+              | python -c 'import json,sys; print(" ".join(json.load(sys.stdin)))'); do
+            asset="lausu-runtime-pack-${PACK_VERSION}-${triple}.zip"
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$asset" --dir published --clobber
+            gh release download offline-pack --repo "$GITHUB_REPOSITORY" \
+              --pattern "$asset" --dir rolling --clobber
+            cmp "published/$asset" "rolling/$asset"
+            rm -f "rolling/$asset"
+          done
           cmp published/pack-manifest.json rolling/pack-manifest.json
           cmp "published/pack-${PACK_VERSION}.zip" "rolling/pack-${PACK_VERSION}.zip"
 
