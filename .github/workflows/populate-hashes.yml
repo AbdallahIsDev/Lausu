@@ -95,10 +95,13 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          BASELINE_SHA: ${{ steps.pre.outputs.sha }}
         run: |
-          echo "## Populate model hashes — ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Populate model hashes — $JOB_STATUS" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Baseline commit: \`${{ steps.pre.outputs.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Baseline commit: \`$BASELINE_SHA\`" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "If the run succeeded and the patch is non-empty, a maintainer must:" >> "$GITHUB_STEP_SUMMARY"
           echo "1. Download the **model-hashes-patch** artifact." >> "$GITHUB_STEP_SUMMARY"

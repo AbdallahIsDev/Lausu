@@ -1012,8 +1012,10 @@ jobs:
       - name: Assert slim-core installer size <= 80 MB (plan §11.4, Phase 2c target — informational)
         shell: pwsh
         continue-on-error: true
+        env:
+          NSIS_PATH: ${{ steps.artifacts.outputs.nsis_path }}
         run: |
-          $nsis = "${{ steps.artifacts.outputs.nsis_path }}"
+          $nsis = $env:NSIS_PATH
           if (-not (Test-Path $nsis)) {
             Write-Host "NSIS installer not found at $nsis — skipping slim-core size gate."
             exit 0
@@ -1029,6 +1031,8 @@ jobs:
       - name: Sign the final NSIS installer (optional — ADR-0020 §13.1)
         if: ${{ env.SIGN_ENABLED == 'true' && env.WIN_CSC_LINK != '' && env.WIN_CSC_KEY_PASSWORD != '' }}
         shell: pwsh
+        env:
+          NSIS_PATH: ${{ steps.artifacts.outputs.nsis_path }}
         run: |
           $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
           [System.IO.File]::WriteAllBytes($pfxPath, [System.Convert]::FromBase64String($env:WIN_CSC_LINK))
@@ -1040,8 +1044,8 @@ jobs:
           $sigDescription = $sigDescMatch.Matches[0].Groups[1].Value
           & $signtool sign /f $pfxPath /p $env:WIN_CSC_KEY_PASSWORD `
               /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "$sigDescription" /du "https://Lausu.app" `
-              "${{ steps.artifacts.outputs.nsis_path }}"
-          & $signtool verify /pa /v "${{ steps.artifacts.outputs.nsis_path }}"
+              $env:NSIS_PATH
+          & $signtool verify /pa /v $env:NSIS_PATH
           Remove-Item $pfxPath -Force
 
       # S1-CR-99 / C-CI-11: MSI must be signed too — unsigned MSI inside a signed
@@ -1050,8 +1054,10 @@ jobs:
       - name: Sign the final MSI installer (optional — ADR-0020 §13.1)
         if: ${{ env.SIGN_ENABLED == 'true' && env.WIN_CSC_LINK != '' && env.WIN_CSC_KEY_PASSWORD != '' && steps.artifacts.outputs.msi_path != '' }}
         shell: pwsh
+        env:
+          MSI_PATH: ${{ steps.artifacts.outputs.msi_path }}
         run: |
-          $msi = "${{ steps.artifacts.outputs.msi_path }}"
+          $msi = $env:MSI_PATH
           if (-not (Test-Path $msi)) {
             Write-Host "MSI not produced by cargo tauri build — skipping MSI signing."
             exit 0
@@ -1166,14 +1172,17 @@ jobs:
 
       - name: Generate SHA-256 checksums
         shell: pwsh
+        env:
+          NSIS_PATH: ${{ steps.artifacts.outputs.nsis_path }}
+          MSI_PATH: ${{ steps.artifacts.outputs.msi_path }}
         run: |
           $checksums = @()
           # TX-40: checksum paths use matrix.target so both legs emit
           # plan-runtime-pack-split.md §11.9 (C-CI-13): the worker exe is
           # SP-1 SLIM: checksums cover the slim payload only (no worker).
           foreach ($p in @(
-                "${{ steps.artifacts.outputs.nsis_path }}",
-                "${{ steps.artifacts.outputs.msi_path }}",
+                $env:NSIS_PATH,
+                $env:MSI_PATH,
                 "src-tauri/bin/python-sidecar-${{ matrix.target }}.exe",
                 "src-tauri/resources/native/windows-key-listener.exe",
                 "src-tauri/target/${{ matrix.target }}/release/lausu-tauri.exe"
@@ -1220,6 +1229,8 @@ jobs:
         env:
           # Single explicit switch. Repo/org variable overrides; default 0.
           ENFORCE_NO_GPL_DLLS: ${{ vars.ENFORCE_NO_GPL_DLLS || '0' }}
+          NSIS_PATH: ${{ steps.artifacts.outputs.nsis_path }}
+          MSI_PATH: ${{ steps.artifacts.outputs.msi_path }}
         run: |
           set -euo pipefail
           # tee archives the verifier's console output; pipefail makes the
@@ -1228,8 +1239,8 @@ jobs:
             --target "${{ matrix.target }}" \
             --sidecar "src-tauri/bin/python-sidecar-${{ matrix.target }}.exe" \
             --wav "tests/fixtures/test_440hz_1s_16k.wav" \
-            --nsis "${{ steps.artifacts.outputs.nsis_path }}" \
-            --msi "${{ steps.artifacts.outputs.msi_path }}" \
+            --nsis "$NSIS_PATH" \
+            --msi "$MSI_PATH" \
             --summary "$GITHUB_STEP_SUMMARY" \
             --pack-manifest pack-compat/pack-manifest.json \
             --pack-compatibility src-tauri/resources/pack-compatibility.json \

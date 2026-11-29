@@ -135,18 +135,25 @@ jobs:
         # bash syntax (if [ ... ], $(), /tmp paths) — must NOT run under
         # PowerShell, the windows-2022 matrix leg's default shell.
         shell: bash
+        # Event name and base ref are free text from GitHub; pass them via
+        # env so a branch name cannot become bash syntax.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF_INPUT: ${{ github.base_ref || '' }}
         run: |
           if [ ! -f pyrefly-current.json ]; then
             echo "::error::pyrefly-current.json not found — Run pyrefly type check step must run before this audit."
             exit 1
           fi
           # Determine the comparison ref
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_REF="origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE_REF="origin/$BASE_REF_INPUT"
           else
             BASE_REF="HEAD~1"
           fi
-          git fetch origin ${{ github.base_ref || '' }} 2>/dev/null || true
+          if [ -n "$BASE_REF_INPUT" ]; then
+            git fetch origin "$BASE_REF_INPUT" 2>/dev/null || true
+          fi
           # always 0 and the audit could never fire. The diff-set
           # All python reads here MUST pass encoding='utf-8' (or
           # Authoritative floor is the BASE ref's baseline, never the PR's
@@ -765,8 +772,10 @@ jobs:
 
       - name: Emit failure annotation
         if: steps.summarize.outputs.failure_count != '0'
+        env:
+          FAILURE_COUNT: ${{ steps.summarize.outputs.failure_count }}
         run: |
-          echo "::error::${{ steps.summarize.outputs.failure_count }} upstream jobs failed in this workflow run. See the Job results table in the run summary for per-job status. To wire Slack/Teams/email notifications, see the S5-CR-72 comment in .github/workflows/build.yml."
+          echo "::error::$FAILURE_COUNT upstream jobs failed in this workflow run. See the Job results table in the run summary for per-job status. To wire Slack/Teams/email notifications, see the S5-CR-72 comment in .github/workflows/build.yml."
           # Exit non-zero so the notify job itself shows as a red X in the
           exit 1
 

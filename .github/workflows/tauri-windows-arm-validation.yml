@@ -38,8 +38,9 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          ARTIFACT_RUN_ID_INPUT: ${{ github.event.inputs.artifact_run_id }}
         run: |
-          $input = "${{ github.event.inputs.artifact_run_id }}".Trim()
+          $input = "$env:ARTIFACT_RUN_ID_INPUT".Trim()
           if ($input) {
             $runId = $input
             Write-Host "Using caller-supplied run id: $runId"
