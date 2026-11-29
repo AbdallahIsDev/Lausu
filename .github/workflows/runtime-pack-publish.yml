@@ -127,18 +127,9 @@ jobs:
   build-worker:
     name: Build worker (${{ matrix.triple }})
     needs: prepare
-    # C-CI-3: the Nuitka worker freeze is C-compilation-bound (90-110 min on the
-    # sidecar; the worker is smaller but same toolchain). 240 min, never cut.
-    #
-    # SCOPE SWITCH (targets input): the matrix is the JSON list `prepare`
-    # resolved, so a Windows-only dispatch freezes ONE worker. There is no
-    # job-level `if:` here on purpose — `matrix` is NOT available in
-    # jobs.<id>.if (workflow validation fails with 0 jobs; see
-    # docs/code-notes/ci-workflows.md and tauri-windows-build.yml), and every
-    # row of this matrix is already a selected triple. An all-skipped matrix
-    # would also silently skip `build-pack` and `publish`.
-    #
-    # macOS/Linux definitions are kept, never deleted: they come back by
+    # C-CI-3: freeze is C-compilation-bound; 240 min, never cut.
+    # C-CI-4/TX-40: matrix is not legal in jobs.<id>.if. Scope rationale:
+    # NOTE: docs/code-notes/runtime-pack-workflow.md#scope
     # listing their slug in `targets`. The runner/arch/script mapping lives in
     # ONE place (`prepare`'s LEGS table) instead of duplicated matrices.
     strategy:
@@ -333,11 +324,8 @@ jobs:
           WORKER="src-tauri/bin/lausu-worker-${{ matrix.triple }}"
           codesign --verify --strict --verbose=2 "$WORKER"
 
-      # The worker onefile is the ONLY expensive output of this job. Upload it
-      # so `build-pack` can assemble the pack without re-running Nuitka: on a
-      # failure in assemble/manifest/publish, GitHub's "Re-run failed jobs"
-      # re-executes only the cheap jobs (the artifact is still available for
-      # 7 days), instead of paying another 1h47m freeze.
+      # Cache the expensive worker for cheap retries (7d).
+      # NOTE: docs/code-notes/runtime-pack-workflow.md#retry
       - name: Upload worker binary
         uses: actions/upload-artifact@v6
         with:
@@ -347,13 +335,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # ── Job: resolve which triples this dispatch builds ───────────────────────
-  # Cheap (seconds) and the SINGLE source of the scope decision: it turns the
-  # `targets` slugs into matrix rows for `build-worker`, a triple list for
-  # `build-pack` (fromJSON) and a label list for the publish/verify error
-  # paths. GitHub resolves `jobs.<id>.strategy.matrix` before any job runs, so
-  # this is also the only way to make the worker matrix conditional without
-  # touching `matrix` in a job-level `if:` (illegal — C-CI-4 / TX-40).
+  # Scope resolver: slugs -> matrix rows / triple list / labels. Cheap.
+  # NOTE: docs/code-notes/runtime-pack-workflow.md#scope (C-CI-4 / TX-40)
   prepare:
     name: Resolve target scope
     runs-on: ubuntu-latest
@@ -371,10 +354,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # WORKER ROWS are the macOS/Linux/Windows leg definitions. Adding a
-          # leg = adding one row here (runner + freeze script + arch + slug);
-          # nothing else in this workflow repeats that mapping.
-          # `windows-x64` is the only default and the platform with the
+          # Single LEGS table (runner/script/arch/slug); add a leg here only.
+          # NOTE: docs/code-notes/runtime-pack-workflow.md#legs
           # real-machine download→install→verify path (ADR-0024 Step 8).
           python - <<'PY'
           import json
@@ -433,17 +414,13 @@ jobs:
           print(f"primary triple {primary} is selected")
           PY
 
-  # ── Job: assemble one pack zip per SELECTED triple ────────────────────────
-  # Deliberately separate from `build-worker`: this job is minutes, the freeze
-  # is ~2 hours. A failure here is retried with "Re-run failed jobs" without
-  # rebuilding the worker.
+  # Pack assembly is minutes; freeze is hours. Re-run failed jobs is cheap.
+  # NOTE: docs/code-notes/runtime-pack-workflow.md#retry
   build-pack:
     name: Assemble pack (${{ matrix.triple }})
     needs: [prepare, build-worker]
-    # The ALL-SELECTED matrix comes from `prepare`. `fromJSON(...)` of a
-    # computed list is the only way to build a matrix from a job output; the
-    # worker job above cannot do this because GitHub resolves its matrix before
-    # any job runs, hence the duplicate-entry trick there.
+    # fromJSON(job output) is the only dynamic matrix; see workflow note.
+    # NOTE: docs/code-notes/runtime-pack-workflow.md#scope
     strategy:
       fail-fast: false
       matrix:
