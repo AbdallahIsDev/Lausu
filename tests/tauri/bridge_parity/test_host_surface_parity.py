@@ -63,6 +63,11 @@ DOCUMENTED_COMMAND_ASYMMETRY: dict[frozenset[str], str] = {
         "hide via dispatch_inner so the coordinator can reconcile visibility; "
         "the renderer never invokes it"
     ),
+    frozenset({"cli_gate_state", "commit_dictation", "cli_retranslate"}): (
+        "CLI-credential-only commands (docs/cli-plan.md §5.0): the `lausu` "
+        "connection is bounded by Python `_CLI_ALLOWED_COMMANDS`, and granting "
+        "the renderer a `cli_*` command would widen the WebView for no reason"
+    ),
 }
 
 

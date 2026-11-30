@@ -217,6 +217,20 @@ assert len(EXPECTED_COMMANDS) == 89, (
 
 KNOWN_UNDOCUMENTED_COMMANDS: frozenset[str] = frozenset(
     {
+        # CLI plan Phase -1 (2026-11-29, docs/cli-plan.md §5.0): the three
+        # commands the `lausu` credential calls. Registered with real handlers
+        # (handlers/cli_handlers.py), own tests (tests/cli, tests/handlers/
+        # test_cli_handlers.py) and their own `docs/ipc-reference.md` table, but
+        # deliberately NOT part of the renderer wire contract - they are absent
+        # from the Rust `allowed_commands()` on purpose and bounded instead by
+        # `_CLI_ALLOWED_COMMANDS` + `ipc/cli_policy.py` on role=cli. Path (b)
+        # would mean adding them to the renderer-facing frozen table, which is
+        # exactly the widening §5.0 refuses; the ADR-0020 addendum for a
+        # second-role credential is not written, so this is the explicit gap.
+        # SECURITY.md (SEC-021) documents the boundary.
+        "cli_gate_state",
+        "commit_dictation",
+        "cli_retranslate",
         # Plugins page (plugin_handlers.py): read-only installed-plugin
         # discovery for the Plugins UI. Real handler, Rust allowlist entry,
         # ipc-reference.md row, own test file. Listed here because the
