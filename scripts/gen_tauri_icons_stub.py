@@ -781,6 +781,19 @@ def _linux_scripts_problems() -> list[str]:
     return problems
 
 
+def _transcribe_real_bundle_present() -> bool:
+    """True when a fetched native DLL bundle already fills the resource dir."""
+    try:
+        manifest = json.loads((PROJECT_ROOT / "scripts" / "transcribe-cpp-win64.json").read_text(encoding="utf-8"))
+        names = manifest["install_names"]
+    except (OSError, ValueError, KeyError, TypeError):
+        names = ["transcribe.dll"]
+    directory = TRANSCRIBE_CPP_STUB.parent
+    return any(
+        (directory / name).is_file() and (directory / name).stat().st_size >= MIN_REAL_BINARY_SIZE for name in names
+    )
+
+
 def generate(slim: bool = False) -> list[Path]:
     """Generate binary stubs. Returns the list of created file paths.
 
@@ -820,9 +833,15 @@ def generate(slim: bool = False) -> list[Path]:
         _write_stub_file_if_needed(path, platform, "native")
         created.append(path)
 
-    # 3. transcribe.cpp directory resource marker (never clobbers real DLLs).
-    _write_stub_file_if_needed(TRANSCRIBE_CPP_STUB, "unix", "runtime")
-    created.append(TRANSCRIBE_CPP_STUB)
+    # 3. transcribe.cpp directory resource marker. A real fetch stages DLLs
+    # into this directory; the checked-in STUB.txt must then be REMOVED, or
+    # CI's `--check || generate` idiom would re-add it and the bundle gate
+    # would refuse the installer 26 minutes later.
+    if _transcribe_real_bundle_present():
+        TRANSCRIBE_CPP_STUB.unlink(missing_ok=True)
+    else:
+        _write_stub_file_if_needed(TRANSCRIBE_CPP_STUB, "unix", "runtime")
+        created.append(TRANSCRIBE_CPP_STUB)
 
     return created
 
@@ -938,8 +957,12 @@ def check(slim: bool = False) -> int:
     here in milliseconds. ``slim=True`` checks only the slim-core set.
     """
     specs = _slim_stub_specs() if slim else _all_stub_specs()
+    real_runtime_bundle = _transcribe_real_bundle_present()
     problems: list[str] = []
     for path, platform, kind in specs:
+        if path == TRANSCRIBE_CPP_STUB and real_runtime_bundle:
+            # A real fetch removes the dev marker; its absence is success.
+            continue
         if not path.exists():
             problems.append(f"{path.relative_to(PROJECT_ROOT)} MISSING")
             continue

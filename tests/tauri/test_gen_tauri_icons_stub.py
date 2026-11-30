@@ -1281,3 +1281,21 @@ def test_tauri_conftest_stub_guard_covers_the_generator_registry() -> None:
         f"  only in the guard: {sorted(guard - registry)}\n"
         f"  only in the generator: {sorted(registry - guard)}"
     )
+
+
+def test_generate_removes_dev_stub_when_a_real_bundle_is_present() -> None:
+    """CI's `--check || generate` must not re-add STUB.txt beside real DLLs."""
+    directory = SRC_TAURI / "resources" / "transcribe-cpp"
+    directory.mkdir(parents=True, exist_ok=True)
+    real_dll = directory / "transcribe.dll"
+    real_dll.write_bytes(b"REAL NATIVE BINARY" * 64)
+    stub = directory / "STUB.txt"
+    stub.write_text("STUB_NOT_FOR_RELEASE\n", encoding="utf-8")
+    try:
+        assert _run().returncode == 0
+        assert not stub.exists(), "generate must remove the dev marker after a real fetch"
+        assert real_dll.read_bytes().startswith(b"REAL")
+        assert _run("--check").returncode == 0
+    finally:
+        real_dll.unlink(missing_ok=True)
+        _run()  # restore the clean-checkout stub for subsequent tests
