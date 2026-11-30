@@ -191,6 +191,22 @@ def test_check_scoped_fails_on_own_empty_key(manifest_path: Path) -> None:
     assert "linux-x86_64" in violations[0]
 
 
+def test_scoped_check_validates_every_binary_carrying_the_key(manifest_path: Path) -> None:
+    """A valid first entry must not mask a bad hash on a later binary."""
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    valid = "a" * 64
+    manifest["binaries"]["lausu-tauri.exe"]["sha256"]["windows-x86_64"] = valid
+    manifest["binaries"]["python-sidecar.exe"] = {
+        "sha256": {"windows-x86_64": "bad"},
+        "version": "1.0.0",
+        "min_proto_version": 1,
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    violations = utm.check_manifest(manifest_path, triple="x86_64-pc-windows-msvc")
+    assert any("python-sidecar.exe" in violation for violation in violations), violations
+
+
 def test_check_full_rejects_any_empty_key(manifest_path: Path) -> None:
     violations = utm.check_manifest(manifest_path)
     assert len(violations) == 5  # all five per-arch sub-keys are empty

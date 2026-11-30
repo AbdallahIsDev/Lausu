@@ -226,16 +226,20 @@ def check_manifest(manifest_path: Path, triple: str | None = None) -> list[str]:
     manifest = _load_manifest(manifest_path)
     if triple is not None:
         key = TRIPLE_TO_MANIFEST_KEY[triple]
+        found = False
         for name, entry in manifest["binaries"].items():
             sha = entry.get("sha256")
             if isinstance(sha, dict) and key in sha:
+                found = True
                 value = sha[key]
                 if not _HEX64.match(value):
                     violations.append(
                         f"{name}.sha256[{key}] invalid: {value!r} (expected non-empty 64-char lowercase hex)"
                     )
-                return violations
-        violations.append(f"no manifest entry declares sha256 sub-key {key!r}")
+                # Keep checking later binaries: the first valid entry must
+                # not mask a bad hash on another shipped binary.
+        if not found:
+            violations.append(f"no manifest entry declares sha256 sub-key {key!r}")
         return violations
     for name, entry in manifest["binaries"].items():
         sha = entry.get("sha256")
