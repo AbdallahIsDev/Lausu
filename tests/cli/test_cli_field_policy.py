@@ -230,9 +230,18 @@ class TestReadProjection:
         assert data == {"status": "idle", "xruns_since_start": 0}
         assert "loaded_via" not in ipc_server._dispatch({"type": "get_status", "data": {}}, role="cli")["data"]
 
-    def test_history_rows_are_projected_as_well_as_the_top_level(self, ipc_server):
+    def test_history_rows_are_projected_as_well_as_the_top_level(self, ipc_server, monkeypatch):
         # get_history answers with the row list itself; a row that names a
         # provider credential or the serving runtime must not survive that.
+        #
+        # The real history handler labels each row through
+        # ``internal_plugin_hook.plugin_display_name_for_model_label``, which
+        # memoises a module-level map. This test must not leave that warm for the
+        # next test in the session, so the slot is pinned and restored by
+        # monkeypatch rather than left to whoever runs after us.
+        from voice_typer.server import internal_plugin_hook as _hook
+
+        monkeypatch.setattr(_hook, "_DISPLAY_NAMES_BY_MODEL_LABEL", None, raising=False)
         ipc_server.service.get_history.return_value = [
             {"id": 1, "text": "hello", "model": "whisper", "loaded_via": "google", "cloud_api_key": "sk"}
         ]
