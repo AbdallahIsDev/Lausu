@@ -34,6 +34,20 @@ HOST_DISPATCHED_COMMANDS = frozenset(
 )
 
 
+CLI_ONLY_COMMANDS = frozenset(
+    {
+        # docs/cli-plan.md §5.0: the CLI credential's own commands. They are
+        # absent from the Rust renderer allowlist on purpose - the gate that
+        # bounds them is the Python ``_CLI_ALLOWED_COMMANDS`` set, and adding a
+        # `cli_*` name to allowed_commands() would hand a WebView a new command
+        # for no reason. Any future `cli_*` command must be listed here too.
+        "cli_gate_state": ("CLI credential only: read-only plugin-gate snapshot for `lausu`."),
+        "commit_dictation": ("CLI credential only: commit the active dictation; the renderer uses the toggle."),
+        "cli_retranslate": ("CLI credential only: History translation preview; no renderer caller yet."),
+    }
+)
+
+
 def _read_sidecar_cmds_module() -> str:
     """Concatenate sidecar_cmds.rs + sidecar_cmds/*.rs (EO-35 split)."""
     files = [SIDECAR_CMDS_RS] + sorted(SIDECAR_CMDS_DIR.glob("*.rs"))
@@ -121,14 +135,16 @@ def test_registry_minus_rust_equals_host_dispatched_delta() -> None:
     py = _python_registry_entries()
     rust = _rust_allowed_commands()
     extra = sorted(py - rust)
-    expected = sorted(HOST_DISPATCHED_COMMANDS)
+    expected = sorted(set(HOST_DISPATCHED_COMMANDS) | set(CLI_ONLY_COMMANDS))
     assert extra == expected, (
         f"Python registry − Rust allowlist drift.\n"
         f"  Unexpected registry-only: {sorted(set(extra) - set(expected))}\n"
-        f"  Missing (stale HOST_DISPATCHED_COMMANDS): "
+        f"  Missing (stale HOST_DISPATCHED_COMMANDS / CLI_ONLY_COMMANDS): "
         f"{sorted(set(expected) - set(extra))}\n"
         f"Every registry command must be EITHER in allowed_commands() "
-        f"(renderer-reachable) OR in HOST_DISPATCHED_COMMANDS."
+        f"(renderer-reachable), OR in HOST_DISPATCHED_COMMANDS (host "
+        f"dispatch), OR in CLI_ONLY_COMMANDS (the `lausu` credential). "
+        f"A new command needs one of the three, never none."
     )
 
 
@@ -141,13 +157,34 @@ def test_host_dispatched_commands_absent_from_rust_allowlist() -> None:
     )
 
 
+def test_cli_only_commands_absent_from_rust_allowlist() -> None:
+    """The CLI credential must stay the only way to reach a `cli_*` command.
+
+    Adding one to ``allowed_commands()`` would be a renderer capability grant,
+    which is exactly what the plan's least-privilege argument forbids: the CLI
+    is bounded by ``_CLI_ALLOWED_COMMANDS``, not by the renderer gate.
+    """
+    from voice_typer.server.ipc.registry import _CLI_ALLOWED_COMMANDS
+
+    rust = _rust_allowed_commands()
+    leaked = sorted(CLI_ONLY_COMMANDS & rust)
+    assert not leaked, f"CLI-only commands leaked into the Rust allowlist: {leaked}"
+    assert set(CLI_ONLY_COMMANDS) <= _CLI_ALLOWED_COMMANDS, (
+        "every CLI-only command must also sit in the Python CLI allowlist"
+    )
+    assert not (_CLI_ALLOWED_COMMANDS - set(_python_registry_entries())), (
+        "_CLI_ALLOWED_COMMANDS names a command the dispatcher cannot route"
+    )
+
+
 def test_count_invariant_registry_equals_rust_plus_host_delta() -> None:
     py = _python_registry_entries()
     rust = _rust_allowed_commands()
-    assert len(py) == len(rust) + len(HOST_DISPATCHED_COMMANDS), (
+    expected = len(rust) + len(HOST_DISPATCHED_COMMANDS) + len(CLI_ONLY_COMMANDS)
+    assert len(py) == expected, (
         f"Count invariant broken: registry={len(py)} "
         f"rust={len(rust)} host-delta={len(HOST_DISPATCHED_COMMANDS)} "
-        f"(expected {len(rust) + len(HOST_DISPATCHED_COMMANDS)})."
+        f"cli-only-delta={len(CLI_ONLY_COMMANDS)} (expected {expected})."
     )
 
 

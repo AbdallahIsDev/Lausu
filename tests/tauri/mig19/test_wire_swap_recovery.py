@@ -533,10 +533,7 @@ def test_python_sidecar_max_frame_bytes_constant_is_1_mib() -> None:
     from voice_typer.server.worker_client import _MAX_FRAME_BYTES as CLIENT_CAP
     from voice_typer.worker._ws_server import _MAX_FRAME_BYTES as SERVER_CAP
 
-    assert MAX_WS_FRAME_BYTES == 1024 * 1024, (
-        "MAX_WS_FRAME_BYTES must be 1 MiB (1048576), got "
-        f"{MAX_WS_FRAME_BYTES}"
-    )
+    assert MAX_WS_FRAME_BYTES == 1024 * 1024, f"MAX_WS_FRAME_BYTES must be 1 MiB (1048576), got {MAX_WS_FRAME_BYTES}"
     # Every transport must expose the SAME cap: a mismatch silently drops
     # frames the other side refuses to read.
     for name, cap in (
@@ -564,8 +561,22 @@ def test_sidecar_ws_imports_rate_limiter(sidecar_ws_source: str) -> None:
         "sidecar_ws.py must import _get_rate_limiter from ipc_server.py, "
         "the WS path reuses the TCP path's _RateLimiter (ADR-0019 port)"
     )
-    assert "from voice_typer.server.ipc_server import _get_rate_limiter" in sidecar_ws_source, (
-        "sidecar_ws.py must `from voice_typer.server.ipc_server import _get_rate_limiter`"
+    # The name must arrive from ``ipc_server`` (the shared re-export), never a
+    # private limiter of the WS layer's own. Matched on the import STATEMENT
+    # rather than on one exact spelling, because the repo's isort folds several
+    # names into a single ``import a, b`` line - a literal like
+    # ``"... import _get_rate_limiter"`` breaks on an unrelated name joining it.
+    imports_from_ipc_server = re.search(
+        # Indented on purpose: the WS layer imports the limiter lazily inside
+        # ``_make_dispatch``, which is where the role is known.
+        r"^\s*from voice_typer\.server\.ipc_server import [^\n]*\b_get_rate_limiter\b",
+        sidecar_ws_source,
+        re.MULTILINE,
+    )
+    assert imports_from_ipc_server, (
+        "the sidecar WS path must `from voice_typer.server.ipc_server import "
+        "_get_rate_limiter` (possibly alongside other names), so the WS and TCP "
+        "paths share one _RateLimiter (ADR-0019 port)"
     )
 
 

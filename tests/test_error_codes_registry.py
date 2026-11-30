@@ -78,6 +78,12 @@ LEGACY_ALIASES: dict[str, str] = {
     "disallowed_command": "",
     "disallowed_window": "",
     "sidecar_disconnected": "",
+    # CLI plan §5.1: bare codes that answer a `lausu` process. No renderer
+    # consumer exists, so there is nothing to namespace them onto yet.
+    "app_not_running": "",
+    "endpoint_stale": "",
+    "endpoint_forbidden": "",
+    "no_active_cycle": "",
     "not_found": "client.not_found",
     "translation_disk_space_insufficient": "server.translation_disk_space_insufficient",
     "translation_download_failed": "server.translation_download_failed",

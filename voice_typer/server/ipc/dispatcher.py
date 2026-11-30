@@ -5,10 +5,14 @@ from __future__ import annotations
 import threading
 import time
 import typing
+from typing import Any
 
 from voice_typer.server.asr_errors import ConsentRequiredError
+from voice_typer.server.cli_endpoint import ENDPOINT_FORBIDDEN, ROLE_HOST
 from voice_typer.server.handlers._log import log
+from voice_typer.server.ipc import cli_policy
 from voice_typer.server.ipc.registry import (
+    _CLI_ALLOWED_COMMANDS,
     _INSTANT_CONTROL_COMMANDS,
     _READONLY_COMMANDS,
     _SELF_SERIALIZED_COMMANDS,
@@ -34,11 +38,46 @@ _DISPATCH_LOCK_ACQUIRE_SLICE_S = 5.0
 _DISPATCH_LOCK_GIVE_UP_S = 12.0
 
 
+def _cli_denial(resp: dict, cmd_key: str) -> dict:
+    """The one error shape every CLI least-privilege refusal returns (§5.0)."""
+    denial: dict = dict(resp)
+    denial["type"] = "error"
+    denial["data"] = {
+        "code": ENDPOINT_FORBIDDEN,
+        "message": "this command is not available to lausu commands",
+        "command": cmd_key,
+    }
+    return denial
+
+
 class DispatcherMixin:
     """Command-dispatch methods for :class:`IPCServer`."""
 
-    def _dispatch(self, msg: dict) -> dict | None:
+    def _cli_allowlist_denial(self, cmd_key: str, resp: dict) -> dict | None:
+        """Refuse a command the CLI credential was not granted (§5.0).
+
+        ``None`` means "allowed". This is the ONLY place a CLI connection is
+        bounded by command NAME: the Rust ``allowed_commands()`` set gates the
+        renderer, and the host's own ``dispatch_inner`` path bypasses it, so a
+        raw loopback client would otherwise reach every handler in the registry.
+
+        What an allowed command may carry is a second, separate decision -
+        :mod:`voice_typer.server.ipc.cli_policy` narrows the fields of the
+        commands wide enough to write or read anything (``set_config``,
+        ``get_config``), because a same-user process that read the endpoint file
+        can speak this protocol directly and the CLI's own filters are bypassable.
+        """
+        if cmd_key in _CLI_ALLOWED_COMMANDS:
+            return None
+        return _cli_denial(resp, cmd_key)
+
+    def _dispatch(self, msg: dict, *, role: str = ROLE_HOST) -> dict | None:
         """Route a command and return the response dict.
+
+        *role* is the role the CONNECTION was authenticated as, bound by the
+        handshake and passed down by the transport; it is never read from the
+        frame itself, so a client cannot restate it. Only ``"host"`` skips the
+        CLI allowlist, which makes an unknown role the tightest one.
 
         Returns ``None`` for commands that send their response internally
         """
@@ -71,6 +110,25 @@ class DispatcherMixin:
             _corr_token = set_correlation_id(str(_req_id))
         #  (pyrefly): ``_COMMAND_REGISTRY`` is typed ``dict[str, str]``
         cmd_key = cmd if isinstance(cmd, str) else ""
+        # Least privilege first, BEFORE handler lookup: a refused command must
+        # not touch a handler, the dispatch lock, or the rate budget.
+        cli_dropped: list[str] = []
+        if role != ROLE_HOST:
+            # ``app`` lives on the server, not on this mixin, so it is read the
+            # way the rest of this file reads cross-mixin state. A missing app
+            # degrades to the CLOSED gate, which is the narrow answer.
+            cli_app: Any = getattr(self, "app", None)
+            denial = self._cli_allowlist_denial(cmd_key, resp)
+            if denial is not None:
+                log.warning("[IPC] refused %s for role=%s (not in the CLI allowlist)", cmd_key or "?", role)
+                return denial
+            # A `set_config` payload is field-wide, so the CLI's key allowlist is
+            # applied HERE rather than in the CLI process: the refused keys never
+            # reach validation or the writer, and they are folded back into the
+            # ack's `rejected` list so the answer is indistinguishable from an
+            # unknown key (§6.5).
+            if cmd_key == "set_config":
+                data, cli_dropped = cli_policy.narrow_config_update(cli_app, data)
         # resolve the handler via the class-level ``_COMMAND_REGISTRY``
         handler_name = self._COMMAND_REGISTRY.get(cmd_key)
         handler: CommandHandler | None = None
@@ -143,6 +201,14 @@ class DispatcherMixin:
         finally:
             if _corr_token is not None:
                 reset_correlation_id(_corr_token)
+
+        if role != ROLE_HOST and result is not None:
+            # Same reasoning on the read side: the fields a closed gate hides, and
+            # everything that is a secret or a trust decision, never leave the
+            # process through a CLI connection.
+            if cli_dropped:
+                result = cli_policy.merge_rejections(result, data, cli_dropped)
+            result = cli_policy.project_response(cmd_key, result, cli_app)
 
         # client can always read `resp.data` without a defensive guard.
         if result is not None:
@@ -229,9 +295,7 @@ class DispatcherMixin:
 
         return {"type": "result", "data": {"ok": True}}
 
-    def _handle_bubble_host_hidden(
-        self, data: object | None, resp: ResponseEnvelope
-    ) -> ResponseEnvelope:
+    def _handle_bubble_host_hidden(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope:
         """Host hid the bubble outside the backend; reconcile + re-assert."""
         bubble = getattr(self.app, "_waveform_bubble", None)
         note = getattr(bubble, "note_host_hidden", None)

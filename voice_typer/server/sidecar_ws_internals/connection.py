@@ -67,22 +67,89 @@ def _get_ws_connection_semaphore(server: IPCServer) -> asyncio.Semaphore:
     return sem
 
 
+def _cli_role() -> str:
+    from voice_typer.server import cli_endpoint
+
+    return cli_endpoint.ROLE_CLI
+
+
+def _connection_role(websocket) -> str:
+    """The role bound at auth time; an unlabelled connection is the pre-existing host.
+
+    ``_bind_role`` is the only writer and stores one of the two ``cli_endpoint.ROLE_*``
+    strings. A duck-typed stand-in that never went through the handshake has no
+    such string, so it reads back as host; but any *issued* value is returned as
+    written, so an unrecognised role keeps the tightest treatment it was given
+    downstream (``_dispatch`` bounds everything that is not host).
+    """
+    from voice_typer.server import cli_endpoint
+
+    bound = getattr(websocket, cli_endpoint.CONNECTION_ROLE_ATTR, None)
+    if isinstance(bound, str) and bound:
+        return bound
+    return cli_endpoint.ROLE_HOST
+
+
+def _connection_is_open(conn) -> bool:
+    """Whether *conn* is still usable, across the websockets implementations.
+
+    The asyncio ``ServerConnection`` the app actually serves with (13+) exposes
+    ``state`` and has no ``closed`` flag; the legacy protocol has ``closed``.
+    Read whichever is there, and treat an unreadable connection as open: for a
+    slot that admits exactly one holder, assuming "still busy" is the safe
+    answer, and a client that needs the slot can retry.
+    """
+    state = getattr(conn, "state", None)
+    if state is not None:
+        try:
+            return str(getattr(state, "name", state)).upper() not in ("CLOSED", "CLOSING")
+        except Exception:
+            return True
+    try:
+        return not bool(getattr(conn, "closed", False))
+    except Exception:
+        return True
+
+
+def _active_slot(role: str) -> str:
+    """Which server attribute holds the single connection for *role*.
+
+    Two slots, not one shared counter: the CLI plan (§5.0) needs a second
+    authenticated connection for ``lausu`` without weakening the invariant the
+    renderer relies on, and a second CLI connection buys nothing (one command
+    per connection), so each role keeps exactly one slot.
+    """
+    from voice_typer.server import cli_endpoint
+
+    return "_active_cli_connection" if role == cli_endpoint.ROLE_CLI else "_active_ws_connection"
+
+
 async def _check_duplicate_auth(websocket, server: IPCServer, peer) -> bool:
-    """enforce single-authenticated-connection invariant."""
+    """enforce single-authenticated-connection invariant, per role."""
+    role = _connection_role(websocket)
+    slot = _active_slot(role)
     with server._lock:
-        existing = getattr(server, "_active_ws_connection", None)
+        existing = getattr(server, slot, None)
     is_existing_open = False
     if existing is not None and existing is not websocket:
-        try:
-            is_existing_open = not bool(getattr(existing, "closed", True))
-        except Exception:
-            is_existing_open = False
+        if role == _cli_role():
+            is_existing_open = _connection_is_open(existing)
+        else:
+            # The host probe is deliberately untouched: its semantics are
+            # pinned by the connection-cap tests and bounded by the
+            # ``_MAX_WS_CONNECTIONS`` semaphore, and relaxing it is out of
+            # scope here. The CLI slot is new, so it is right from day one.
+            try:
+                is_existing_open = not bool(getattr(existing, "closed", True))
+            except Exception:
+                is_existing_open = False
     if is_existing_open:
         log.warning(
-            "[SIDECAR-WS] duplicate authenticated connection from %s, "
+            "[SIDECAR-WS] duplicate %s connection from %s, "
             "an existing authenticated connection is already active; "
             "rejecting new connection with 1008 to preserve the "
             "single-connection invariant",
+            role,
             peer,
         )
         # cannot crash the handler. C-WS-2 is satisfied either way —
@@ -93,7 +160,7 @@ async def _check_duplicate_auth(websocket, server: IPCServer, peer) -> bool:
                         "type": "error",
                         "data": {
                             "code": ErrorCodes.DUPLICATE_CONNECTION,
-                            "message": "another authenticated connection is already active",
+                            "message": f"another {role} connection is already active",
                         },
                     }
                 )
@@ -101,9 +168,10 @@ async def _check_duplicate_auth(websocket, server: IPCServer, peer) -> bool:
         with contextlib.suppress(Exception):
             await websocket.close(code=1008, reason="duplicate connection")
         return False
-    # Mark this as the active connection. Cleared in the ``finally``
+    # Mark this as the active connection for its role. Cleared in the
+    # ``finally`` block of the connection handler.
     with server._lock:
-        server._active_ws_connection = websocket
+        setattr(server, slot, websocket)
     return True
 
 

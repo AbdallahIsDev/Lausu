@@ -33,6 +33,17 @@ _HOST_ONLY_OR_HOST_DISPATCHED = frozenset(
     }
 )
 
+# The CLI credential's commands: registered in Python, absent from the Rust
+# renderer allowlist by design (docs/cli-plan.md §5.0). Counted in the same
+# invariant as the host-delta below.
+CLI_ONLY_COMMANDS = frozenset(
+    {
+        "cli_gate_state": ("CLI credential only: read-only plugin-gate snapshot."),
+        "commit_dictation": ("CLI credential only: commit the active dictation."),
+        "cli_retranslate": ("CLI credential only: History translation preview."),
+    }
+)
+
 
 def _read_sidecar_cmds_module() -> str:
     """Concatenate sidecar_cmds.rs + sidecar_cmds/*.rs (EO-35 split)."""
@@ -123,7 +134,7 @@ def test_command_registry_count_matches_rust_allowlist_with_host_delta() -> None
     """``len(registry) == len(rust) + len(host-only/host-dispatched)``."""
     rust = _allowed_commands_rust()
     registry = _command_registry_entries()
-    host_delta = set(_HOST_ONLY_OR_HOST_DISPATCHED)
+    host_delta = set(_HOST_ONLY_OR_HOST_DISPATCHED) | set(CLI_ONLY_COMMANDS)
 
     host_not_in_registry = sorted(host_delta - registry)
     assert not host_not_in_registry, (
@@ -189,19 +200,32 @@ def test_rust_allowlist_contains_key_commands() -> None:
 
 
 def test_host_delta_matches_ipc_reference_canonical_header() -> None:
-    """The host-dispatched set here must match the canonical doc header."""
+    """The host-dispatched set here must match the canonical doc header.
+
+    The header carries a third bucket since the CLI plan §5.0: `cli_*` commands
+    are registered in Python, absent from the Rust renderer allowlist, and
+    bounded by ``_CLI_ALLOWED_COMMANDS`` instead. A new command with no bucket
+    in this header fails here, which is the point.
+    """
     doc = (REPO_ROOT / "docs" / "ipc-reference.md").read_text(encoding="utf-8")
     m = re.search(
-        r"^## Commands \((\d+) total: (\d+) renderer-reachable \+ (\d+) host-dispatched: ([^)]*)\)",
+        r"^## Commands \((\d+) total: (\d+) renderer-reachable \+ (\d+) host-dispatched: ([^)]*?)"
+        r"(?: \+ (\d+) CLI-only: ([^)]*))?\)",
         doc,
         re.MULTILINE,
     )
     assert m is not None, "ipc-reference.md command-count header is missing/unparseable."
     total, renderer, host_count = (int(m.group(i)) for i in (1, 2, 3))
-    documented_host = {name.strip() for name in m.group(4).split(",")}
+    cli_count = int(m.group(5)) if m.group(5) else 0
+    documented_host = {name.strip() for name in m.group(4).split(",") if name.strip()}
+    documented_cli = {name.strip() for name in (m.group(6) or "").split(",") if name.strip()}
     assert documented_host == set(_HOST_ONLY_OR_HOST_DISPATCHED), (
         f"host-dispatched set drift: doc={sorted(documented_host)}, test={sorted(_HOST_ONLY_OR_HOST_DISPATCHED)}."
     )
+    assert documented_cli == set(CLI_ONLY_COMMANDS), (
+        f"CLI-only set drift: doc={sorted(documented_cli)}, test={sorted(CLI_ONLY_COMMANDS)}."
+    )
     assert host_count == len(documented_host)
+    assert cli_count == len(documented_cli) == len(CLI_ONLY_COMMANDS)
     assert renderer == len(_allowed_commands_rust())
-    assert total == renderer + host_count == len(_command_registry_entries())
+    assert total == renderer + host_count + cli_count == len(_command_registry_entries())

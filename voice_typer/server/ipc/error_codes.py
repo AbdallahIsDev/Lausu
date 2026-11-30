@@ -135,6 +135,15 @@ class LegacyErrorCodes:
     TRANSLATION_DISK_SPACE_INSUFFICIENT = "translation_disk_space_insufficient"
     TRANSLATION_DOWNLOAD_FAILED = "translation_download_failed"
 
+    # CLI transport codes (docs/cli-plan.md §5.1, stable). Emitted bare, on
+    # purpose: they answer a ``lausu`` process, never the renderer, so the TS
+    # ``ErrorCodes`` union has nothing to branch on. The allowlist gate in
+    # ``ipc/dispatcher.py`` emits ENDPOINT_FORBIDDEN.
+    APP_NOT_RUNNING = "app_not_running"
+    ENDPOINT_STALE = "endpoint_stale"
+    ENDPOINT_FORBIDDEN = "endpoint_forbidden"
+    NO_ACTIVE_CYCLE = "no_active_cycle"
+
 
 def _class_str_values(cls: type) -> frozenset[str]:
     """Derive a frozenset of all ``str`` class-attribute values from *cls*.

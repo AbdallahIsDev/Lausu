@@ -201,6 +201,15 @@ class LifecycleMixin:
         sufficient, the thread exits naturally on stdin EOF/OSError.
         """
         self._running = False
+        # CLI plan §5.0: take the CLI endpoint file out of service FIRST, so a
+        # `lausu` invocation started after this point never resolves a port that
+        # is about to close. Idempotent, and never fatal to the shutdown.
+        try:
+            from voice_typer.server import cli_endpoint
+
+            cli_endpoint.clear_endpoint()
+        except Exception:
+            log.debug("[IPC] cli endpoint unlink failed", exc_info=True)
         # Refresh the cached shutdown flag. ``stop()`` is the canonical
         self._cached_shutting_down = True
         # WS graceful-shutdown hook FIRST (see docstring): best-effort,

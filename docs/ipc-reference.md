@@ -42,7 +42,7 @@ host-dispatched / host-only set (`heartbeat`, `relaunch_ack`,
 `allowed_commands()` are host-internal (invoked by the Rust host via
 `dispatch_inner` or host-supervised shutdown), never by the renderer.
 
-## Commands (111 total: 106 renderer-reachable + 5 host-dispatched: shutdown, tray_click, heartbeat, relaunch_ack, bubble_host_hidden)
+## Commands (114 total: 106 renderer-reachable + 5 host-dispatched: shutdown, tray_click, heartbeat, relaunch_ack, bubble_host_hidden + 3 CLI-only: cli_gate_state, commit_dictation, cli_retranslate)
 
 Grouped by namespace. "✓" in the Allowlist column means the command is
 in `allowed_commands()` (renderer-reachable); "—" means host-dispatched
@@ -59,6 +59,29 @@ in `allowed_commands()` (renderer-reachable); "—" means host-dispatched
 | `relaunch_ack` | `_handle_relaunch_ack` | — | Host-dispatched PERF-005 relaunch ack (fire-and-forget). Kept out of the renderer allowlist so a compromised WebView cannot race the restart-wait event. |
 | `open_mic_settings` | `_handle_open_mic_settings` | ✓ | Opens the OS microphone-privacy settings page (the recovery path when the input device grant is missing). |
 | `set_config` | `_handle_set_config` | ✓ |  |
+
+### CLI (role=cli credential)
+
+Commands the `lausu` CLI calls over its own loopback WebSocket connection
+(`docs/cli-plan.md` §5.0). They are absent from `allowed_commands()` on purpose:
+the renderer has no reason to reach them, and it is the Python-side
+`_CLI_ALLOWED_COMMANDS` set in `ipc/registry.py` that bounds a CLI connection
+(the Rust allowlist gates the renderer only, and the host's `dispatch_inner`
+path bypasses it entirely).
+
+| Command | Handler | Allowlist | Notes |
+|---------|---------|-----------|-------|
+| `cli_gate_state` | `_handle_cli_gate_state` | — | Read-only plugin-gate snapshot the CLI asks the running app for on every command (§2.1 owner B); never cached CLI-side. Gate closed: no plugin field or name appears at all. No CLI command, flag or setting may write the gate. |
+| `commit_dictation` | `_handle_commit_dictation` | — | Stops the active dictation and keeps its result through the app's own stop delegate; refuses with `no_active_cycle` when idle and can never start a cycle (`toggle_dictation` stays unreachable, C-START-USER-1). Status only: transcript text never crosses the CLI (C-TRANS-1). |
+| `cli_retranslate` | `_handle_cli_retranslate` | — | Translation preview for one History row: computes the proposal, never writes (`saved: false`). Saving is the `history translate` command's own confirmed decision. |
+
+The CLI role is bounded by command name AND by field: `_CLI_ALLOWED_COMMANDS`
+decides which handlers it can reach at all, and `ipc/cli_policy.py` narrows the
+two commands wide enough to write or read anything (`set_config` keys,
+`get_config` / `get_status` / `get_model_status` / `get_download_queue` /
+`get_history` response fields). Both decisions run in `_dispatch` on the role the
+connection was authenticated as, so a raw frame cannot step around them. See
+SECURITY.md (SEC-021) for the boundary and `docs/cli-plan.md` §5.0 for the design.
 
 ### App control (toggle, undo, repaste, tray, force-cancel, restart/quit)
 

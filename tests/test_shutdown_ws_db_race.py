@@ -152,7 +152,10 @@ class TestDispatchEventCoordination:
         # Make ``server._dispatch`` block on an event so we can
         dispatch_unblock = threading.Event()
 
-        def _blocking_dispatch(msg):
+        def _blocking_dispatch(msg, *, role="host"):
+            # ``role`` matches the real ``_dispatch`` signature, which the WS
+            # layer now passes; without it this fake would die on a TypeError
+            # and the test would measure the wrong thing.
             dispatch_unblock.wait(timeout=5.0)
             return {"type": "ok"}
 
@@ -230,7 +233,10 @@ class TestDispatchEventCoordination:
             return {"type": "ok", "src": "b"}
 
         # Alternate between the two handlers based on msg marker.
-        def _router(msg):
+        # ``role`` is accepted because ``_make_dispatch`` passes the
+        # connection's role down to every real ``_dispatch`` call; a fake
+        # standing in for that method has to take it too.
+        def _router(msg, *, role="host"):
             if msg.get("marker") == "a":
                 return _blocking_dispatch_a(msg)
             return _blocking_dispatch_b(msg)

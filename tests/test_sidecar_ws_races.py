@@ -267,7 +267,11 @@ async def test_dispatch_pre_executor_toctou_recheck_rejects_when_flag_flips_afte
     # Track whether the handler was called. The pre-executor re-check
     dispatch_called: list[bool] = []
 
-    def _real_dispatch(msg):
+    def _real_dispatch(msg, *, role="host"):
+        # ``role`` is part of the real ``_dispatch`` signature now (the
+        # WS layer hands the connection's role down); the fake matches it
+        # so this stays "the handler was reachable" rather than
+        # "the call blew up on a TypeError and the test never noticed".
         dispatch_called.append(True)
         return {"type": "ok"}
 
