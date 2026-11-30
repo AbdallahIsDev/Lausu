@@ -163,9 +163,11 @@ def _schema_effective_max_payload_bytes(schema: Schema) -> int | None:
         cached_fp, cached_val = _MAX_PAYLOAD_BYTES_CACHE[key]
         if cached_fp == fingerprint:
             return cached_val
-    field_maxes = [
-        rule.get("max_payload_bytes") for rule in schema.values() if rule.get("max_payload_bytes") is not None
-    ]
+    field_maxes: list[int] = []
+    for rule in schema.values():
+        max_payload_bytes = rule.get("max_payload_bytes")
+        if isinstance(max_payload_bytes, int):
+            field_maxes.append(max_payload_bytes)
     value = min(field_maxes) if field_maxes else None
     _MAX_PAYLOAD_BYTES_CACHE[key] = (fingerprint, value)
     _MAX_PAYLOAD_BYTES_CACHE_SEEN.add(key)

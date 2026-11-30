@@ -300,7 +300,7 @@ def _windows_owner_is_current_user(path: Path) -> bool:
             self_sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p)).contents
         finally:
             kernel32.CloseHandle(process_token)
-        self_sid_text = to_sid_string(ctypes.c_void_p(self_sid))
+        self_sid_text = to_sid_string(ctypes.c_void_p(self_sid.value))
         if not self_sid_text:
             return False
 
@@ -338,7 +338,9 @@ def _windows_owner_is_current_user(path: Path) -> bool:
                     kernel32.LocalFree(security_descriptor)
         finally:
             kernel32.CloseHandle(handle)
-        return bool(owner_sid_text) and hmac.compare_digest(owner_sid_text, self_sid_text)
+        return (
+            owner_sid_text is not None and owner_sid_text != "" and hmac.compare_digest(owner_sid_text, self_sid_text)
+        )
     except Exception:
         log.debug("[CLI-ENDPOINT] the Windows endpoint ACL check could not run")
         return False
