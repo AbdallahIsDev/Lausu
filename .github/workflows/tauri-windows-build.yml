@@ -272,7 +272,7 @@ jobs:
         if: env.REUSE_SIDECAR_RUN_ID == ''
         uses: actions/upload-artifact@v6
         with:
-          name: windows-pybs-freeze-${{ matrix.arch }}
+          name: windows-pybs-freeze-sidecar-${{ matrix.arch }}
           path: pybs-freeze-${{ matrix.arch }}.txt
           if-no-files-found: error
 
@@ -585,7 +585,7 @@ jobs:
         if: env.REUSE_WORKER_RUN_ID == ''
         uses: actions/upload-artifact@v6
         with:
-          name: windows-pybs-freeze-${{ matrix.arch }}
+          name: windows-pybs-freeze-worker-${{ matrix.arch }}
           path: pybs-freeze-${{ matrix.arch }}.txt
           if-no-files-found: error
 
@@ -1022,7 +1022,8 @@ jobs:
           Write-Host "MSI: $($msi.FullName)"
           Write-Host "Standalone: $standalone"
           echo "nsis_path=$($nsis.FullName)" >> $env:GITHUB_OUTPUT
-          echo "msi_path=$($msi.FullName)" >> $env:GITHUB_OUTPUT
+          if ($msi) { echo "msi_path=$($msi.FullName)" >> $env:GITHUB_OUTPUT }
+          if ($standalone) { echo "standalone_path=$standalone" >> $env:GITHUB_OUTPUT }
 
       - name: Stage pack-compatibility metadata beside the installer
         shell: pwsh
@@ -1183,11 +1184,13 @@ jobs:
       - name: Sign standalone lausu-tauri.exe (optional — ADR-0020 §13.1)
         if: ${{ env.SIGN_ENABLED == 'true' && env.WIN_CSC_LINK != '' && env.WIN_CSC_KEY_PASSWORD != '' }}
         shell: pwsh
+        env:
+          STANDALONE_PATH: ${{ steps.artifacts.outputs.standalone_path }}
         run: |
-          $standalone = "src-tauri\target\${{ matrix.target }}\release\lausu-tauri.exe"
-          if (-not (Test-Path $standalone)) {
-            Write-Host "Standalone exe not found at $standalone — skipping standalone signing."
-            exit 0
+          $standalone = $env:STANDALONE_PATH
+          if (-not $standalone -or -not (Test-Path -LiteralPath $standalone)) {
+            Write-Error "Standalone exe not found at '$standalone'; sign=true needs it. Check the installer artifact locate step."
+            exit 1
           }
           $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
           [System.IO.File]::WriteAllBytes($pfxPath, [System.Convert]::FromBase64String($env:WIN_CSC_LINK))
@@ -1398,4 +1401,4 @@ jobs:
           subject-path: |
             ${{ steps.artifacts.outputs.nsis_path }}
             ${{ steps.artifacts.outputs.msi_path }}
-            src-tauri/target/${{ matrix.target }}/release/lausu-tauri.exe
+            ${{ steps.artifacts.outputs.standalone_path }}
