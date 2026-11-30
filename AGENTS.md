@@ -846,6 +846,13 @@ Rationale: Owner order 2026-11-29. The full suite costs ~25 minutes and is the o
 Applies to: All agents, all modes, all sub-agents.
 ```
 
+```
+C-TEST-20
+Rule: When widening a method's signature, `grep` for every assignment to that attribute on the test side (`_dispatch =`, `setattr(obj, "_dispatch", …)`, `SimpleNamespace(_dispatch=…)`) and update each fake in the SAME commit. A fake whose call now raises `TypeError` inside a layer that catches broadly can pass while measuring nothing.
+Rationale: Adding a `role=` kwarg to `IPCServer._dispatch` left hand-written WS fakes on the old single-arg signature. The sidecar layer folds any exception into an `internal_error` envelope, so one test failed on an unrelated in-flight count while another stayed green because its fake was never reached — both invisible at the call site (2026-11-29, CLI Phase -1).
+Applies to: All agents, all modes, all sub-agents.
+```
+
 ---
 
 ## Category: Code Style & Naming
