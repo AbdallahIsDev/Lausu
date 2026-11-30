@@ -167,7 +167,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Optional cheap retry path. NEVER force-push or delete a release;
       # a reused worker must come from this repo, a successful run, and
@@ -398,7 +398,7 @@ jobs:
       # Cache the expensive worker for cheap retries (7d).
       # NOTE: docs/code-notes/runtime-pack-workflow.md#retry
       - name: Upload worker binary
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: worker-exe-${{ matrix.triple }}
           path: |
@@ -418,7 +418,7 @@ jobs:
       labels: ${{ steps.scope.outputs.labels }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Resolve selected triples
         id: scope
@@ -512,7 +512,7 @@ jobs:
       PYBS_TRIPLE: ${{ matrix.triple }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -524,7 +524,7 @@ jobs:
       # the upload side means it can only be missing if the worker job failed,
       # and then this job would not have started).
       - name: Download the built worker
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: worker-exe-${{ matrix.triple }}
           path: src-tauri/bin
@@ -603,7 +603,7 @@ jobs:
           ls -lh "$ZIP_NAME"
 
       - name: Upload pack zip
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: runtime-pack-${{ matrix.triple }}
           path: ${{ env.ZIP_NAME }}
@@ -625,7 +625,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -633,7 +633,7 @@ jobs:
           python-version: "3.12"
 
       - name: Download all pack zips
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           pattern: runtime-pack-*
           path: dist
@@ -726,7 +726,7 @@ jobs:
 
       - name: Upload pack-manifest.json as a build artifact
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: pack-manifest
           path: dist/pack-manifest.json
@@ -749,7 +749,7 @@ jobs:
       APP_VERSION: ${{ inputs.app_version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -819,7 +819,7 @@ jobs:
 
       - name: Upload verification evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: pack-published-verification
           path: verification-output.txt
