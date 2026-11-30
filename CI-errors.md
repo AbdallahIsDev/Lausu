@@ -1,7 +1,7 @@
 # CI Errors
 
-> Generated: 2026-11-30T16:05:11Z
-> Data branch commit: `e50ba18`
+> Generated: 2026-11-30T16:46:12Z
+> Data branch commit: `3120216`
 
 ## Currently failing
 
@@ -567,14 +567,14 @@
 - Run: [46395366216](https://github.com/AbdallahIsDev/Lausu/actions/runs/46395366216) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `544b662` — docs(translation): record long-dictation truncation investigation and decision
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 27. CI error collector — failure
@@ -582,14 +582,14 @@
 - Run: [46395137431](https://github.com/AbdallahIsDev/Lausu/actions/runs/46395137431) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `544b662` — docs(translation): record long-dictation truncation investigation and decision
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 28. CI error collector — failure
@@ -597,14 +597,14 @@
 - Run: [46394673351](https://github.com/AbdallahIsDev/Lausu/actions/runs/46394673351) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `544b662` — docs(translation): record long-dictation truncation investigation and decision
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 29. CI error collector — failure
@@ -612,14 +612,14 @@
 - Run: [46346223046](https://github.com/AbdallahIsDev/Lausu/actions/runs/46346223046) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `544b662` — docs(translation): record long-dictation truncation investigation and decision
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 30. CI error collector — failure
@@ -1211,6 +1211,22 @@
 
 ### 1. CI error collector — failure
 
+- Run: [46457642102](https://github.com/AbdallahIsDev/Lausu/actions/runs/46457642102) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e50ba18` — fix(ci): harden standalone path, MSI output and freeze evidence names
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+- Fixed by: [46457728037](https://github.com/AbdallahIsDev/Lausu/actions/runs/46457728037) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. CI error collector — failure
+
 - Run: [46434326882](https://github.com/AbdallahIsDev/Lausu/actions/runs/46434326882) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e50ba18` — fix(ci): harden standalone path, MSI output and freeze evidence names
@@ -1225,7 +1241,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. CI error collector — failure
+### 3. CI error collector — failure
 
 - Run: [46395382833](https://github.com/AbdallahIsDev/Lausu/actions/runs/46395382833) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1241,7 +1257,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. CI error collector — failure
+### 4. CI error collector — failure
 
 - Run: [46328019926](https://github.com/AbdallahIsDev/Lausu/actions/runs/46328019926) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1257,7 +1273,7 @@
 (no job log available)
 ```
 
-### 4. CI error collector — failure
+### 5. CI error collector — failure
 
 - Run: [46319881268](https://github.com/AbdallahIsDev/Lausu/actions/runs/46319881268) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1273,7 +1289,7 @@
 (no job log available)
 ```
 
-### 5. CI error collector — failure
+### 6. CI error collector — failure
 
 - Run: [46315931206](https://github.com/AbdallahIsDev/Lausu/actions/runs/46315931206) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1289,7 +1305,7 @@
 (no job log available)
 ```
 
-### 6. CI error collector — failure
+### 7. CI error collector — failure
 
 - Run: [46310571319](https://github.com/AbdallahIsDev/Lausu/actions/runs/46310571319) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1305,7 +1321,7 @@
 (no job log available)
 ```
 
-### 7. CI error collector — failure
+### 8. CI error collector — failure
 
 - Run: [46309648578](https://github.com/AbdallahIsDev/Lausu/actions/runs/46309648578) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1321,7 +1337,7 @@
 (no job log available)
 ```
 
-### 8. CI error collector — failure
+### 9. CI error collector — failure
 
 - Run: [46309297333](https://github.com/AbdallahIsDev/Lausu/actions/runs/46309297333) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1337,7 +1353,7 @@
 (no job log available)
 ```
 
-### 9. CI error collector — failure
+### 10. CI error collector — failure
 
 - Run: [46294948027](https://github.com/AbdallahIsDev/Lausu/actions/runs/46294948027) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1353,7 +1369,7 @@
 (no job log available)
 ```
 
-### 10. runtime-pack-publish — failure
+### 11. runtime-pack-publish — failure
 
 - Run: [46278345033](https://github.com/AbdallahIsDev/Lausu/actions/runs/46278345033) (attempt 1)
 - Event: workflow_dispatch · Branch: main
@@ -1369,7 +1385,7 @@
 (no job log available)
 ```
 
-### 11. CI error collector — failure
+### 12. CI error collector — failure
 
 - Run: [46263430109](https://github.com/AbdallahIsDev/Lausu/actions/runs/46263430109) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1385,7 +1401,7 @@
 (no job log available)
 ```
 
-### 12. CI error collector — failure
+### 13. CI error collector — failure
 
 - Run: [46220938910](https://github.com/AbdallahIsDev/Lausu/actions/runs/46220938910) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -1401,7 +1417,7 @@
 (no job log available)
 ```
 
-### 13. CI error collector — failure
+### 14. CI error collector — failure
 
 - Run: [46220544212](https://github.com/AbdallahIsDev/Lausu/actions/runs/46220544212) (attempt 1)
 - Event: workflow_run · Branch: main
