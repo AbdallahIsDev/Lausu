@@ -108,3 +108,58 @@ A future agent asked "why does long dictation translation cut off?" should
 read this note, the history evidence above, and
 `tests/translation/test_translation_output_truncation.py` before changing any
 code.
+
+## Second incident — marker-instruction hijack (2026-11-30, row 587)
+
+History row 587, 13m24s, source 7,577 chars, delivered **94 chars / 17 words**:
+
+```
+2026-11-30 16:52:58 INFO [PLUGIN] delivered asr_chars=7577 output_chars=94 ... translated=True
+```
+
+The final text was:
+
+```
+Here are the elements with bracketed markers preserved exactly as written:
+
+0.0 12 12 12 12 12
+```
+
+This was not truncation. The source had 6 protected numbers (`0.0`, `12` ×5).
+The old prompt put the marker-preservation instruction **before** the
+translation instruction; a 2B model followed the first instruction and echoed
+the marker list. No sanity check existed, so that nonsense was delivered as a
+translation.
+
+Fix (same file family):
+- `prompt.py`: translation instruction comes first; the marker note is a
+  trailing suffix after the source.
+- `service.py`: `_plausible_translation()` rejects an answer that echoes the
+  preservation instruction or contains only numbers/markers. A rejected
+  answer is retried at smaller sentence-boundary groups (same bounded retry as
+  truncation); if it still fails, the complete original text is returned and
+  the user notice fires. Deliberately no length-ratio rule: terse correct
+  translations are legitimate.
+
+## Silence handling in the three transcription paths (investigated 2026-11-30)
+
+- **Local**: `vad_policy.decide_vad_filter()` only trims *edges*, and only for
+  2–30s recordings (`:92-94`). For a 5-minute recording it returns the audio
+  unchanged, with engine VAD enabled. The GGUF adapter
+  (`worker/asr_runner/engine.py:56-70`) ignores the `vad_filter` /
+  `speech_pad_ms` kwargs entirely — it calls the runner with the raw array.
+  Therefore **interior silence is NOT removed before local ASR today**, and
+  there is no 1–2s tail padding; `trim_edge_silence()` cuts to the last sample
+  above threshold.
+- **Cloud**: `cloud/_engine.py:152-179` sends the full array to the provider;
+  only empty audio and consent are checked locally. Provider-side VAD is the
+  only silence handling.
+- **Browser plugins**: the platform owns audio capture/silence; the app only
+  receives finished text. `deliver_transcription()` passes text to the local
+  translator; empty/whitespace text is returned unchanged by `translate_text`.
+  Silence cannot reach the translation model as audio. The failures above came
+  from model behaviour on the text, not from silence.
+
+Removing interior silence with a 1–2s tail pad is a separate feature request,
+not part of these fixes. Any implementation must keep E2E delivery contracts
+and add tests for boundary words before changing `vad_policy`.
