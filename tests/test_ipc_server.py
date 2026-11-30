@@ -2060,14 +2060,17 @@ class TestRegistryExtraction:
         assert registry._COMMAND_REGISTRY["cancel_cuda_download"] == "_handle_cancel_cuda_download"
         assert registry._COMMAND_REGISTRY["cancel_offline_pack_download"] == "_handle_cancel_offline_pack_download"
         assert registry._COMMAND_REGISTRY["ack_cuda_activation"] == "_handle_ack_cuda_activation"
-        assert len(registry._COMMAND_REGISTRY) == 111, (
-            f"registry._COMMAND_REGISTRY must contain 110 entries "
-            f"(105 forwarded in the Rust allowlist + shutdown + "
-            f"tray_click + bubble_host_hidden host-dispatched + heartbeat + "
-            f"relaunch_ack host-dispatched); got "
+        assert len(registry._COMMAND_REGISTRY) == 114, (
+            f"registry._COMMAND_REGISTRY must contain 114 entries "
+            f"(106 forwarded in the Rust allowlist + 5 host-dispatched: "
+            f"shutdown, tray_click, bubble_host_hidden, heartbeat, relaunch_ack "
+            f"+ 3 CLI-only: cli_gate_state, commit_dictation, cli_retranslate, "
+            f"which are absent from the Rust set on purpose and gated by "
+            f"_CLI_ALLOWED_COMMANDS instead); got "
             f"{len(registry._COMMAND_REGISTRY)}. "
             f"If the count drifted, update this test together with the "
-            f"registry + the TS/Rust allowlists."
+            f"registry + the TS/Rust allowlists + the count in SECURITY.md / "
+            f"docs/ipc-reference.md / CONTRIBUTING.md / docs/ARCHITECTURE.md."
         )
 
     def test_python_only_commands_unchanged(self) -> None:
@@ -2129,6 +2132,9 @@ class TestRegistryExtraction:
                 "screenshot_get_status",
                 # GPU capability probe: OS/DLL reads only, no persistence.
                 "get_gpu_capability",
+                # CLI plan §5.0: env-flag + plugins_dir() probe + reads of
+                # already-computed app state, so it may run off the lock.
+                "cli_gate_state",
             }
         )
         assert expected == registry._READONLY_COMMANDS, (
