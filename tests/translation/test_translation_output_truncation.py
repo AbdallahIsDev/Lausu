@@ -158,3 +158,50 @@ def test_finish_reason_stop_with_full_output_tokens_is_not_truncated(
 
     assert svc.translate_text(source, _config(), "en", "ar") == "DONE"
     assert len(calls) == 1
+
+
+DEGENERATE = (
+    "Here are the elements with bracketed markers preserved exactly as written:\n\n⟦VT0⟧ ⟦VT1⟧ ⟦VT2⟧ ⟦VT3⟧ ⟦VT4⟧ ⟦VT5⟧"
+)
+
+
+def test_prompt_puts_translation_instruction_before_marker_list() -> None:
+    from voice_typer.server.translation.prompt import build_user_prompt
+
+    prompt = build_user_prompt("نص تجريبي", "en", "", ("⟦VT0⟧", "⟦VT1⟧"))
+    assert prompt.startswith("Translate the following text into English")
+    assert prompt.index("Translate the following text") < prompt.index("⟦VT0⟧")
+    assert "نص تجريبي" in prompt
+
+
+def test_marker_only_model_output_is_retried_and_not_delivered(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The 13m24s case: model echoed the marker list instead of translating."""
+    source = "هذه جملة عربية طويلة فيها 12 و0.0 وتفاصيل كثيرة جدا. " * 20
+    responses = [_answer(DEGENERATE)]
+    protected, _spans = protect_spans(source)
+    groups = chunking.group_chunks(protected, svc.SAFE_INPUT_TOKENS // 2)
+    responses.extend(_answer(f"TRANSLATED_{i + 1}") for i in range(len(groups)))
+    calls, _payloads = _patch(monkeypatch, tmp_path, responses)
+
+    result = svc.translate_text(source, _config(), "en", "ar")
+
+    assert len(calls) > 1
+    assert "bracketed markers" not in result
+    assert result.startswith("TRANSLATED_")
+
+
+def test_persistent_marker_only_output_fails_closed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Never deliver a nonsense 17-word 'translation' of a long dictation."""
+    published: list[dict[str, Any]] = []
+    monkeypatch.setattr(event_bus, "publish", lambda event: published.append(event) or True)
+    source = "هذه جملة عربية طويلة فيها 12 و0.0 وتفاصيل كثيرة جدا. " * 20
+    _calls, _payloads = _patch(monkeypatch, tmp_path, [_answer(DEGENERATE)])
+
+    assert svc.translate_text(source, _config(), "en", "ar") == source
+    assert published
+
+
+def test_short_legitimate_translation_is_not_rejected(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls, _payloads = _patch(monkeypatch, tmp_path, [_answer("OK")])
+    assert svc.translate_text("نص قصير.", _config(), "en", "ar") == "OK"
+    assert len(calls) == 1

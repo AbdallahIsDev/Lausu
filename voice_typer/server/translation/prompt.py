@@ -21,10 +21,10 @@ _PROMPT_PREFIX = (
 )
 
 _GLOSSARY_HEADER = "Reference the following translations:"
-_PRESERVE_HEADER = (
-    "Keep the bracketed markers below EXACTLY as written; they are protected "
-    "URLs, emails, code or numbers, not text to translate:"
-)
+# The marker note is a SUFFIX, not a header: a tiny model once treated the
+# header as the task and answered with the marker list instead of translating
+# a 13-minute dictation (history row 587, 2026-11-30).
+_PRESERVE_SUFFIX = "\n\nPreserve these exact tokens in the output: "
 _BACKTICK_PIN = re.compile(r"^`(.+?)`\s+translates to\s+`(.+?)`$", re.IGNORECASE)
 _SIMPLE_PIN = re.compile(r"^(.+?)\s*(?:=>|->)\s*(.+)$")
 _ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]")
@@ -105,8 +105,6 @@ def _prompt_shell(lang: str, glossary_raw: str, markers: tuple[str, ...]) -> str
     if pins:
         glossary_lines = "\n".join(f"`{source}` translates to `{target_text}`" for source, target_text in pins)
         blocks.append(f"{_GLOSSARY_HEADER}\n{glossary_lines}")
-    if markers:
-        blocks.append(f"{_PRESERVE_HEADER}\n" + " ".join(markers))
     blocks.append(_PROMPT_PREFIX.format(lang=lang))
     return "\n\n".join(blocks)
 
@@ -125,7 +123,10 @@ def build_user_prompt(
     prompt shape.
     """
     target = TRANSLATION_TARGETS.get(normalize_language_code(target_code), target_code)
-    return _prompt_shell(target, glossary_raw, tuple(markers)) + text.strip()
+    rendered = _prompt_shell(target, glossary_raw, tuple(markers)) + text.strip()
+    if markers:
+        rendered += _PRESERVE_SUFFIX + " ".join(markers)
+    return rendered
 
 
 def detect_source_language(text: str) -> LanguageDetection:

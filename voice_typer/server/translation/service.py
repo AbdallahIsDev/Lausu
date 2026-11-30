@@ -16,6 +16,7 @@ import atexit
 import contextlib
 import json
 import logging
+import re
 import threading
 import weakref
 from pathlib import Path
@@ -54,6 +55,29 @@ _REQUEST_TIMEOUT_S = 120.0
 # output cap after that is a real failure, not something to deliver cut off.
 _MAX_TRUNCATION_RETRIES = 3
 _MIN_RETRY_INPUT_TOKENS = 256
+# A 2B local model can latch onto the marker-preservation suffix and answer
+# with the marker list instead of translating. Treat that as a failed decode.
+_SUSPICIOUS_OUTPUT_PHRASES = (
+    "bracketed markers",
+    "preserve these exact tokens",
+    "here are the elements",
+)
+_MARKERS_ONLY_RE = re.compile(r"^(?:\s|\d|[.,:;]|⟦VT\d+⟧)+$")
+
+
+def _plausible_translation(result: str) -> bool:
+    """Cheap sanity check before a model answer becomes a delivered dictation.
+
+    Length ratios are NOT used: a terse but correct translation is legitimate,
+    and test doubles / real short answers would be rejected. The failure mode
+    observed in history row 587 has a distinct signature: the model echoes the
+    marker-preservation instruction or returns only the protected numbers.
+    """
+    stripped = result.strip()
+    if not stripped or _MARKERS_ONLY_RE.match(stripped):
+        return False
+    lowered = stripped.lower()
+    return not any(phrase in lowered for phrase in _SUSPICIOUS_OUTPUT_PHRASES)
 
 
 class TranslationError(RuntimeError):
@@ -366,6 +390,35 @@ class TranslationService:
         self._lock.release()
         return False
 
+    def _retry_smaller(
+        self,
+        group: str,
+        spans: list[tuple[str, str]],
+        target: str,
+        cancel_event: threading.Event | None,
+        max_tokens: int,
+        depth: int,
+        reason: str,
+    ) -> str:
+        """Split a rejected group at sentence boundaries and translate again."""
+        if depth >= _MAX_TRUNCATION_RETRIES:
+            raise TranslationError(f"{reason} after {depth} retries (input budget {max_tokens} tokens)")
+        next_budget = max(_MIN_RETRY_INPUT_TOKENS, max_tokens // 2)
+        sub_groups = group_chunks(group, next_budget)
+        log.warning(
+            "[TRANSLATE] %s for %d chars; splitting into %d groups (retry %d/%d, input budget %d tokens)",
+            reason,
+            len(group),
+            len(sub_groups),
+            depth + 1,
+            _MAX_TRUNCATION_RETRIES,
+            next_budget,
+        )
+        results = [
+            self._translate_group(sub, spans, target, cancel_event, next_budget, depth + 1) for sub in sub_groups
+        ]
+        return join_translations(sub_groups, results)
+
     def _translate_group(
         self,
         group: str,
@@ -375,13 +428,12 @@ class TranslationService:
         max_tokens: int,
         depth: int = 0,
     ) -> str:
-        """Translate one group, splitting again if the OUTPUT cap truncates it.
+        """Translate one group; retry with smaller groups on a bad model answer.
 
-        Group chunking bounds the INPUT. A long Arabic paragraph can still
-        produce more English than ``MAX_OUTPUT_TOKENS``; llama.cpp reports
-        ``finish_reason == "length"`` and the old code delivered that partial
-        text as if complete. Each retry halves the input budget at sentence
-        boundaries, preserving the glossary and protected spans.
+        Group chunking bounds the INPUT. Two model failures are handled here:
+        ``finish_reason == "length"`` (truncated answer) and a degenerate
+        answer that echoes the marker-preservation instruction instead of
+        translating. Neither is ever delivered as a final dictation.
         """
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled before group")
@@ -389,30 +441,16 @@ class TranslationService:
         prompt = build_user_prompt(group, target, self.glossary, tuple(marker for marker, _ in group_spans))
         try:
             translated = self._complete(prompt, cancel_event=cancel_event)
-        except TranslationOutputTruncatedError as exc:
-            if depth >= _MAX_TRUNCATION_RETRIES:
-                raise TranslationError(
-                    f"translation output still truncated after {depth} retries (input budget {max_tokens} tokens)"
-                ) from exc
-            next_budget = max(_MIN_RETRY_INPUT_TOKENS, max_tokens // 2)
-            sub_groups = group_chunks(group, next_budget)
-            log.warning(
-                "[TRANSLATE] output cap hit for %d chars; splitting into %d groups "
-                "(retry %d/%d, input budget %d tokens)",
-                len(group),
-                len(sub_groups),
-                depth + 1,
-                _MAX_TRUNCATION_RETRIES,
-                next_budget,
-            )
-            results = [
-                self._translate_group(sub, spans, target, cancel_event, next_budget, depth + 1) for sub in sub_groups
-            ]
-            return join_translations(sub_groups, results)
+        except TranslationOutputTruncatedError:
+            return self._retry_smaller(group, spans, target, cancel_event, max_tokens, depth, "output cap hit")
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled after a group answered")
         if not translated:
             raise TranslationError("translation chunk response was empty")
+        if not _plausible_translation(translated):
+            return self._retry_smaller(
+                group, spans, target, cancel_event, max_tokens, depth, "implausible model output"
+            )
         return restore_spans(translated, group_spans)
 
     def _translate_groups(

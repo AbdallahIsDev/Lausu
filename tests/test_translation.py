@@ -168,9 +168,7 @@ def test_translate_text_calls_llama_server_with_greedy_template_payload(
         translation_glossary="hero section => الهيرو سكشن",
         language="ar",
     )
-    result = translation_service.translate_text(
-        "الملف اللي بعتهولي امبارح مش بيفتح", config, "en", "ar"
-    )
+    result = translation_service.translate_text("الملف اللي بعتهولي امبارح مش بيفتح", config, "en", "ar")
 
     assert result == "the file you sent me"
     assert captured["url"].endswith("/v1/chat/completions")
@@ -190,19 +188,12 @@ def test_catalogue_filename_matches_hf_repo_artifact() -> None:
     assert TRANSLATION_MODEL_FILENAME == "Index-Translate-2B.Q4_K_M.gguf"
 
 
-def test_model_resolves_from_shared_hf_hub_cache(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_model_resolves_from_shared_hf_hub_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """ADR-0030 storage: shared hub first, never an Ollama folder."""
     from voice_typer.server.translation import paths as tp
 
     hub = tmp_path / "hub"
-    snapshot = (
-        hub
-        / "models--IndexTeam--Index-Translate-2B-GGUF"
-        / "snapshots"
-        / "deadbeef"
-    )
+    snapshot = hub / "models--IndexTeam--Index-Translate-2B-GGUF" / "snapshots" / "deadbeef"
     snapshot.mkdir(parents=True)
     model = snapshot / INDEX_TRANSLATE_Q4.filename
     model.write_bytes(b"gguf")
@@ -216,9 +207,7 @@ def test_model_resolves_from_shared_hf_hub_cache(
     assert tp.model_is_available(INDEX_TRANSLATE_Q4, config) is True
 
 
-def test_runtime_prefers_installer_bundle_over_app_data(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_runtime_prefers_installer_bundle_over_app_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The runtime comes from the shipped bundle, not a D: dev directory."""
     from voice_typer.server.translation import paths as tp
 
@@ -250,7 +239,10 @@ def test_translation_stage_records_original_text_in_context() -> None:
             return "the file you sent me"
 
     ctx = PipelineContext(
-        cycle_id="c1", audio=None, app=SimpleNamespace(), pipeline=_Pipeline()  # type: ignore[arg-type]
+        cycle_id="c1",
+        audio=None,
+        app=SimpleNamespace(),
+        pipeline=_Pipeline(),  # type: ignore[arg-type]
     )
     stage = TranslationStage()
     result = stage.run("الملف اللي بعتهولي", ctx)
@@ -315,9 +307,7 @@ def test_plugin_delivery_translates_before_paste_and_stores_original(
     assert stored["original_text"] == "النص الأصلي"
 
 
-def test_translation_download_uses_shared_hf_cache(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_translation_download_uses_shared_hf_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Download goes through hf_hub_download with no cache_dir override."""
     from voice_typer.server.translation import download as td
 
@@ -349,9 +339,7 @@ def test_translation_download_uses_shared_hf_cache(
     monkeypatch.setattr("huggingface_hub.hf_hub_download", _FakeHub.hf_hub_download)
     monkeypatch.setattr(td, "ensure_hf_env", lambda: None)
 
-    ok, reason, _ = td.download_translation_weights(
-        spec, config=SimpleNamespace(huggingface_consent=True), force=False
-    )
+    ok, reason, _ = td.download_translation_weights(spec, config=SimpleNamespace(huggingface_consent=True), force=False)
     assert ok is True, reason
     assert calls[0]["repo_id"] == spec.repo_id
     assert calls[0]["filename"] == spec.filename
@@ -368,8 +356,7 @@ class TestProtectedSpans:
         )
 
         source = (
-            "ابعت الرسالة لـ ada@example.com على https://example.com/v2?x=1 "
-            "واستخدم `client_id` ثم AT-X19 و 42 كيلو"
+            "ابعت الرسالة لـ ada@example.com على https://example.com/v2?x=1 واستخدم `client_id` ثم AT-X19 و 42 كيلو"
         )
         protected, spans = protect_spans(source)
         assert len(spans) >= 4
@@ -380,9 +367,9 @@ class TestProtectedSpans:
 
     def test_prompt_names_markers_only_when_present(self) -> None:
         plain = build_user_prompt("النص", "en")
-        assert "Keep the bracketed markers" not in plain
+        assert "Preserve these exact tokens" not in plain
         marked = build_user_prompt("\u27e6VT0\u27e7", "en", markers=("\u27e6VT0\u27e7",))
-        assert "Keep the bracketed markers" in marked
+        assert "Preserve these exact tokens" in marked
         assert "\u27e6VT0\u27e7" in marked
 
     def test_detection_ignores_urls_emails_and_numbers(self) -> None:
@@ -419,13 +406,9 @@ class TestFailureNotification:
         published: list[dict] = []
         monkeypatch.setattr(event_bus, "publish", lambda event: published.append(event) or True)
         monkeypatch.setattr(svc, "work_dir", lambda: tmp_path)
-        monkeypatch.setattr(
-            svc, "resolve_runtime_path", lambda _config: tmp_path / "llama-server.exe"
-        )
+        monkeypatch.setattr(svc, "resolve_runtime_path", lambda _config: tmp_path / "llama-server.exe")
         monkeypatch.setattr(svc, "resolve_model_path", lambda _config: tmp_path / "model.gguf")
-        monkeypatch.setattr(
-            svc.RuntimeServer, "start", lambda *_a, **_k: _FakeRuntime()
-        )
+        monkeypatch.setattr(svc.RuntimeServer, "start", lambda *_a, **_k: _FakeRuntime())
 
         def _raise(_request: object, timeout: float) -> object:
             raise URLError("boom")
@@ -452,9 +435,7 @@ class TestFailureNotification:
         published: list[dict] = []
         monkeypatch.setattr(event_bus, "publish", lambda event: published.append(event) or True)
         monkeypatch.setattr(svc, "work_dir", lambda: tmp_path)
-        monkeypatch.setattr(
-            svc, "resolve_runtime_path", lambda _config: tmp_path / "llama-server.exe"
-        )
+        monkeypatch.setattr(svc, "resolve_runtime_path", lambda _config: tmp_path / "llama-server.exe")
         monkeypatch.setattr(svc, "resolve_model_path", lambda _config: tmp_path / "model.gguf")
         monkeypatch.setattr(svc.RuntimeServer, "start", lambda *_a, **_k: _FakeRuntime())
 
@@ -471,18 +452,14 @@ class TestFailureNotification:
         monkeypatch.setattr(
             svc,
             "urlopen",
-            lambda _request, timeout: _FakeResponse(
-                {"choices": [{"message": {"content": "ok"}}]}
-            ),
+            lambda _request, timeout: _FakeResponse({"choices": [{"message": {"content": "ok"}}]}),
         )
         assert svc.translate_text(source, self._config(), "en", "ar") == "ok"
         monkeypatch.setattr(svc, "urlopen", _raise)
         svc.translate_text(source, self._config(), "en", "ar")
         assert len([e for e in published if e.get("type") == "notification"]) == 2
 
-    def test_no_notification_when_translation_is_skipped(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_no_notification_when_translation_is_skipped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from voice_typer.server import event_bus
         from voice_typer.server.translation import service as svc
 
@@ -497,9 +474,7 @@ class TestFailureNotification:
 class TestSameLanguageSkip:
     """The user's opening scenario: no model request when source == target."""
 
-    def test_same_language_never_calls_the_model(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_same_language_never_calls_the_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from voice_typer.server.translation import service as svc
 
         def _fail_start(*_a: object, **_k: object) -> object:
@@ -522,17 +497,16 @@ class TestAuditFixes:
         assert result.code == ""
         assert result.mixed is False
 
-    def test_translate_text_accepts_optional_app_without_behavior_change(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_translate_text_accepts_optional_app_without_behavior_change(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from voice_typer.server.translation import service as svc
 
         app = SimpleNamespace()
         # Same-language skip with an app supplied must still skip and never
         # touch the tray (no failure happened).
-        assert svc.translate_text(
-            "الملف موجود", SimpleNamespace(translation_enabled=True), "ar", "ar", app=app
-        ) == "الملف موجود"
+        assert (
+            svc.translate_text("الملف موجود", SimpleNamespace(translation_enabled=True), "ar", "ar", app=app)
+            == "الملف موجود"
+        )
 
     def test_stop_waits_for_inflight_request(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """A config swap mid-request must not tear down the live runtime."""
@@ -553,9 +527,7 @@ class TestAuditFixes:
         monkeypatch.setattr(svc.TranslationService, "_complete_locked", _blocking_complete)
         monkeypatch.setattr(svc, "resolve_runtime_path", lambda _c: tmp_path / "llama-server.exe")
         monkeypatch.setattr(svc, "resolve_model_path", lambda _c: tmp_path / "model.gguf")
-        monkeypatch.setattr(
-            svc.RuntimeServer, "start", lambda *_a, **_k: _FakeRuntime()
-        )
+        monkeypatch.setattr(svc.RuntimeServer, "start", lambda *_a, **_k: _FakeRuntime())
         config = SimpleNamespace(
             translation_enabled=True,
             translation_model="index-translate-2b-q4-k-m",
