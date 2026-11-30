@@ -47,9 +47,11 @@ are added or removed. The full command / event surface is documented in
 > former TypeScript `ALLOWED_COMMANDS` Set is deleted with predecessor
 > main. The remaining two-way contract is: Python
 > `_COMMAND_REGISTRY` (`voice_typer/server/ipc/registry.py`,
-> re-exported by `ipc_server.py`) registers **111** handlers; the Rust
-> renderer allowlist exposes **106** of them. Five registry commands are
-> intentionally absent from the Rust allowlist:
+> re-exported by `ipc_server.py`) registers **114** handlers; the Rust
+> renderer allowlist exposes **106** of them. Eight registry commands are
+> intentionally absent from it: five because the host dispatches them itself,
+> and three (`cli_gate_state`, `commit_dictation`, `cli_retranslate`) because
+> only the `lausu` CLI credential may call them (SEC-021):
 >
 > - `tray_click` — Rust tray handler invokes via `dispatch_inner`
 >   (bypasses the renderer gate).
@@ -66,7 +68,10 @@ are added or removed. The full command / event surface is documented in
 > The +5 host-delta is asserted by
 > `tests/test_ipc_command_parity.py::HOST_DISPATCHED_COMMANDS` and
 > mirrored in `_HOST_ONLY_OR_HOST_DISPATCHED` in
-> `tests/test_security_doc_command_count.py`.
+> `tests/test_security_doc_command_count.py`; the +3 CLI-only delta is
+> asserted by `CLI_ONLY_COMMANDS` in both files and by
+> `test_cli_only_commands_absent_from_rust_allowlist`, which also refuses a
+> `cli_*` name that ever appears in `allowed_commands()`.
 
 ### Secret Redaction (SEC-003)
 
@@ -119,9 +124,53 @@ SEC-018 model:
    `shell:allow-spawn` to the sidecar binary and enforces the Rust
    `allowed_commands()` lateral boundary (SEC-019).
 
-The WS server only accepts a single authenticated connection at a time;
-any second connection that completes the handshake before the first
-drops is rejected (ADR-0020 §6.4).
+The WS server accepts a single authenticated **host** connection at a
+time; any second host-role connection that completes the handshake before
+the first drops is rejected (ADR-0020 §6.4). The one exception is the
+`lausu` CLI credential (SEC-021 below), which holds one further slot and is
+bounded by its own allowlist and rate budget.
+
+### CLI Endpoint Credential (SEC-021)
+
+`lausu` commands reach the running app over a second, narrower WS connection
+(`docs/cli-plan.md` §5.0). This is a deliberate *reduction* of the SEC-019
+boundary, not an extension of it:
+
+- **Discovery.** After the loopback bind, the sidecar publishes
+  `<config>/run/cli-endpoint.json` (`{"port", "pid", "credential_id",
+  "protocol", "role", "written_at"}`) with owner-only permissions
+  (`0600` / Windows DACL) and unlinks it at graceful shutdown. A dead PID or
+  a refused handshake is answered as "not running" — never a hang, and never
+  a retry with a stale credential.
+- **Credential.** The CLI authenticates with a per-spawn opaque
+  `credential_id` and is bound to `role=cli` on the connection object. The
+  GUI bearer token is never exposed to the CLI process, and a command frame
+  cannot restate or upgrade the role it was authenticated as. A refused CLI
+  credential is answered exactly like a refused bearer token (close `1008`,
+  same log line), so a probe cannot tell which half it got right.
+- **Command gate.** `_dispatch` bounds a non-host role by
+  `_CLI_ALLOWED_COMMANDS` (`voice_typer/server/ipc/registry.py`) BEFORE
+  handler lookup, so a refused command touches no handler, no dispatch lock
+  and no rate budget. The recording, history-clearing, mic-opening, gate and
+  host-supervised commands are outside that set (`endpoint_forbidden`).
+- **Field gate.** Because `set_config` can write anything and `get_config`
+  can read anything, the same role also narrows their *fields*
+  (`voice_typer/server/ipc/cli_policy.py`): a CLI write is limited to the
+  seven General/translation/microphone keys (plus the two shared plugin
+  settings while the app's own plugin gate is open), and the plugin gate
+  itself is never writable — a refused key is answered exactly like an
+  unknown one, so the CLI is not an oracle for the config schema. CLI reads
+  are projected through the same policy: no credential, provider endpoint,
+  trust decision or (while the gate is closed) plugin/internal field crosses
+  the socket, in nested rows as well as at the top level.
+- **Budget.** The role carries its own rate budget, separate from the
+  renderer's, so a looping agent cannot crowd out the GUI; one command per
+  connection, and the single CLI slot is released when the socket closes.
+
+Threat model: a **same-user local process** that read the endpoint file and
+speaks the protocol by hand. Loopback only, no listener added, no new egress;
+the policy exists to keep that process from reaching what the CLI itself is
+never offered.
 
 ## Known Limitations
 
