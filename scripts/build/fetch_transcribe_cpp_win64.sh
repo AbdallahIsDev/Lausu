@@ -6,6 +6,19 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MANIFEST="$ROOT/scripts/transcribe-cpp-win64.json"
+ARCHIVE_SOURCE=""
+INSTALL_DIR_OVERRIDE=""
+
+# Optional offline seams for the local harness. Both keep the size + SHA-256
+# gates: a fake archive must still match the manifest it came with.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --manifest) MANIFEST="$2"; shift 2 ;;
+    --archive) ARCHIVE_SOURCE="$2"; shift 2 ;;
+    --install-dir) INSTALL_DIR_OVERRIDE="$2"; shift 2 ;;
+    *) echo "usage: $0 [--manifest PATH] [--archive PATH] [--install-dir PATH]" >&2; exit 2 ;;
+  esac
+done
 
 read_field() {
   python -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print(d[sys.argv[2]])' "$MANIFEST" "$1"
@@ -16,6 +29,7 @@ URL="$(read_field download_url)"
 EXPECTED_SHA="$(read_field sha256)"
 EXPECTED_SIZE="$(read_field archive_size_bytes)"
 INSTALL_DIR="$ROOT/$(read_field install_dir)"
+if [ -n "$INSTALL_DIR_OVERRIDE" ]; then INSTALL_DIR="$INSTALL_DIR_OVERRIDE"; fi
 
 case "$ASSET" in
   *cpu-vulkan.tar.gz) ;;
@@ -26,8 +40,13 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 ARCHIVE="$WORK/$ASSET"
 
-echo "Fetching $ASSET ..."
-curl -fsSL --retry 3 -o "$ARCHIVE" "$URL"
+if [ -n "$ARCHIVE_SOURCE" ]; then
+  echo "Using offline archive source: $ARCHIVE_SOURCE"
+  cp "$ARCHIVE_SOURCE" "$ARCHIVE"
+else
+  echo "Fetching $ASSET ..."
+  curl -fsSL --retry 3 -o "$ARCHIVE" "$URL"
+fi
 
 ACTUAL_SIZE="$(python -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$ARCHIVE")"
 if [ "$ACTUAL_SIZE" != "$EXPECTED_SIZE" ]; then
@@ -42,23 +61,9 @@ fi
 
 tar -xzf "$ARCHIVE" -C "$WORK"
 mkdir -p "$INSTALL_DIR"
-python - "$MANIFEST" "$WORK" "$INSTALL_DIR" <<'PY'
-import json
-import shutil
-import sys
-from pathlib import Path
-
-manifest, work, install_dir = map(Path, sys.argv[1:4])
-names = json.loads(manifest.read_text(encoding="utf-8"))["install_names"]
-for name in names:
-    sources = [p for p in work.rglob(name) if p.is_file()]
-    if not sources:
-        raise SystemExit(f"Native bundle is missing expected file: {name}")
-    shutil.copy2(sources[0], install_dir / name)
-contracts = list(work.rglob("contract.json"))
-if not contracts:
-    raise SystemExit("Native bundle is missing contract.json")
-shutil.copy2(contracts[0], install_dir / "contract.json")
-PY
+# Staging is a separate helper so the no-placeholder contract is testable
+# offline. It removes the checked-in STUB.txt after a REAL download and
+# refuses a bundle that still carries the do-not-release marker.
+python scripts/build/install_transcribe_bundle.py "$MANIFEST" "$WORK" "$INSTALL_DIR"
 
 echo "transcribe.cpp native bundle installed into $INSTALL_DIR"
