@@ -1,0 +1,216 @@
+"""RH-12f: the Windows freeze environment must fail fast, not after 2 hours."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CHECK_SCRIPT = REPO_ROOT / "scripts" / "build" / "check_pybs_env.py"
+PREPARE_SCRIPT = REPO_ROOT / "scripts" / "build" / "prepare_pybs_env.ps1"
+
+
+@pytest.mark.skipif(not CHECK_SCRIPT.is_file(), reason="preflight script missing")
+def test_fresh_interpreter_without_deps_fails_loudly(tmp_path: Path):
+    """A bare venv must name the missing modules, not hang in Nuitka."""
+    venv = tmp_path / "bare-venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
+    python = venv / "Scripts" / "python.exe"
+    if not python.is_file():
+        python = venv / "bin" / "python"
+    result = subprocess.run(
+        [str(python), str(CHECK_SCRIPT)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    combined = result.stdout + result.stderr
+    assert "[PREFLIGHT] build environment is NOT ready" in combined
+    assert "onnxruntime" in combined
+    assert "pyrnnoise" in combined
+
+
+@pytest.mark.skipif(not CHECK_SCRIPT.is_file(), reason="preflight script missing")
+def test_preflight_passes_when_every_dependency_is_present(tmp_path: Path, monkeypatch):
+    """Stubs prove the positive path without installing freeze-only deps."""
+    import os
+
+    stub_root = tmp_path / "stubs"
+    stub_root.mkdir()
+    from scripts.build.check_pybs_env import REQUIRED_MODULES
+
+    for name in REQUIRED_MODULES:
+        if name == "pyrnnoise":
+            package = stub_root / "pyrnnoise"
+            package.mkdir()
+            (package / "__init__.py").write_text("# stub\n", encoding="utf-8")
+            (package / "rnnoise.dll").write_bytes(b"stub")
+        else:
+            (stub_root / f"{name}.py").write_text("# stub\n", encoding="utf-8")
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join([str(stub_root), str(REPO_ROOT), env.get("PYTHONPATH", "")])
+    result = subprocess.run(
+        [sys.executable, str(CHECK_SCRIPT)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[PREFLIGHT] build environment ready" in result.stdout
+    assert "rnnoise.dll" in result.stdout
+
+
+def test_hash_locked_install_skips_retired_pyav_transitive():
+    """The retired media stack stays out of the lock; --no-deps skips it."""
+    text = (REPO_ROOT / "requirements-lock.txt").read_text(encoding="utf-8")
+    assert not any(line.startswith("av==") for line in text.splitlines())
+    script = PREPARE_SCRIPT.read_text(encoding="utf-8")
+    assert '"--no-deps", "--require-hashes", "-r", "requirements-lock.txt"' in script
+
+
+def test_prepare_script_checks_native_exit_codes():
+    """pwsh does not turn a failed native command into a failed step."""
+    text = PREPARE_SCRIPT.read_text(encoding="utf-8")
+    assert "function Invoke-Python" in text
+    assert "if ($LASTEXITCODE -ne 0)" in text
+    assert text.count("Invoke-Python @(") >= 5
+    assert "--require-hashes" in text
+    assert "scripts/build/check_pybs_env.py" in text
+
+
+def test_windows_workflow_wires_shared_install_preflight_and_reuse():
+    """The two freeze jobs must use one install mechanism and cheap gates."""
+    import yaml
+
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "tauri-windows-build.yml").read_text(encoding="utf-8")
+    )
+    for job_name, reuse_key, artifact in (
+        ("build-sidecar-exe", "REUSE_SIDECAR_RUN_ID", "windows-sidecar-exe"),
+        ("build-worker-exe", "REUSE_WORKER_RUN_ID", "windows-worker-exe"),
+    ):
+        job = workflow["jobs"][job_name]
+        body = yaml.safe_dump(job)
+        assert "prepare_pybs_env.ps1" in body
+        assert "check_pybs_env.py" in body
+        assert artifact in body
+        assert reuse_key in body
+        names = {step.get("name"): step for step in job["steps"]}
+        assert "Preflight PYBS build environment" in names
+        assert names["Download + verify python-build-standalone"]["if"] == f"env.{reuse_key} == ''"
+
+    triggers = workflow[True]
+    for event in ("workflow_call", "workflow_dispatch"):
+        inputs = triggers[event]["inputs"]
+        for key in ("reuse_worker_run_id", "reuse_sidecar_run_id", "reuse_allow_other_commit"):
+            assert key in inputs
+
+
+def test_workflow_freeze_flags_match_verifier_source():
+    """The inline Nuitka flags must match what the bundle verifier derives."""
+    import re
+
+    import yaml
+
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "tauri-windows-build.yml").read_text(encoding="utf-8")
+    )
+    step = next(
+        step
+        for step in workflow["jobs"]["build-sidecar-exe"]["steps"]
+        if step.get("name", "").startswith("Build the sidecar with Nuitka")
+    )
+    script = (REPO_ROOT / "scripts" / "build" / "build_sidecar_windows.sh").read_text(encoding="utf-8")
+    for flag in ("--product-name=", "--onefile-tempdir-spec="):
+        workflow_value = re.search(re.escape(flag) + r'\S+"?([^"\s]+)"?', step["run"])
+        script_value = re.search(re.escape(flag) + r'\S+"?([^"\s]+)"?', script)
+        assert workflow_value is not None and script_value is not None
+        assert workflow_value.group(1) == script_value.group(1), flag
+
+
+def test_reuse_script_rejects_foreign_repo_and_accepts_valid_run(tmp_path: Path):
+    """Cross-run reuse is validated before any binary is trusted."""
+    import os
+
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    (fake_bin / "gh.bat").write_text(
+        f'@echo off\r\n"{sys.executable}" "{fake_bin / "fake_gh.py"}" %*\r\n',
+        encoding="utf-8",
+    )
+    fake_gh = fake_bin / "fake_gh.py"
+    fake_gh.write_text(
+        "import os, sys, pathlib\n"
+        "args = sys.argv[1:]\n"
+        "if args[:1] == ['api'] and '/actions/runs/' in args[1] and '/artifacts' not in args[1]:\n"
+        "    print(os.environ['FAKE_META'])\n"
+        "elif args[:1] == ['api']:\n"
+        "    print(os.environ['FAKE_ARTIFACTS'])\n"
+        "elif args[:1] == ['run']:\n"
+        "    dir_arg = args[args.index('--dir') + 1]\n"
+        "    target = pathlib.Path(dir_arg) / os.environ['FAKE_EXPECTED_FILE']\n"
+        "    target.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    target.write_bytes(b'MZfake-worker')\n"
+        "sys.exit(int(os.environ.get('FAKE_RC', '0')))\n",
+        encoding="utf-8",
+    )
+
+    download_dir = tmp_path / "src-tauri" / "bin"
+    env = os.environ.copy()
+    env["PATH"] = os.pathsep.join([str(fake_bin), env.get("PATH", "")])
+    env["GITHUB_REPOSITORY"] = "AbdallahIsDev/Lausu"
+    env["GITHUB_SHA"] = "a" * 40
+    env["FAKE_ARTIFACTS"] = "1"
+    env["FAKE_EXPECTED_FILE"] = "lausu-worker-x86_64-pc-windows-msvc.exe"
+
+    def run(meta: str, *, allow_other: str = "false") -> subprocess.CompletedProcess[str]:
+        env["FAKE_META"] = meta
+        return subprocess.run(
+            [
+                "pwsh",
+                "-NoProfile",
+                "-File",
+                str(REPO_ROOT / "scripts" / "build" / "reuse_freeze_artifact.ps1"),
+                "-RunId",
+                "12345",
+                "-ArtifactName",
+                "windows-worker-exe",
+                "-ExpectedFile",
+                env["FAKE_EXPECTED_FILE"],
+                "-DownloadDir",
+                str(download_dir),
+                "-AllowOtherCommit",
+                allow_other,
+            ],
+            cwd=REPO_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    sha = "a" * 40
+    good = f"AbdallahIsDev/Lausu\tcompleted\tsuccess\t{sha}"
+    result = run(good)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (download_dir / env["FAKE_EXPECTED_FILE"]).is_file()
+
+    foreign = f"someone/else\tcompleted\tsuccess\t{sha}"
+    result = run(foreign)
+    assert result.returncode != 0
+    assert "not AbdallahIsDev/Lausu" in result.stdout + result.stderr
+
+    other_commit = f"AbdallahIsDev/Lausu\tcompleted\tsuccess\t{'b' * 40}"
+    result = run(other_commit)
+    assert result.returncode != 0
+    assert "reuse_allow_other_commit" in result.stdout + result.stderr
+    result = run(other_commit, allow_other="true")
+    assert result.returncode == 0, result.stdout + result.stderr
