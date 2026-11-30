@@ -1,0 +1,160 @@
+"""Long dictations: a model output cap must never silently truncate text."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from voice_typer.server import event_bus
+from voice_typer.server.translation import chunking, service as svc
+from voice_typer.server.translation.preservation import protect_spans
+
+
+class _Response:
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self._payload = payload
+
+    def __enter__(self) -> _Response:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return json.dumps(self._payload, ensure_ascii=False).encode("utf-8")
+
+
+class _Runtime:
+    base_url = "http://127.0.0.1:54321"
+
+    @property
+    def running(self) -> bool:
+        return True
+
+    def stop(self) -> None:
+        return None
+
+
+@pytest.fixture(autouse=True)
+def _isolate_service() -> Any:
+    svc.shutdown()
+    yield
+    svc.shutdown()
+
+
+def _config() -> SimpleNamespace:
+    return SimpleNamespace(
+        translation_enabled=True,
+        translation_model="index-translate-2b-q4-k-m",
+        translation_model_path="",
+        translation_runtime_path="",
+        translation_gpu_enabled=False,
+        translation_glossary="",
+        language="ar",
+    )
+
+
+def _patch(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    responses: list[dict[str, Any]],
+) -> tuple[list[int], list[dict[str, Any]]]:
+    calls: list[int] = []
+    payloads: list[dict[str, Any]] = []
+
+    def _start(*_args: object, **_kwargs: object) -> _Runtime:
+        return _Runtime()
+
+    def _urlopen(request: Any, timeout: float) -> _Response:
+        index = len(calls)
+        calls.append(1)
+        payloads.append(json.loads(request.data.decode("utf-8")))
+        return _Response(responses[min(index, len(responses) - 1)])
+
+    monkeypatch.setattr(svc, "work_dir", lambda: tmp_path)
+    monkeypatch.setattr(svc, "resolve_runtime_path", lambda _cfg: tmp_path / "llama-server.exe")
+    monkeypatch.setattr(svc, "resolve_model_path", lambda _cfg: tmp_path / "model.gguf")
+    monkeypatch.setattr(svc.RuntimeServer, "start", _start)
+    monkeypatch.setattr(svc, "urlopen", _urlopen)
+    return calls, payloads
+
+
+def _answer(content: str, *, truncated: bool = False) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "choices": [{"message": {"content": content}, "finish_reason": "length" if truncated else "stop"}]
+    }
+    if truncated:
+        payload["usage"] = {"output_tokens": chunking.MAX_OUTPUT_TOKENS}
+    return payload
+
+
+def test_single_call_hitting_output_cap_retries_in_smaller_groups(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The 832-word case: one input group, output cap hit, retry must translate all of it."""
+    source = " ".join(["هذه جملة عربية طويلة algunos words مع تفاصيل كثيرة." for _ in range(80)])
+    protected, spans = protect_spans(source)
+    groups = chunking.group_chunks(protected, svc.SAFE_INPUT_TOKENS // 2)
+    assert len(groups) > 1
+
+    responses = [_answer("PARTIAL AND CUT OFF HERE", truncated=True)]
+    responses.extend(_answer(f"PART{i + 1}") for i in range(len(groups)))
+    calls, payloads = _patch(monkeypatch, tmp_path, responses)
+
+    result = svc.translate_text(source, _config(), "en", "ar")
+
+    assert len(calls) == 1 + len(groups)
+    assert result.startswith("PARTIAL") is False, "truncated output must not be delivered"
+    assert result == " ".join(f"PART{i + 1}" for i in range(len(groups)))
+    assert all(payload["max_tokens"] == chunking.MAX_OUTPUT_TOKENS for payload in payloads)
+
+
+def test_truncated_group_retries_its_own_subgroups(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Group chunking does not escape the output cap; each group must be retried."""
+    monkeypatch.setattr(svc, "SAFE_INPUT_TOKENS", 120)
+    source = " ".join(["هذه جملة عربية طويلة مع تفاصيل كثيرة جدا." for _ in range(20)])
+    top_groups = chunking.group_chunks(source, svc.SAFE_INPUT_TOKENS)
+    assert len(top_groups) > 1
+
+    responses = [_answer("CUT", truncated=True)]
+    for group in top_groups:
+        subgroup_count = len(chunking.group_chunks(group, max(64, svc.SAFE_INPUT_TOKENS // 2)))
+        responses.append(_answer("CUT", truncated=True))
+        responses.extend(_answer("OK") for _ in range(subgroup_count))
+    _patch(monkeypatch, tmp_path, responses)
+
+    result = svc.translate_text(source, _config(), "en", "ar")
+
+    assert result and "CUT" not in result
+    assert "OK" in result
+
+
+def test_persistent_truncation_returns_original_and_notifies(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Fail closed: never deliver a truncated translation, even after retries."""
+    published: list[dict[str, Any]] = []
+    monkeypatch.setattr(event_bus, "publish", lambda event: published.append(event) or True)
+    source = "هذه جملة عربية طويلة مع تفاصيل كثيرة جدا. " * 12
+    monkeypatch.setattr(svc, "SAFE_INPUT_TOKENS", 120)
+    calls, _payloads = _patch(monkeypatch, tmp_path, [_answer("CUT", truncated=True)])
+
+    result = svc.translate_text(source, _config(), "en", "ar")
+
+    assert result == source
+    assert len(calls) > 1, "bounded retries must be attempted before failing closed"
+    assert published, "a persistent failure must notify the user"
+
+
+def test_finish_reason_stop_with_full_output_tokens_is_not_truncated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """usage.output_tokens alone must not create a false truncation."""
+    source = "هذه جملة قصيرة."
+    responses = [_answer("DONE")]
+    responses[0]["usage"] = {"output_tokens": chunking.MAX_OUTPUT_TOKENS}
+    calls, _payloads = _patch(monkeypatch, tmp_path, responses)
+
+    assert svc.translate_text(source, _config(), "en", "ar") == "DONE"
+    assert len(calls) == 1

@@ -49,10 +49,24 @@ log = logging.getLogger(__name__)
 
 _ALIAS = "lausu-translate"
 _REQUEST_TIMEOUT_S = 120.0
+# A truncated answer is retried at half the input budget, at most this many
+# times. 2176 -> 1088 -> 544 -> 272 input tokens; a group that still hits the
+# output cap after that is a real failure, not something to deliver cut off.
+_MAX_TRUNCATION_RETRIES = 3
+_MIN_RETRY_INPUT_TOKENS = 256
 
 
 class TranslationError(RuntimeError):
     """Raised when the translation runtime or model cannot be used."""
+
+
+class TranslationOutputTruncatedError(TranslationError):
+    """The model stopped at ``max_tokens``; the answer is incomplete.
+
+    llama.cpp signals this as ``finish_reason: "length"`` on
+    ``/v1/chat/completions``. The partial text is never acceptable as a final
+    translation: the caller must split the input and translate again.
+    """
 
 
 class TranslationCancelledError(RuntimeError):
@@ -316,11 +330,23 @@ class TranslationService:
         except (URLError, OSError, ValueError) as exc:
             raise TranslationError(f"translation request failed: {exc}") from exc
         try:
-            content = body["choices"][0]["message"]["content"]
+            choice = body["choices"][0]
+            content = choice["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
             raise TranslationError("translation response had no message content") from exc
         if not isinstance(content, str):
             raise TranslationError("translation response content was not text")
+        finish_reason = choice.get("finish_reason")
+        usage = body.get("usage") or {}
+        output_tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
+        # finish_reason is authoritative. The usage fallback covers older
+        # llama.cpp builds that omit it; a complete answer that happens to use
+        # exactly max_tokens is NOT treated as truncated.
+        truncated = finish_reason == "length" or (finish_reason is None and output_tokens == MAX_OUTPUT_TOKENS)
+        if truncated:
+            raise TranslationOutputTruncatedError(
+                f"translation output hit the {MAX_OUTPUT_TOKENS}-token cap (finish_reason={finish_reason!r})"
+            )
         note_use()
         return content.strip()
 
@@ -340,6 +366,55 @@ class TranslationService:
         self._lock.release()
         return False
 
+    def _translate_group(
+        self,
+        group: str,
+        spans: list[tuple[str, str]],
+        target: str,
+        cancel_event: threading.Event | None,
+        max_tokens: int,
+        depth: int = 0,
+    ) -> str:
+        """Translate one group, splitting again if the OUTPUT cap truncates it.
+
+        Group chunking bounds the INPUT. A long Arabic paragraph can still
+        produce more English than ``MAX_OUTPUT_TOKENS``; llama.cpp reports
+        ``finish_reason == "length"`` and the old code delivered that partial
+        text as if complete. Each retry halves the input budget at sentence
+        boundaries, preserving the glossary and protected spans.
+        """
+        if cancel_event is not None and cancel_event.is_set():
+            raise TranslationCancelledError("translation cancelled before group")
+        group_spans = [(marker, original) for marker, original in spans if marker in group]
+        prompt = build_user_prompt(group, target, self.glossary, tuple(marker for marker, _ in group_spans))
+        try:
+            translated = self._complete(prompt, cancel_event=cancel_event)
+        except TranslationOutputTruncatedError as exc:
+            if depth >= _MAX_TRUNCATION_RETRIES:
+                raise TranslationError(
+                    f"translation output still truncated after {depth} retries (input budget {max_tokens} tokens)"
+                ) from exc
+            next_budget = max(_MIN_RETRY_INPUT_TOKENS, max_tokens // 2)
+            sub_groups = group_chunks(group, next_budget)
+            log.warning(
+                "[TRANSLATE] output cap hit for %d chars; splitting into %d groups "
+                "(retry %d/%d, input budget %d tokens)",
+                len(group),
+                len(sub_groups),
+                depth + 1,
+                _MAX_TRUNCATION_RETRIES,
+                next_budget,
+            )
+            results = [
+                self._translate_group(sub, spans, target, cancel_event, next_budget, depth + 1) for sub in sub_groups
+            ]
+            return join_translations(sub_groups, results)
+        if cancel_event is not None and cancel_event.is_set():
+            raise TranslationCancelledError("translation cancelled after a group answered")
+        if not translated:
+            raise TranslationError("translation chunk response was empty")
+        return restore_spans(translated, group_spans)
+
     def _translate_groups(
         self,
         protected: str,
@@ -350,20 +425,7 @@ class TranslationService:
     ) -> str:
         """Translate over-long text as groups through the one loaded runtime."""
         groups = group_chunks(protected, max_tokens)
-        results: list[str] = []
-        for group in groups:
-            if cancel_event is not None and cancel_event.is_set():
-                raise TranslationCancelledError("translation cancelled between chunks")
-            group_spans = [(marker, original) for marker, original in spans if marker in group]
-            translated = self._complete(
-                build_user_prompt(group, target, self.glossary, tuple(marker for marker, _ in group_spans)),
-                cancel_event=cancel_event,
-            )
-            if cancel_event is not None and cancel_event.is_set():
-                raise TranslationCancelledError("translation cancelled after a chunk answered")
-            if not translated:
-                raise TranslationError("translation chunk response was empty")
-            results.append(restore_spans(translated, group_spans))
+        results = [self._translate_group(group, spans, target, cancel_event, max_tokens) for group in groups]
         return join_translations(groups, results)
 
     def translate(
@@ -387,19 +449,12 @@ class TranslationService:
         if not target or not text.strip():
             return text
         protected, spans = protect_spans(text)
-        markers = tuple(marker for marker, _original in spans)
         budget = SAFE_INPUT_TOKENS
         try:
             if estimate_tokens(protected) <= budget:
-                result = self._complete(
-                    build_user_prompt(protected, target, self.glossary, markers),
-                    cancel_event=cancel_event,
-                )
-                if cancel_event is not None and cancel_event.is_set():
-                    raise TranslationCancelledError("translation cancelled after the model answered")
-                if not result:
-                    raise TranslationError("translation response was empty")
-                result = restore_spans(result, spans)
+                # One call for short text, but still retry with smaller groups
+                # if the model stops at the OUTPUT cap (long Arabic -> English).
+                result = self._translate_group(protected, spans, target, cancel_event, budget)
             else:
                 result = self._translate_groups(protected, spans, target, cancel_event, budget)
         except TranslationCancelledError:
