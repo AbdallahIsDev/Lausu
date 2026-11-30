@@ -79,8 +79,15 @@ def test_fetch_runs_in_all_three_windows_legs_before_freeze_and_build() -> None:
 
 def test_freeze_pins_hash_locked_requirements_twice() -> None:
     text = _text(WORKFLOW)
-    assert text.count("pip install --no-warn-script-location --require-hashes -r requirements-lock.txt") == 2
-    assert text.count('pip install --no-warn-script-location --no-deps -e ".[dev,test]"') == 2
+    # Both freeze jobs share ONE install script; the script owns the
+    # hash-locked command and checks every native exit code.
+    assert text.count("pwsh scripts/build/prepare_pybs_env.ps1") == 2
+    script = (Path(__file__).resolve().parents[2] / "scripts" / "build" / "prepare_pybs_env.ps1").read_text(
+        encoding="utf-8"
+    )
+    assert '"--require-hashes", "-r", "requirements-lock.txt"' in script
+    assert '--no-deps", "-e", ".[dev,test]"' in script
+    assert "if ($LASTEXITCODE -ne 0)" in script
     # No lock hacks / baseline inflation.
     for forbidden in ("--ignore-vuln", "pip-audit", "continue-on-error: true\n        run: pip"):
         assert forbidden not in text, f"forbidden gate edit: {forbidden}"

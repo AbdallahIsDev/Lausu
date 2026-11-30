@@ -49,6 +49,21 @@ on:
         required: false
         default: "1.0.0"
         type: string
+      reuse_worker_run_id:
+        description: "OPTIONAL: reuse worker exe from an earlier successful run of this workflow"
+        required: false
+        default: ""
+        type: string
+      reuse_sidecar_run_id:
+        description: "OPTIONAL: reuse sidecar exe from an earlier successful run of this workflow"
+        required: false
+        default: ""
+        type: string
+      reuse_allow_other_commit:
+        description: "Accept reuse from a different commit after reviewing that run"
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       pybs_date:
@@ -73,6 +88,19 @@ on:
         description: "App version being built (X.Y.Z); checked against the published pack range"
         required: false
         default: "1.0.0"
+      reuse_worker_run_id:
+        description: "OPTIONAL: reuse worker exe from an earlier successful run of this workflow"
+        required: false
+        default: ""
+      reuse_sidecar_run_id:
+        description: "OPTIONAL: reuse sidecar exe from an earlier successful run of this workflow"
+        required: false
+        default: ""
+      reuse_allow_other_commit:
+        description: "Accept reuse from a different commit after reviewing that run"
+        required: false
+        default: false
+        type: boolean
   # Do NOT enable push/PR triggers until Phase 0-W passes on a real host.
 
 # CI-08-style concurrency: cancel in-flight PR builds, keep release
@@ -130,6 +158,10 @@ jobs:
       # value would silently leave Nuitka on its appdirs default and the cached
       # directory would stay empty.
       NUITKA_CACHE_DIR: C:\Users\runner\AppData\Local\nuitka
+      REUSE_SIDECAR_RUN_ID: ${{ inputs.reuse_sidecar_run_id || github.event.inputs.reuse_sidecar_run_id || '' }}
+      REUSE_WORKER_RUN_ID: ${{ inputs.reuse_worker_run_id || github.event.inputs.reuse_worker_run_id || '' }}
+      REUSE_ALLOW_OTHER_COMMIT: ${{ inputs.reuse_allow_other_commit == true || inputs.reuse_allow_other_commit == 'true' || github.event.inputs.reuse_allow_other_commit == 'true' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Caching is INTENTIONALLY on in this job (no CLCACHE_DISABLE):
       # Nuitka wraps cl with its inline clcache copy and stores objects
       # under its own cache dir, which the ccache step above persists
@@ -140,6 +172,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+
+      - name: Reuse sidecar exe from an earlier run
+        if: env.REUSE_SIDECAR_RUN_ID != ''
+        shell: pwsh
+        run: |
+          pwsh scripts/build/reuse_freeze_artifact.ps1 `
+            -RunId "$env:REUSE_SIDECAR_RUN_ID" `
+            -ArtifactName "windows-sidecar-exe" `
+            -ExpectedFile "python-sidecar-${{ matrix.target }}.exe" `
+            -DownloadDir "src-tauri/bin" `
+            -AllowOtherCommit "$env:REUSE_ALLOW_OTHER_COMMIT"
 
       # Nuitka clcache: persist MSVC object files between builds. This is the
       # step that makes a repeat freeze minutes instead of ~3 h. The previous
@@ -168,6 +211,7 @@ jobs:
             tauri-windows-scons-${{ runner.os }}-${{ matrix.target }}-
 
       - name: Download + verify python-build-standalone
+        if: env.REUSE_SIDECAR_RUN_ID == ''
         shell: pwsh
         run: |
           $date = $env:PYBS_DATE
@@ -196,21 +240,24 @@ jobs:
           C:\tools\pybs\python\python.exe --version
           # Add PYBS to GITHUB_ENV so subsequent steps can use it.
           echo "PYBS=C:\tools\pybs\python\python.exe" >> $env:GITHUB_ENV
-          # Install the project + Nuitka into the PYBS env (the env that
-          C:\tools\pybs\python\python.exe -m pip install --upgrade --no-warn-script-location pip
-          # PART-B-PIN-1: hash-locked base deps FIRST. Static check of the lock
-          # markers for PYBS Python 3.12.8 / win x64: 66 active requirements,
-          # ALL with --hash, no bad markers (only >=3.12 / <3.15). No lock edit.
-          C:\tools\pybs\python\python.exe -m pip install --no-warn-script-location --require-hashes -r requirements-lock.txt
-          # --no-deps: project + extras metadata only; dependency versions now
-          # come exclusively from the hash-locked requirements above.
-          C:\tools\pybs\python\python.exe -m pip install --no-warn-script-location --no-deps -e ".[dev,test]"
-          # Nuitka + helpers are not in the base lock; install them separately.
-          C:\tools\pybs\python\python.exe -m pip install --no-warn-script-location nuitka==2.8.10 zstandard ordered-set
+          # ONE shared install mechanism for every Windows freeze job. It
+          # checks each native pip exit code (pwsh only propagates the LAST
+          # one) and then imports every dependency the Nuitka command needs.
+          pwsh scripts/build/prepare_pybs_env.ps1 -Python C:\tools\pybs\python\python.exe
+
+      # Cheap gate BEFORE the 2h Nuitka compile: a missing dependency must
+      # fail here with a named module, not as a freeze-time FATAL.
+      - name: Preflight PYBS build environment
+        if: env.REUSE_SIDECAR_RUN_ID == ''
+        shell: pwsh
+        run: |
+          C:\tools\pybs\python\python.exe scripts/build/check_pybs_env.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # PART-B-PIN-2: artifact evidence — exact interpreter + resolved deps.
       # Lets a reviewer diff freeze drift without re-running the 4 h job.
       - name: Record PYBS version + pip freeze (freeze env evidence)
+        if: env.REUSE_SIDECAR_RUN_ID == ''
         shell: pwsh
         run: |
           $out = "pybs-freeze-${{ matrix.arch }}.txt"
@@ -222,6 +269,7 @@ jobs:
           Get-Content $out
 
       - name: Upload freeze env evidence
+        if: env.REUSE_SIDECAR_RUN_ID == ''
         uses: actions/upload-artifact@v6
         with:
           name: windows-pybs-freeze-${{ matrix.arch }}
@@ -233,6 +281,7 @@ jobs:
       # fallback) and rejects GPL config tokens; any mismatch exits non-zero
       # and fails this job. GH_TOKEN comes from the automatic GITHUB_TOKEN.
       - name: Fetch + verify LGPL ffmpeg (win x64, SHA-256 pinned)
+        if: env.REUSE_SIDECAR_RUN_ID == ''
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -245,12 +294,14 @@ jobs:
       # archive size + hash and exits non-zero on mismatch. No model is
       # downloaded here; models are downloaded on first use by the app.
       - name: Fetch + verify transcribe.cpp runner (win x64, SHA-256 pinned)
+        if: env.REUSE_SIDECAR_RUN_ID == ''
         shell: bash
         run: |
           set -euo pipefail
           bash scripts/build/fetch_transcribe_cpp_win64.sh
 
       - name: Build the sidecar with Nuitka (ADR-0020 §4.2)
+        if: env.REUSE_SIDECAR_RUN_ID == ''
         shell: pwsh
         run: |
           # PYBS arrives as the full exe path (setup step exports
@@ -421,6 +472,10 @@ jobs:
       # value would silently leave Nuitka on its appdirs default and the cached
       # directory would stay empty.
       NUITKA_CACHE_DIR: C:\Users\runner\AppData\Local\nuitka
+      REUSE_SIDECAR_RUN_ID: ${{ inputs.reuse_sidecar_run_id || github.event.inputs.reuse_sidecar_run_id || '' }}
+      REUSE_WORKER_RUN_ID: ${{ inputs.reuse_worker_run_id || github.event.inputs.reuse_worker_run_id || '' }}
+      REUSE_ALLOW_OTHER_COMMIT: ${{ inputs.reuse_allow_other_commit == true || inputs.reuse_allow_other_commit == 'true' || github.event.inputs.reuse_allow_other_commit == 'true' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Caching is INTENTIONALLY on in this job (no CLCACHE_DISABLE):
       # Nuitka wraps cl with its inline clcache copy and stores objects
       # under its own cache dir, which the ccache step above persists
@@ -431,6 +486,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+
+      - name: Reuse worker exe from an earlier run
+        if: env.REUSE_WORKER_RUN_ID != ''
+        shell: pwsh
+        run: |
+          pwsh scripts/build/reuse_freeze_artifact.ps1 `
+            -RunId "$env:REUSE_WORKER_RUN_ID" `
+            -ArtifactName "windows-worker-exe" `
+            -ExpectedFile "lausu-worker-${{ matrix.target }}.exe" `
+            -DownloadDir "src-tauri/bin" `
+            -AllowOtherCommit "$env:REUSE_ALLOW_OTHER_COMMIT"
 
       # Nuitka clcache: persist MSVC object files between builds. This is the
       # step that makes a repeat freeze minutes instead of ~3 h. The previous
@@ -459,6 +525,7 @@ jobs:
             tauri-windows-scons-${{ runner.os }}-${{ matrix.target }}-
 
       - name: Download + verify python-build-standalone
+        if: env.REUSE_WORKER_RUN_ID == ''
         shell: pwsh
         run: |
           $date = $env:PYBS_DATE
@@ -487,20 +554,23 @@ jobs:
           C:\tools\pybs\python\python.exe --version
           # Add PYBS to GITHUB_ENV so subsequent steps can use it.
           echo "PYBS=C:\tools\pybs\python\python.exe" >> $env:GITHUB_ENV
-          # Install the project + Nuitka into the PYBS env (the env that
-          C:\tools\pybs\python\python.exe -m pip install --upgrade --no-warn-script-location pip
-          # PART-B-PIN-1: hash-locked base deps FIRST. Static check of the lock
-          # markers for PYBS Python 3.12.8 / win x64: 66 active requirements,
-          # ALL with --hash, no bad markers (only >=3.12 / <3.15). No lock edit.
-          C:\tools\pybs\python\python.exe -m pip install --no-warn-script-location --require-hashes -r requirements-lock.txt
-          # --no-deps: project + extras metadata only; dependency versions now
-          # come exclusively from the hash-locked requirements above.
-          C:\tools\pybs\python\python.exe -m pip install --no-warn-script-location --no-deps -e ".[dev,test]"
-          # Nuitka + helpers are not in the base lock; install them separately.
-          C:\tools\pybs\python\python.exe -m pip install --no-warn-script-location nuitka==2.8.10 zstandard ordered-set
+          # ONE shared install mechanism for every Windows freeze job. It
+          # checks each native pip exit code (pwsh only propagates the LAST
+          # one) and then imports every dependency the Nuitka command needs.
+          pwsh scripts/build/prepare_pybs_env.ps1 -Python C:\tools\pybs\python\python.exe
+
+      # Cheap gate BEFORE the 2h Nuitka compile: a missing dependency must
+      # fail here with a named module, not as a freeze-time FATAL.
+      - name: Preflight PYBS build environment
+        if: env.REUSE_WORKER_RUN_ID == ''
+        shell: pwsh
+        run: |
+          C:\tools\pybs\python\python.exe scripts/build/check_pybs_env.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # PART-B-PIN-2: artifact evidence — exact interpreter + resolved deps.
       - name: Record PYBS version + pip freeze (freeze env evidence)
+        if: env.REUSE_WORKER_RUN_ID == ''
         shell: pwsh
         run: |
           $out = "pybs-freeze-${{ matrix.arch }}.txt"
@@ -512,6 +582,7 @@ jobs:
           Get-Content $out
 
       - name: Upload freeze env evidence
+        if: env.REUSE_WORKER_RUN_ID == ''
         uses: actions/upload-artifact@v6
         with:
           name: windows-pybs-freeze-${{ matrix.arch }}
@@ -521,6 +592,7 @@ jobs:
       # PART-B-FETCH-1: same SHA-256/LGPL verification before the worker
       # freeze as in the sidecar leg (fail fast on hash/license mismatch).
       - name: Fetch + verify LGPL ffmpeg (win x64, SHA-256 pinned)
+        if: env.REUSE_WORKER_RUN_ID == ''
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -533,6 +605,7 @@ jobs:
       # archive size + hash and exits non-zero on mismatch. No model is
       # downloaded here; models are downloaded on first use by the app.
       - name: Fetch + verify transcribe.cpp runner (win x64, SHA-256 pinned)
+        if: env.REUSE_WORKER_RUN_ID == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -544,7 +617,7 @@ jobs:
       # so $DIR/python/python.exe resolves. Workspace-relative .python-build-standalone
       # never existed on this runner and silently fell back to PATH python.
       - name: Build the worker binary with Nuitka (plan §4.4)
-        if: ${{ hashFiles('scripts/build/build_worker_windows.sh') != '' }}
+        if: ${{ hashFiles('scripts/build/build_worker_windows.sh') != '' && env.REUSE_WORKER_RUN_ID == '' }}
         shell: bash
         env:
           VOICE_TYPER_PYBS_DIR: C:\tools\pybs
@@ -702,7 +775,10 @@ jobs:
         run: |
           $env:UV_LINK_MODE = "copy"
           uv pip install --system ".[dev,test]"
-          uv pip install --system nuitka==2.8.10 zstandard ordered-set
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Pin the freeze helpers to the versions the PYBS jobs use.
+          uv pip install --system nuitka==2.8.10 zstandard==0.25.0 ordered-set==4.1.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pip list
 
       # JOB SPLIT: the Nuitka freezes (sidecar + worker) run in the
@@ -769,6 +845,7 @@ jobs:
                 /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "$sigDescription" /du "https://Lausu.app" $exe
             if ($LASTEXITCODE -ne 0) { Write-Error "signtool failed for $exe"; exit 1 }
             & $signtool verify /pa /v $exe
+            if ($LASTEXITCODE -ne 0) { Write-Error "signtool verify failed for $exe"; exit 1 }
           }
           # C-CI-11 / plan §11.5: the worker exe is Authenticode-signed in
           # the runtime-pack-publish workflow (which freezes it for the
@@ -862,6 +939,27 @@ jobs:
           mkdir -p pack-compat
           gh release download offline-pack --repo "$GITHUB_REPOSITORY" \
             --pattern 'pack-manifest.json' --dir pack-compat --clobber
+          test -f pack-compat/pack-manifest.json || {
+            echo "::error::published offline-pack release has no pack-manifest.json"; exit 1;
+          }
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          manifest = json.loads(Path("pack-compat/pack-manifest.json").read_text(encoding="utf-8"))
+          expected = os.environ["PACK_VERSION"]
+          if str(manifest.get("version")) != expected:
+              raise SystemExit(
+                  f"::error::published pack version {manifest.get('version')!r} != dispatch pack_version={expected!r}"
+              )
+          app_version = json.loads(Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"]
+          if str(app_version) != os.environ["APP_VERSION"]:
+              raise SystemExit(
+                  f"::error::dispatch app_version={os.environ['APP_VERSION']!r} != app config version {app_version!r}"
+              )
+          print(f"published pack version {expected} and app version {app_version} match dispatch")
+          PY
 
       - name: Derive + check installer pack-compatibility metadata
         shell: bash
@@ -1045,7 +1143,9 @@ jobs:
           & $signtool sign /f $pfxPath /p $env:WIN_CSC_KEY_PASSWORD `
               /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "$sigDescription" /du "https://Lausu.app" `
               $env:NSIS_PATH
+          if ($LASTEXITCODE -ne 0) { Write-Error "signtool sign failed for NSIS installer"; exit 1 }
           & $signtool verify /pa /v $env:NSIS_PATH
+          if ($LASTEXITCODE -ne 0) { Write-Error "signtool verify failed for NSIS installer"; exit 1 }
           Remove-Item $pfxPath -Force
 
       # S1-CR-99 / C-CI-11: MSI must be signed too — unsigned MSI inside a signed
@@ -1074,6 +1174,7 @@ jobs:
               /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "$sigDescription" /du "https://Lausu.app" $msi
           if ($LASTEXITCODE -ne 0) { Write-Error "signtool failed for MSI: $msi"; exit 1 }
           & $signtool verify /pa /v $msi
+          if ($LASTEXITCODE -ne 0) { Write-Error "signtool verify failed for MSI: $msi"; exit 1 }
           Remove-Item $pfxPath -Force
 
       # S1-CR-99: sign standalone exe too. SmartScreen reputation: OV builds
@@ -1100,6 +1201,7 @@ jobs:
               /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "$sigDescription" /du "https://Lausu.app" $standalone
           if ($LASTEXITCODE -ne 0) { Write-Error "signtool failed for standalone exe: $standalone"; exit 1 }
           & $signtool verify /pa /v $standalone
+          if ($LASTEXITCODE -ne 0) { Write-Error "signtool verify failed for standalone exe: $standalone"; exit 1 }
           Remove-Item $pfxPath -Force
 
       # must extract the ~100 MB payload + import the backend before argparse

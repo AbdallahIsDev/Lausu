@@ -77,3 +77,21 @@ push/PR triggers stay disabled until Phase 0-W host validation.
 - arm-validation smoke uses C-CI-14 .NET Process pattern under emulation.
 - mutation.yml (XS-87) is local-only by design; gate stays documented
   rather than `if: false` re-introduction without review.
+
+## tauri-windows-build freeze environment
+
+- Both freeze jobs call `scripts/build/prepare_pybs_env.ps1`; do not inline
+  pip commands again. The hash-locked install uses `--no-deps`: the retired
+  media stack is deliberately absent from the lock, so pip's dependency
+  resolver would otherwise abort the whole install and leave only the
+  project + Nuitka (first real Build Windows run, 2026-11-29).
+- Every native command in that script checks `$LASTEXITCODE`; pwsh only
+  propagates the last native command's code, which hid the failed install.
+- `scripts/build/check_pybs_env.py` runs before every 2h Nuitka compile and
+  verifies the Nuitka include list plus the bundled RNNoise library.
+- Optional `reuse_worker_run_id` / `reuse_sidecar_run_id` (off by default)
+  download an earlier successful run's binary instead of freezing again.
+  Same repo, numeric id, `completed/success`, artifact name, stub marker and
+  size gates are enforced; a different commit needs the explicit
+  `reuse_allow_other_commit` opt-in. Re-running failed jobs does NOT pick up
+  changed workflow files, so a new dispatch is required to use them.
