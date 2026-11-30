@@ -52,6 +52,17 @@ redesign that proves heartbeat liveness under flood:
 * ``heartbeat`` remains listed in ``COMMAND_COSTS`` at cost 1 so
   future ``DEFAULT_COST`` changes cannot silently alter its
   characteristics if the bypass is ever redesigned.
+
+Per-role budget (docs/cli-plan.md §5.0)
+--------------------------------------
+A ``lausu`` command connects over the same loopback listener as the renderer,
+and an agent in a retry loop can out-produce a human. Rather than let it spend
+the GUI's window, a ``role=cli`` connection is metered by a second, much
+smaller limiter (:data:`CLI_RATE_LIMIT_BURST` / :data:`CLI_RATE_LIMIT_SUSTAINED`,
+stored on ``server._cli_rate_limiter_instance``). The host budget is untouched,
+so the 200/600 window the renderer relies on stays whole; and because the CLI
+budget is per-server rather than per-connection, a CLI that reconnects to dodge
+its own limit gains nothing.
 """
 
 import threading
@@ -66,6 +77,15 @@ _RATE_LIMIT_WINDOW_SECONDS = 10.0
 _RATE_LIMIT_BURST_WINDOW_SECONDS = 1.0
 _RATE_LIMIT_BURST = 200
 _RATE_LIMIT_SUSTAINED = 600  # 60 msg/s average over 10s window
+
+# CLI-role budget: 40 frames per second, 120 over the sustained 10s window
+# (12/s average). An interactive ``lausu`` session is one command per second,
+# and a scripted one is a request/response loop over a single connection, so
+# this is roomy for real use; what it stops is a tight retry loop spending the
+# GUI's 200/600 window. The GUI keeps its own budget untouched by construction,
+# which is the point of a per-role limiter.
+CLI_RATE_LIMIT_BURST = 40
+CLI_RATE_LIMIT_SUSTAINED = 120
 
 # Previously the rate limiter treated every dispatched command as a
 COMMAND_COSTS: dict[str, int] = {
@@ -179,6 +199,11 @@ COMMAND_COSTS: dict[str, int] = {
     "toggle_favorite": 2,  # writes to db
     "tray_click": 1,
     "undo_last": 2,  # deletes last history row
+    # CLI plan §5.0 handlers: a config/env read, one commit that walks the
+    # recording lifecycle, and one model-backed translation pass.
+    "cli_gate_state": 1,
+    "commit_dictation": 2,
+    "cli_retranslate": 10,
     # Commands added to _COMMAND_REGISTRY after the cost map was last audited.
     "bubble_host_hidden": 1,  # host-to-backend state push, no I/O of its own
     "add_trusted_endpoint": 2,
@@ -393,9 +418,38 @@ def _get_rate_limiter(server: "object", _cls: "type[_RateLimiter] | None" = None
         return limiter
 
 
+def _get_cli_rate_limiter(server: "object", _cls: "type[_RateLimiter] | None" = None) -> _RateLimiter:
+    """Return the ``role=cli`` budget for *server*, on its own smaller window.
+
+    Same get-or-create discipline as :func:`_get_rate_limiter` (module lock +
+    an instance slot), and deliberately the same
+    "reconnecting does not reset the budget" property, so a CLI process cannot
+    spend this budget once per invocation. Resolved at CALL time rather than
+    once per dispatch factory, so a test (or a future config knob) can install
+    a tighter budget on a running server.
+    """
+    if _cls is None:
+        _cls = _RateLimiter
+    limiter = getattr(server, "_cli_rate_limiter_instance", None)
+    if isinstance(limiter, _cls):
+        return limiter
+    with _RATE_LIMITER_INIT_LOCK:
+        limiter = getattr(server, "_cli_rate_limiter_instance", None)
+        if not isinstance(limiter, _cls):
+            limiter = _cls(
+                burst=CLI_RATE_LIMIT_BURST,
+                sustained_per_sec=CLI_RATE_LIMIT_SUSTAINED,
+            )
+            cast("IPCServer", server)._cli_rate_limiter_instance = limiter
+        return limiter
+
+
 __all__ = [
     "_RateLimiter",
     "_get_rate_limiter",
+    "_get_cli_rate_limiter",
+    "CLI_RATE_LIMIT_BURST",
+    "CLI_RATE_LIMIT_SUSTAINED",
     "_RATE_LIMITER_INIT_LOCK",
     "_RATE_LIMIT_WINDOW_SECONDS",
     "_RATE_LIMIT_BURST_WINDOW_SECONDS",

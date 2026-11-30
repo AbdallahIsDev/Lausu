@@ -71,6 +71,8 @@ from voice_typer.server.ipc.rate_limiter import (  # noqa: F401
     _RATE_LIMIT_WINDOW_SECONDS,
     _RATE_LIMITER_INIT_LOCK,
     _TCP_WRITE_TIMEOUT_SECONDS,
+    CLI_RATE_LIMIT_BURST,
+    CLI_RATE_LIMIT_SUSTAINED,
     COMMAND_COSTS,
     DEFAULT_COST,
     _RateLimiter,
@@ -105,12 +107,20 @@ def _get_rate_limiter(server: "object") -> _RateLimiter:
     return _rate_limiter_mod._get_rate_limiter(server, _cls=_RateLimiter)
 
 
+def _get_cli_rate_limiter(server: "object") -> _RateLimiter:
+    """Thin re-export of the ``role=cli`` budget getter (same injection rule)."""
+    from voice_typer.server.ipc import rate_limiter as _rate_limiter_mod
+
+    return _rate_limiter_mod._get_cli_rate_limiter(server, _cls=_RateLimiter)
+
+
 # _push_event_now re-exported from ipc._helpers (shim over event_bus.publish).
 
 
 # Per-command _handle_* methods live in handlers/ mixins (no circular imports
 
 from voice_typer.server.handlers.chat_handlers import ChatHandlersMixin  # noqa: E402
+from voice_typer.server.handlers.cli_handlers import CliHandlersMixin  # noqa: E402
 from voice_typer.server.handlers.cloud_test_handlers import (  # noqa: E402
     CloudTestHandlersMixin,
 )
@@ -165,6 +175,7 @@ class IPCServer(
     LifecycleMixin,
     ConfigHandlersMixin,
     CudaHandlersMixin,
+    CliHandlersMixin,
     StatusHandlersMixin,
     DictationHandlersMixin,
     HistoryHandlersMixin,
@@ -306,6 +317,9 @@ class IPCServer(
 
         # ``# type: ignore[attr-defined]`` silencing the missing-attribute
         self._rate_limiter_instance: _RateLimiter | None = None
+        # Second budget, same pattern: the ``role=cli`` connections share it so
+        # a reconnect cannot reset it (docs/cli-plan.md §5.0).
+        self._cli_rate_limiter_instance: _RateLimiter | None = None
 
     def _init_sidecar_ws_state(self) -> None:
         """WS dispatch pool, inflight accounting, graceful-shutdown slots.
@@ -360,6 +374,9 @@ class IPCServer(
         # Single active WS connection slot: set by sidecar_ws_internals.connection
         # on attach, cleared on detach (sidecar_ws.py).
         self._active_ws_connection: object | None = None
+        # The CLI plan §5.0 second connection: one slot per role, so a `lausu`
+        # command coexists with the renderer without displacing it.
+        self._active_cli_connection: object | None = None
         self._bubble_startup_show_done: bool = False
 
         # Explicit hook slot for the WS graceful-shutdown wrapper (see

@@ -6,6 +6,9 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from voice_typer.server import cli_endpoint
+from voice_typer.server.sidecar_ws_internals.connection import _connection_role
+
 if TYPE_CHECKING:  # pragma: no cover - type-checker-only
     from voice_typer.server.ipc_server import IPCServer
 
@@ -16,7 +19,7 @@ log = logging.getLogger("voice_typer.server.sidecar_ws")
 def _make_dispatch(server: IPCServer):
     """Build a coroutine that dispatches a single WS frame."""
     # ADR-0019 + : per-process rate limiter. Reuse the same private
-    from voice_typer.server.ipc_server import _get_rate_limiter
+    from voice_typer.server.ipc_server import _get_cli_rate_limiter, _get_rate_limiter
 
     # Resolve the rate limiter ONCE in the closure body so
     rate_limiter = _get_rate_limiter(server)
@@ -76,6 +79,11 @@ def _make_dispatch(server: IPCServer):
 
     async def dispatch(msg: dict, websocket) -> dict | None:
         msg_type = msg.get("type")
+        # The role this connection was authenticated as (never taken from the
+        # frame), and the budget that goes with it: a CLI on its own, smaller
+        # window so a looping agent cannot spend the renderer's (CLI plan §5.0).
+        role = _connection_role(websocket)
+        limiter = rate_limiter if role == cli_endpoint.ROLE_HOST else _get_cli_rate_limiter(server)
         if not isinstance(msg_type, str):
             return {
                 "type": "error",
@@ -98,7 +106,7 @@ def _make_dispatch(server: IPCServer):
             }
 
         # Per-frame gate: rate_limiter.allow() with per-command cost.
-        if msg_type != "shutdown" and not rate_limiter.allow(command=msg_type):
+        if msg_type != "shutdown" and not limiter.allow(command=msg_type):
             # allow() already increments _rejected atomically when
             return {
                 "type": "error",
@@ -152,7 +160,13 @@ def _make_dispatch(server: IPCServer):
                 pool = ws_readonly_pool
             else:
                 pool = ws_dispatch_pool
-            result = await loop.run_in_executor(pool, server._dispatch, msg)
+
+            def _run_with_role() -> dict | None:
+                # The connection's role travels with the command so the
+                # allowlist gate in _dispatch can bind it to the caller.
+                return server._dispatch(msg, role=role)
+
+            result = await loop.run_in_executor(pool, _run_with_role)
         except Exception:
             log.exception("[SIDECAR-WS] _dispatch raised")
             #  (2026-07-18): the error envelope now matches the

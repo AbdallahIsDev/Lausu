@@ -277,7 +277,9 @@ async def test_dispatch_toctou_recheck_rejects_after_shutting_down_flips(
 
     dispatch_called: list[bool] = []
 
-    def _real_dispatch(msg):
+    def _real_dispatch(msg, *, role="host"):
+        # ``role`` is forwarded by _make_dispatch (CLI plan §5.0 allowlist
+        # gate); a stub server accepts it the way the real one does.
         dispatch_called.append(True)
         return {"type": "ok"}
 

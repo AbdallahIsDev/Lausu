@@ -380,8 +380,9 @@ async def _handle_connection_inner(websocket, server: IPCServer, dispatch, peer)
                 authed_conns.discard(websocket)
         # clear the active-connection slot ONLY if it still
         with server._lock:
-            if getattr(server, "_active_ws_connection", None) is websocket:
-                server._active_ws_connection = None
+            for _slot in ("_active_ws_connection", "_active_cli_connection"):
+                if getattr(server, _slot, None) is websocket:
+                    setattr(server, _slot, None)
         # Routine during teardown (the host exits without handshaking):
         # keep it out of the file log at INFO, still visible at DEBUG.
         if bool(getattr(getattr(server, "app", None), "_shutting_down", False)):
@@ -450,9 +451,23 @@ def run(server: IPCServer) -> int:
             port = socks[0].getsockname()[1]
             _stdout_banner_mod._emit_server_started(port, PROTOCOL_VERSION)
             log.info("[SIDECAR-WS] listening on %s:%d", _LOOPBACK_HOST, port)
+            # CLI plan §5.0: publish the CLI endpoint only AFTER the bind
+            # succeeded, so a file on disk always means "something is serving on
+            # this port". A failure here costs the CLI its discovery path and
+            # must never disturb the host connection, hence the broad catch in
+            # ``publish_cli_endpoint`` itself.
+            from voice_typer.server import cli_endpoint as _cli_endpoint
+
+            _cli_endpoint.publish_cli_endpoint(port)
 
             # Run until cancelled.
-            await asyncio.Future()
+            try:
+                await asyncio.Future()
+            finally:
+                # Graceful shutdown takes the discovery file with it: a stale
+                # endpoint is a CLI dialing a port that is already closed.
+                with contextlib.suppress(Exception):
+                    _cli_endpoint.clear_endpoint()
 
         return 0
 

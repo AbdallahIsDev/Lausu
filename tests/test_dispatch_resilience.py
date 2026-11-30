@@ -79,8 +79,10 @@ def test_lock_released_after_normal_dispatch() -> None:
 
 
 def _stub_ws_server() -> types.SimpleNamespace:
-    def _dispatch(msg, websocket=None):
+    def _dispatch(msg, websocket=None, *, role="host"):
         # Mirror the real server._dispatch id echo (dispatcher.py).
+        # ``role`` is the connection's authenticated role (CLI plan §5.0),
+        # which _make_dispatch now forwards so the allowlist gate can see it.
         result = {"type": "result", "data": {"thread": threading.current_thread().name}}
         if isinstance(msg, dict) and "id" in msg:
             result["id"] = msg["id"]
