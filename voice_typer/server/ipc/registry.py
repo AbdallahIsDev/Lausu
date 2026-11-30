@@ -67,6 +67,9 @@ _READONLY_COMMANDS: frozenset[str] = frozenset(
         "provider_models",
         # GPU stack snapshot: OS/DLL probes only, no persistence.
         "get_gpu_capability",
+        # CLI plan §5.0: the plugin-gate snapshot. Env flag + a plugins_dir()
+        # probe + reads of already-computed app state; no write, no load.
+        "cli_gate_state",
     }
 )
 
@@ -111,7 +114,89 @@ _SELF_SERIALIZED_COMMANDS: frozenset[str] = frozenset(
 # Host-only commands: registered here, never invoked by the renderer
 _PYTHON_ONLY_COMMANDS: frozenset[str] = frozenset({"shutdown", "tray_click", "bubble_host_hidden"})
 
-# Maps IPC command name → handler method on IPCServer. Count pinned at 111
+# The commands a ``role=cli`` connection may call (docs/cli-plan.md §5.0).
+#
+# Why this table exists at all: the Rust ``allowed_commands()`` set gates the
+# RENDERER only - the host's own ``dispatch_inner`` path bypasses it, so a raw
+# loopback WebSocket client would reach every handler in the registry. The CLI
+# credential is therefore narrowed here, on the server side, in front of
+# handler lookup (:meth:`DispatcherMixin._dispatch`).
+#
+# Membership rule: a command joins this set only when it cannot open a
+# microphone, start a dictation cycle (C-START-USER-1), destroy user data, or
+# move the app process - and never the plugin gate (§2.1 owner B: no CLI
+# command, flag or setting may reveal or hide it). ``toggle_dictation`` is the
+# deliberate exclusion that proves the rule: it starts AND stops, so the CLI
+# gets ``commit_dictation`` instead, which can only commit a live cycle.
+#
+# What this table does NOT do: bound the FIELDS a CLI frame may carry. Two of
+# the commands below (``set_config``, and the reads ``get_config`` /
+# ``get_status`` / ``get_history`` / ...) are wide enough to carry any config key
+# or any status field, so they are narrowed separately by
+# :mod:`voice_typer.server.ipc.cli_policy` on the same role, in the same place.
+# A command-level allowlist alone would let a CLI frame write ``developer_mode``
+# straight through ``set_config`` (docs/cli-plan.md §6.5).
+#
+# These names are NOT in the Rust renderer allowlist; that delta is pinned by
+# ``CLI_ONLY_COMMANDS`` in ``tests/test_ipc_command_parity.py`` and
+# ``tests/test_security_doc_command_count.py``, and documented in
+# ``docs/ipc-reference.md``.
+_CLI_ALLOWED_COMMANDS: frozenset[str] = frozenset(
+    {
+        # app status / dictation status.
+        "get_status",
+        "cli_gate_state",
+        # dictation stop / cancel: commit and force-cancel only, never a toggle.
+        "commit_dictation",
+        "force_cancel_transcription",
+        # translation + settings writes; the key allowlist is enforced here, in
+        # cli_policy.narrow_config_update - never only in the CLI process.
+        "get_config",
+        "set_config",
+        "get_defaults",
+        # history reads; diff/export are computed CLI-side from these.
+        "get_history",
+        "get_history_count",
+        "get_transcription_text",
+        "search_history",
+        "get_favorites",
+        "cli_retranslate",
+        # analytics.
+        "get_today_stats",
+        "get_correction_usage",
+        "get_model_status",
+        # dictionary + snippets.
+        "get_vocabulary",
+        "save_vocabulary",
+        "test_vocabulary_correction",
+        "get_templates",
+        "save_templates",
+        # models: catalogue/status reads plus the download job controls.
+        "get_model_catalog",
+        "get_download_queue",
+        "download_model",
+        "pause_model_download",
+        "resume_model_download",
+        "cancel_model_download",
+        "import_model",
+        "delete_model",
+        # text-to-speech.
+        "tts_status",
+        "tts_prepare",
+        "tts_delete",
+        "tts_speak",
+        "tts_stop",
+        # microphone: enumeration + gain read. Select/current are config writes.
+        "get_microphones",
+        "get_microphone_volume",
+        # media ingest jobs.
+        "media_transcribe_start",
+        "media_transcribe_status",
+        "media_transcribe_cancel",
+    }
+)
+
+# Maps IPC command name → handler method on IPCServer. Count pinned at 114
 _COMMAND_REGISTRY: dict[str, str] = {
     "get_status": "_handle_get_status",
     "toggle_dictation": "_handle_toggle_dictation",
@@ -252,10 +337,17 @@ _COMMAND_REGISTRY: dict[str, str] = {
     "start_cuda_download": "_handle_start_cuda_download",
     "cancel_cuda_download": "_handle_cancel_cuda_download",
     "ack_cuda_activation": "_handle_ack_cuda_activation",
+    # CLI plan §5.0 (Phase -1): the app-side half of the `lausu` commands.
+    # CLI-only by design - the renderer never calls them, so they stay out of
+    # the Rust allowlist and inside ``_CLI_ALLOWED_COMMANDS`` above.
+    "cli_gate_state": "_handle_cli_gate_state",
+    "commit_dictation": "_handle_commit_dictation",
+    "cli_retranslate": "_handle_cli_retranslate",
 }
 
 
 __all__ = [
+    "_CLI_ALLOWED_COMMANDS",
     "_COMMAND_REGISTRY",
     "_PYTHON_ONLY_COMMANDS",
     "_READONLY_COMMANDS",
