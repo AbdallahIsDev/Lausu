@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,8 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHECK_SCRIPT = REPO_ROOT / "scripts" / "build" / "check_pybs_env.py"
 PREPARE_SCRIPT = REPO_ROOT / "scripts" / "build" / "prepare_pybs_env.ps1"
+# The shell the reuse script is written for (GitHub's windows runner default).
+SHELL_EXE = "pwsh"
 
 
 @pytest.mark.skipif(not CHECK_SCRIPT.is_file(), reason="preflight script missing")
@@ -137,7 +140,11 @@ def test_workflow_freeze_flags_match_verifier_source():
 
 
 def test_reuse_script_rejects_foreign_repo_and_accepts_valid_run(tmp_path: Path):
-    """Cross-run reuse is validated before any binary is trusted."""
+    """Cross-run reuse is validated before any binary is trusted.
+
+    The script asks gh for JSON (never a jq program), so the shim answers with
+    JSON: run metadata, the jobs page and the artifacts page.
+    """
     import os
 
     fake_bin = tmp_path / "fake-bin"
@@ -148,12 +155,18 @@ def test_reuse_script_rejects_foreign_repo_and_accepts_valid_run(tmp_path: Path)
     )
     fake_gh = fake_bin / "fake_gh.py"
     fake_gh.write_text(
-        "import os, sys, pathlib\n"
+        "import json, os, sys, pathlib\n"
         "args = sys.argv[1:]\n"
-        "if args[:1] == ['api'] and '/actions/runs/' in args[1] and '/artifacts' not in args[1]:\n"
-        "    print(os.environ['FAKE_META'])\n"
-        "elif args[:1] == ['api']:\n"
-        "    print(os.environ['FAKE_ARTIFACTS'])\n"
+        "if args[:1] == ['api']:\n"
+        "    endpoint = next((a for a in args if a.startswith('repos/')), '')\n"
+        "    if '/jobs' in endpoint:\n"
+        "        job = {'name': 'build-worker-exe (x86_64)', 'conclusion': 'success'}\n"
+        "        print(json.dumps([{'total_count': 1, 'jobs': [job]}]))\n"
+        "    elif '/artifacts' in endpoint:\n"
+        "        art = {'name': 'windows-worker-exe', 'expired': False, 'size_in_bytes': 4096}\n"
+        "        print(json.dumps([{'total_count': 1, 'artifacts': [art]}]))\n"
+        "    else:\n"
+        "        print(json.dumps(json.loads(os.environ['FAKE_RUN'])))\n"
         "elif args[:1] == ['run']:\n"
         "    dir_arg = args[args.index('--dir') + 1]\n"
         "    target = pathlib.Path(dir_arg) / os.environ['FAKE_EXPECTED_FILE']\n"
@@ -167,15 +180,22 @@ def test_reuse_script_rejects_foreign_repo_and_accepts_valid_run(tmp_path: Path)
     env = os.environ.copy()
     env["PATH"] = os.pathsep.join([str(fake_bin), env.get("PATH", "")])
     env["GITHUB_REPOSITORY"] = "AbdallahIsDev/Lausu"
-    env["GITHUB_SHA"] = "a" * 40
-    env["FAKE_ARTIFACTS"] = "1"
+    sha = "a" * 40
+    env["GITHUB_SHA"] = sha
     env["FAKE_EXPECTED_FILE"] = "lausu-worker-x86_64-pc-windows-msvc.exe"
 
-    def run(meta: str, *, allow_other: str = "false") -> subprocess.CompletedProcess[str]:
-        env["FAKE_META"] = meta
+    def run(repo: str, run_sha: str, *, allow_other: str = "false") -> subprocess.CompletedProcess[str]:
+        env["FAKE_RUN"] = json.dumps(
+            {
+                "repository": {"full_name": repo},
+                "status": "completed",
+                "conclusion": "success",
+                "head_sha": run_sha,
+            }
+        )
         return subprocess.run(
             [
-                "pwsh",
+                SHELL_EXE,
                 "-NoProfile",
                 "-File",
                 str(REPO_ROOT / "scripts" / "build" / "reuse_freeze_artifact.ps1"),
@@ -194,23 +214,24 @@ def test_reuse_script_rejects_foreign_repo_and_accepts_valid_run(tmp_path: Path)
             env=env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=120,
+            check=False,
         )
 
-    sha = "a" * 40
-    good = f"AbdallahIsDev/Lausu\tcompleted\tsuccess\t{sha}"
-    result = run(good)
+    result = run("AbdallahIsDev/Lausu", sha)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (download_dir / env["FAKE_EXPECTED_FILE"]).is_file()
 
-    foreign = f"someone/else\tcompleted\tsuccess\t{sha}"
-    result = run(foreign)
+    result = run("someone/else", sha)
     assert result.returncode != 0
     assert "not AbdallahIsDev/Lausu" in result.stdout + result.stderr
 
-    other_commit = f"AbdallahIsDev/Lausu\tcompleted\tsuccess\t{'b' * 40}"
-    result = run(other_commit)
+    result = run("AbdallahIsDev/Lausu", "b" * 40)
     assert result.returncode != 0
     assert "reuse_allow_other_commit" in result.stdout + result.stderr
-    result = run(other_commit, allow_other="true")
-    assert result.returncode == 0, result.stdout + result.stderr
+
+    # With the opt-in the script still has to PROVE the diff is inert. An
+    # unknown sha cannot be diffed, so the gate fails closed.
+    result = run("AbdallahIsDev/Lausu", "b" * 40, allow_other="true")
+    assert result.returncode != 0
+    assert "cannot compute" in result.stdout + result.stderr
