@@ -37,9 +37,21 @@ class _SSRFAwareRedirectHandler(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         """Re-validate ``newurl`` through :func:`assert_offline_pack_url_allowed`."""
+        from urllib.parse import urlparse as _urlparse
+
         try:
             assert_offline_pack_url_allowed(newurl)
         except ValueError as exc:
+            # The host is the one fact that makes this diagnosable from a
+            # release-build log, so it is logged explicitly (not only inside
+            # the exception text the UI never shows).
+            host = (_urlparse(newurl).hostname or "<no-host>").lower()
+            log.warning(
+                "[PACK] redirect blocked: host %s is not allowlisted (HTTP %s from %s)",
+                host,
+                code,
+                (_urlparse(req.get_full_url()).hostname or "<no-host>").lower(),
+            )
             # Convert ``ValueError`` (raised by ``assert_url_allowed``)
             raise RuntimeError(
                 f"SSRF block on redirect target (refusing to follow "
@@ -128,11 +140,10 @@ def fetch_remote_manifest(
     except (OSError, RuntimeError) as exc:
         # Strip the scheme so the line stays short; host + path are the
         if _is_missing_manifest_404(exc):
-            # DEBUG: an unpublished manifest is the steady state (no
-            # release cut yet), not news worth an INFO line per URL. Log
-            # the filename only; the full endpoint stays in the WARNING
-            # path below where it matters for debugging real failures.
-            log.debug(
+            # INFO, not DEBUG: with no pack published the 404 is the ONLY
+            # evidence a release build has for "nothing to download", and the
+            # owner needs it in the log without an env flag (round 12i).
+            log.info(
                 "[UPDATE] remote pack manifest not published yet (%s): %s",
                 exc,
                 url.rsplit("/", 1)[-1],
@@ -182,7 +193,11 @@ def fetch_remote_manifest_first_success(
     """
     candidates = urls if urls is not None else pack_manifest_url_candidates()
     not_found_flags: list[bool] = []
-    for url in candidates:
+    for index, url in enumerate(candidates, start=1):
+        # One INFO line per candidate: a release build has no DEBUG, and
+        # "which URL did it try, and which one won" is the first question
+        # asked of any pack-failure log (round 12i).
+        log.info("[UPDATE] manifest candidate %d/%d: %s", index, len(candidates), url)
         try:
             info: dict = {}
             manifest = fetch_remote_manifest(
@@ -191,10 +206,25 @@ def fetch_remote_manifest_first_success(
         except Exception:  # defensive: one bad candidate must not abort the list
             log.debug("[UPDATE] candidate %s raised", url, exc_info=True)
             not_found_flags.append(False)
+            log.info("[UPDATE] manifest candidate %d/%d failed: %s", index, len(candidates), url)
             continue
         if manifest is not None:
+            log.info(
+                "[UPDATE] manifest candidate %d/%d succeeded: %s",
+                index,
+                len(candidates),
+                url,
+            )
             return manifest, url
         not_found_flags.append(bool(info.get("not_found", False)))
+        outcome = "404" if info.get("not_found") else (info.get("error") or "invalid")
+        log.info(
+            "[UPDATE] manifest candidate %d/%d failed: %s (%s)",
+            index,
+            len(candidates),
+            url,
+            outcome,
+        )
     if failure_info is not None:
         failure_info["all_not_found"] = bool(not_found_flags) and all(not_found_flags)
     return None, None

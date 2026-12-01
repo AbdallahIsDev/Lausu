@@ -22,6 +22,18 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# Hosts a pack URL (and each redirect hop it takes) may point at. GitHub serves
+# every `releases/download/...` asset with a 302 to a signed CDN URL on
+# `release-assets.githubusercontent.com`; without that hop allowlisted the
+# fetch dies before a single byte arrives (2026-12-01, round 12i).
+PACK_REDIRECT_HOSTS: frozenset[str] = frozenset({"release-assets.githubusercontent.com"})
+
+# Added to the process-wide allowlist on first pack call (historical behaviour,
+# unchanged): the three hosts every release URL starts on.
+PACK_GITHUB_HOSTS: frozenset[str] = frozenset(
+    {"github.com", "objects.githubusercontent.com", "codeload.github.com"}
+)
+
 
 def check_offline_pack_disk_space(pack_dir: Path, *, required_mb: int = OFFLINE_PACK_REQUIRED_MB) -> None:
     """Raise :class:`RuntimeError` if *pack_dir* has less than *required_mb* free.
@@ -71,10 +83,10 @@ def assert_offline_pack_url_allowed(url: str) -> None:
 
     Inherits :func:`voice_typer.server.security.url_allowlist.assert_url_allowed`
     (the same SSRF defense tested by ``tests/test_http_safety_ssrf.py``)
-    plus a pack-specific extension: GitHub Releases hosts
-    (``github.com`` / ``objects.githubusercontent.com`` /
-    ``codeload.github.com``) are added to the runtime allowlist on
-    first call so the pack download is not blocked.
+    plus the GitHub release hosts a pack URL legitimately needs: the entry
+    hosts are added to the runtime allowlist on first call, and the release
+    CDN host is passed as a CALL-SCOPED ``extra_hosts`` so it never becomes a
+    valid target for a user-configured cloud endpoint.
 
     Callers SHOULD pass ``require_https=True`` (the default), the
     pack must come over HTTPS.
@@ -86,14 +98,14 @@ def assert_offline_pack_url_allowed(url: str) -> None:
     )
 
     # Add GitHub hosts to the runtime allowlist (idempotent). This is
-    github_hosts = {"github.com", "objects.githubusercontent.com", "codeload.github.com"}
-    if not github_hosts.issubset(get_url_allowlist()):
-        extend_url_allowlist(github_hosts, caller="pack_downloader")
+    if not PACK_GITHUB_HOSTS.issubset(get_url_allowlist()):
+        extend_url_allowlist(PACK_GITHUB_HOSTS, caller="pack_downloader")
     assert_url_allowed(
         url,
         field_name="pack_url",
         client_name="pack_downloader",
         allow_loopback_http=allow_local_pack_dev_server(url),
+        extra_hosts=PACK_REDIRECT_HOSTS,
     )
 
 

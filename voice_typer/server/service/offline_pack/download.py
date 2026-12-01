@@ -396,19 +396,45 @@ def _http_get_streaming(url: str, *, offset: int = 0) -> dict:
 
 
 def _verify_pack_peer(url: str, resp: object) -> None:
-    """Verify the pack peer IP matches the validated URL IPs."""
-    from voice_typer.server.security.url_allowlist import resolve_allowed_url_ips, verify_peer_ip_allowed
-    from voice_typer.server.service.offline_pack.gates import assert_offline_pack_url_allowed
+    """Verify the pack peer IP matches the validated URL IPs.
 
+    GitHub answers every release-asset request with a 302 to a signed CDN URL,
+    so the connected peer belongs to the FINAL url, never the one we asked
+    for. Pinning the requested host here rejected every real pack download
+    after the redirect was allowed (2026-12-01, round 12i).
+    """
+    from urllib.parse import urlparse as _urlparse
+
+    from voice_typer.server.security.url_allowlist import (
+        resolve_allowed_url_ips,
+        verify_peer_ip_allowed,
+    )
+    from voice_typer.server.service.offline_pack.gates import (
+        PACK_REDIRECT_HOSTS,
+        assert_offline_pack_url_allowed,
+    )
+
+    geturl = getattr(resp, "geturl", None)
+    final_url = url
+    if callable(geturl):
+        try:
+            final_url = str(geturl() or url)
+        except Exception:
+            final_url = url
+    if final_url != url:
+        # The redirect handler already re-validated the hop; re-assert here so
+        # the peer we are about to pin is provably an allowlisted host.
+        assert_offline_pack_url_allowed(final_url)
     try:
         expected = resolve_allowed_url_ips(
-            url,
+            final_url,
             field_name="pack_url",
             client_name="pack_downloader",
-            allow_loopback_http=allow_local_pack_dev_server(url),
+            allow_loopback_http=allow_local_pack_dev_server(final_url),
+            extra_hosts=PACK_REDIRECT_HOSTS,
         )
     except Exception:
-        assert_offline_pack_url_allowed(url)
+        assert_offline_pack_url_allowed(final_url)
         log.debug("[PACK] peer-IP pin lookup failed", exc_info=True)
         return
     try:
@@ -421,10 +447,8 @@ def _verify_pack_peer(url: str, resp: object) -> None:
         return
     if peer is None:
         return
-    from urllib.parse import urlparse as _urlparse
-
     try:
-        verify_peer_ip_allowed(peer, expected, host=(_urlparse(url).hostname or ""))
+        verify_peer_ip_allowed(peer, expected, host=(_urlparse(final_url).hostname or ""))
     except ValueError as exc:
         log.exception("[PACK] peer IP %r outside validated set, refusing", peer)
         raise RuntimeError("pack peer IP outside validated set") from exc

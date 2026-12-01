@@ -210,6 +210,7 @@ def resolve_allowed_url_ips(
     require_https: bool = True,
     allow_loopback_http: bool = False,
     check_dns_rebinding: bool = True,
+    extra_hosts: Iterable[str] | None = None,
 ) -> tuple[str, ...]:
     """Validate *url* and return the pinned public IPs for its host."""
     assert_url_allowed(
@@ -219,6 +220,7 @@ def resolve_allowed_url_ips(
         require_https=require_https,
         allow_loopback_http=allow_loopback_http,
         check_dns_rebinding=check_dns_rebinding,
+        extra_hosts=extra_hosts,
     )
     from urllib.parse import urlparse as _urlparse
 
@@ -242,8 +244,15 @@ def assert_url_allowed(
     require_https: bool = True,
     allow_loopback_http: bool = False,
     check_dns_rebinding: bool = True,
+    extra_hosts: Iterable[str] | None = None,
 ) -> None:
-    """Raise ``ValueError`` if ``url`` is not in the allowlist."""
+    """Raise ``ValueError`` if ``url`` is not in the allowlist.
+
+    ``extra_hosts`` is a CALL-SCOPED allowlist for one subsystem (the runtime
+    pack's GitHub release CDN). It is deliberately not merged into
+    :func:`get_url_allowlist`, so widening it can never widen what a
+    user-configured cloud endpoint may point at.
+    """
     if not url:
         raise ValueError(f"{client_name}: {field_name} is empty")
 
@@ -256,7 +265,8 @@ def assert_url_allowed(
     host = (parsed.hostname or "").lower()
     if not host:
         raise ValueError(f"{client_name}: {field_name} has no hostname")
-    if host not in get_url_allowlist():
+    scoped_hosts = {_normalize_host(h) for h in extra_hosts or ()}
+    if host not in get_url_allowlist() and host not in scoped_hosts:
         # No bare 20+ char identifier in this message: the secret-redaction
         # catch-all would mask it as ``***`` in the log.
         raise ValueError(

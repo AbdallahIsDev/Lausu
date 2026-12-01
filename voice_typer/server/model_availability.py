@@ -48,6 +48,51 @@ def snapshot_dir(config_dir: Path | str, repo_id: str) -> Path:
 _store: dict[tuple[str, str, tuple[str, ...]], tuple[bool, tuple[Any, ...], float]] = {}
 _LOCK = threading.Lock()
 
+# Repos already reported as found on disk. One INFO line per model per
+# process: this probe runs for every catalogue entry on every status refresh,
+# so an unconditional log would bury the log in duplicates.
+_FOUND_LOGGED: set[str] = set()
+
+
+def _log_model_found_once(repo_id: str, config_dir: Path | str) -> None:
+    """Log ONE INFO line the first time a model is found on disk."""
+    with _LOCK:
+        if repo_id in _FOUND_LOGGED:
+            return
+        _FOUND_LOGGED.add(repo_id)
+    try:
+        name = repo_id
+        path: Path | None = None
+        size = -1
+        from voice_typer.server.gguf_model_registry import gguf_spec_for_repo_id
+
+        spec = gguf_spec_for_repo_id(repo_id)
+        if spec is not None:
+            from voice_typer.server.gguf_download import resolve_gguf_model_path
+
+            name = spec.filename
+            path = resolve_gguf_model_path(spec.model_key)
+            size = spec.size_bytes
+        if path is None:
+            for candidate in snapshot_search_dirs(config_dir, repo_id):
+                if candidate.is_dir():
+                    path = candidate
+                    break
+        if size < 0 and path is not None:
+            try:
+                size = path.stat().st_size if path.is_file() else -1
+            except OSError:
+                size = -1
+        log.info(
+            "[MODEL] found on disk: %s (%s, %s bytes) repo=%s",
+            name,
+            path if path is not None else "<path unknown>",
+            size,
+            repo_id,
+        )
+    except Exception:  # noqa: BLE001 - logging must never break availability
+        log.debug("[MODEL] found-on-disk log failed for %s", repo_id, exc_info=True)
+
 # Single-flight guard: at startup the tray menu build and the Models
 _IN_FLIGHT: dict[tuple[str, str, tuple[str, ...]], threading.Event] = {}
 
@@ -146,6 +191,9 @@ def is_available(
         if event is not None and _IN_FLIGHT.get(key) is event:
             del _IN_FLIGHT[key]
             event.set()
+    if verdict:
+        # Outside the lock: _log_model_found_once takes it itself.
+        _log_model_found_once(repo_id, cfg)
     return verdict
 
 
@@ -154,10 +202,13 @@ def invalidate(repo_id: str | None = None, config_dir: Path | str | None = None)
     with _LOCK:
         if repo_id is None:
             _store.clear()
+            _FOUND_LOGGED.clear()
             return
         drop = [key for key in _store if key[0] == repo_id and (config_dir is None or key[1] == str(Path(config_dir)))]
         for key in drop:
             del _store[key]
+        if config_dir is None:
+            _FOUND_LOGGED.discard(repo_id)
 
 
 def _store_snapshot_for_test() -> dict:
