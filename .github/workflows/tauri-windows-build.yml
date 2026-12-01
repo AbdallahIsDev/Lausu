@@ -50,12 +50,12 @@ on:
         default: "1.0.0"
         type: string
       reuse_worker_run_id:
-        description: "OPTIONAL: reuse worker exe from an earlier successful run of this workflow"
+        description: "OPTIONAL: reuse worker exe from an earlier run whose build-worker-exe job succeeded (the run itself may have failed elsewhere)"
         required: false
         default: ""
         type: string
       reuse_sidecar_run_id:
-        description: "OPTIONAL: reuse sidecar exe from an earlier successful run of this workflow"
+        description: "OPTIONAL: reuse sidecar exe from an earlier run whose build-sidecar-exe job succeeded (the run itself may have failed elsewhere)"
         required: false
         default: ""
         type: string
@@ -89,11 +89,11 @@ on:
         required: false
         default: "1.0.0"
       reuse_worker_run_id:
-        description: "OPTIONAL: reuse worker exe from an earlier successful run of this workflow"
+        description: "OPTIONAL: reuse worker exe from an earlier run whose build-worker-exe job succeeded (the run itself may have failed elsewhere)"
         required: false
         default: ""
       reuse_sidecar_run_id:
-        description: "OPTIONAL: reuse sidecar exe from an earlier successful run of this workflow"
+        description: "OPTIONAL: reuse sidecar exe from an earlier run whose build-sidecar-exe job succeeded (the run itself may have failed elsewhere)"
         required: false
         default: ""
       reuse_allow_other_commit:
@@ -635,11 +635,18 @@ jobs:
         run: |
           $worker = "src-tauri\bin\lausu-worker-${{ matrix.target }}.exe"
           if (-not (Test-Path $worker)) {
-            Write-Host "Worker binary not present — skipping pack size gate."
-            exit 0
+            # Fail closed: by this point the freeze or the reuse step produced
+            # the binary, so an absent file is a broken run, never "skip".
+            Write-Error "Worker binary missing at $worker; the size gate cannot pass on an absent artifact."
+            exit 1
           }
-          $size = (Get-Item $worker).Length / 1MB
+          $bytes = (Get-Item $worker).Length
+          $size = $bytes / 1MB
           Write-Host "Runtime pack (worker onefile) size: $([math]::Round($size,2)) MB (limit: 200 MB)"
+          if ($bytes -lt 10000000) {
+            Write-Error "Worker binary is $bytes bytes (expected at least 10 MB); a stub or a truncated freeze must not be packaged."
+            exit 1
+          }
           if ($size -gt 200) {
             Write-Error "Runtime pack exceeds 200 MB limit (got $([math]::Round($size,2)) MB). Phase 2c gate — review the worker's bundled ML deps."
             exit 1
@@ -793,6 +800,23 @@ jobs:
         with:
           name: windows-sidecar-exe
           path: src-tauri/bin
+
+      # A 0-byte or truncated sidecar satisfies `test -f` and slips past the
+      # torch-free grep (it has no torch strings to find), so the installer
+      # would be built around a broken host. Floor only: the ceiling is the
+      # pack budget, not this binary.
+      - name: Assert sidecar binary is a real freeze (size floor)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="src-tauri/bin/python-sidecar-${{ matrix.target }}.exe"
+          if [ ! -f "$BIN" ]; then echo "::error::sidecar binary missing at $BIN"; exit 1; fi
+          SIZE=$(wc -c < "$BIN" | tr -d ' ')
+          echo "Sidecar binary size: $SIZE bytes"
+          if [ "$SIZE" -lt 10000000 ]; then
+            echo "::error::sidecar binary is $SIZE bytes (expected at least 10 MB); refusing to package a stub or a truncated freeze"
+            exit 1
+          fi
 
       # NOTE: the standalone prewarm binary was REMOVED per
 

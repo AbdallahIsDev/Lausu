@@ -26,6 +26,8 @@ import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# What ``gh api --jq '.artifacts[].name'`` prints for the worker artifact.
+HAVE = "worker-exe-x86_64-pc-windows-msvc\n"
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "runtime-pack-publish.yml"
 BASH_CANDIDATES = (
     Path(r"C:\Program Files\Git\bin\bash.exe"),
@@ -545,12 +547,12 @@ def test_rolling_upload_retries_the_404_race(bash_exe: Path, workflow: dict[str,
 @pytest.mark.parametrize(
     ("meta", "artifacts", "api_rc", "allow_other", "expected"),
     [
-        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "a" * 40 + "\n", "1\n", "0", "false", 0),
-        ("other/repo\tcompleted\tsuccess\t" + "a" * 40 + "\n", "1\n", "0", "false", 1),
-        ("owner/repo\tcompleted\tfailure\t" + "a" * 40 + "\n", "1\n", "0", "false", 1),
-        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "b" * 40 + "\n", "1\n", "0", "false", 1),
-        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "b" * 40 + "\n", "1\n", "0", "true", 0),
-        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "a" * 40 + "\n", "0\n", "0", "false", 1),
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "a" * 40 + "\n", HAVE, "0", "false", 0),
+        ("other/repo\tcompleted\tsuccess\t" + "a" * 40 + "\n", HAVE, "0", "false", 1),
+        ("owner/repo\tcompleted\tfailure\t" + "a" * 40 + "\n", HAVE, "0", "false", 1),
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "b" * 40 + "\n", HAVE, "0", "false", 1),
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "b" * 40 + "\n", HAVE, "0", "true", 0),
+        ("AbdallahIsDev/Lausu\tcompleted\tsuccess\t" + "a" * 40 + "\n", "", "0", "false", 1),
     ],
 )
 def test_reuse_worker_run_validation(
@@ -564,7 +566,12 @@ def test_reuse_worker_run_validation(
     allow_other: str,
     expected: int,
 ):
-    """Reused workers must come from this repo, a successful run, and a known commit."""
+    """Reused workers must come from this repo, a successful run, and a known commit.
+
+    The step asks gh for ``.artifacts[].name`` and matches the name with
+    ``grep -cx`` (no value is interpolated into a jq string), so the fake
+    emits one name per line.
+    """
     job = workflow["jobs"]["build-worker"]
     step = next(s for s in job["steps"] if s.get("name") == "Validate reused worker run")
     shim_dir = stateful_gh_shim(tmp_path)

@@ -45,8 +45,11 @@ jobs:
             $runId = $input
             Write-Host "Using caller-supplied run id: $runId"
           } else {
-            $runId = gh run list --workflow=tauri-windows-build.yml --status=success --limit 1 --json databaseId --jq '.[0].databaseId'
-            if (-not $runId) {
+            # `// empty` so an empty run list yields NO output instead of the
+            # literal "null" (which is truthy in PowerShell and would be used
+            # as a run id downstream). The numeric check is the second net.
+            $runId = gh run list --workflow=tauri-windows-build.yml --status=success --limit 1 --json databaseId --jq '.[0].databaseId // empty'
+            if (-not $runId -or $runId -notmatch '^\d+$') {
               Write-Error "No successful tauri-windows-build run found; dispatch one first (sign=false is fine) or pass artifact_run_id."
               exit 1
             }

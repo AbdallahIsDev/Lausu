@@ -197,8 +197,14 @@ jobs:
             fi
             echo "::notice::owner explicitly accepted a reused worker from commit $sha"
           fi
-          COUNT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" \
-            --jq "[.artifacts[] | select(.name == \"worker-exe-$PYBS_TRIPLE\")] | length")"
+          # Exact-name match without interpolating a value into a jq string
+          # (jq only accepts double-quoted literals, so an interpolated
+          # expression is one quoting accident away from a runner failure).
+          # --paginate + per_page=100 because the artifacts endpoint returns
+          # 30 per page by default and a run can carry more.
+          COUNT="$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" \
+            --jq '.artifacts[].name' | grep -cx "worker-exe-$PYBS_TRIPLE" || true)"
           if [ "$COUNT" -lt 1 ]; then
             echo "::error::run $RUN has no worker-exe-$PYBS_TRIPLE artifact"
             exit 1
@@ -557,8 +563,12 @@ jobs:
           set -euo pipefail
           for variant in vulkan cpu; do
             asset="llama-b12521-bin-win-${variant}-x64.zip"
-            digest="$(gh api repos/ggml-org/llama.cpp/releases/tags/b12521 \
-              --jq ".assets[] | select(.name == \"$asset\") | .digest")"
+            # Name and digest as TSV, matched exactly by awk: no shell value
+            # is interpolated into the jq expression (jq only accepts
+            # double-quoted string literals).
+            digest="$(gh api "repos/ggml-org/llama.cpp/releases/tags/b12521" \
+              --jq '.assets[] | [.name, (.digest // "")] | @tsv' \
+              | awk -F'\t' -v want="$asset" '$1 == want { print $2; exit }')"
             if [ -z "$digest" ]; then
               echo "ERROR: upstream digest missing for $asset; refusing to fetch the runtime"
               exit 1
