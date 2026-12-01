@@ -24,16 +24,21 @@ _LOCK = threading.Lock()
 
 _LOCAL_NOTICE_KEYS = {
     "offline_pack_missing": "notify.model_manager.offline_pack_missing",
+    "offline_pack_downloading": "notify.model_manager.offline_pack_downloading",
     "model_not_downloaded": "notify.model_manager.model_not_downloaded",
     "no_model_selected": "notify.model_manager.no_model_selected",
     "local_runtime_missing": "notify.dictation_provider.local_runtime_missing",
 }
 _LOCAL_STATE_KEYS = {
     "offline_pack_missing": "state.model_manager.offline_pack_missing",
+    "offline_pack_downloading": "state.model_manager.offline_pack_downloading",
     "model_not_downloaded": "state.model_manager.model_not_downloaded",
     "no_model_selected": "state.model_manager.no_model_selected",
     "local_runtime_missing": "state.model_manager.offline_pack_missing",
 }
+
+# Reasons whose fix lives on the Settings page (the pack card), not on Models.
+_SETTINGS_REASONS = frozenset({"offline_pack_missing", "offline_pack_downloading"})
 
 
 def mark_user_press(app: Any) -> None:
@@ -120,7 +125,7 @@ def notify_local_start_refused(app: Any, reason: str, *, backend: str = "") -> N
         app.tray.set_state(AppState.ERROR, t(state_key, backend=backend or ""))
     except Exception:
         log.debug("[NOTICE] tray state for local refusal failed", exc_info=True)
-    publish_notice(app, message, click_path="/models" if reason != "offline_pack_missing" else "/settings")
+    publish_notice(app, message, click_path="/settings" if reason in _SETTINGS_REASONS else "/models")
 
 
 __all__ = [

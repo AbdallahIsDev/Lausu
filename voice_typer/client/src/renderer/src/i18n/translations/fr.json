@@ -2145,6 +2145,7 @@
 			"last_resort_unloaded": "Le modèle n'est pas chargé.\nOuvrez la page des modèles pour télécharger un modèle.",
 			"model_not_downloaded": "Aucun modèle vocal n'est sélectionné. Ouvrez Modèles pour en choisir un.",
 			"offline_pack_missing": "Le pack hors ligne n'est pas installé.\nOuvrez Paramètres pour le télécharger.",
+			"offline_pack_downloading": "Le pack vocal est encore en cours de téléchargement.\nRéessayez dans un instant.",
 			"no_model_selected": "Aucun modèle sélectionné.\nAccédez à la page des modèles pour en sélectionner un.",
 			"load_failed_critical": "Impossible de charger le modèle vocal.\nL'application continuera de fonctionner. Appuyez sur {hotkey} pour réessayer le chargement."
 		},

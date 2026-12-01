@@ -1,47 +1,38 @@
-// usePackUpdateToast, sticky voice-pack update toast with a Details action.
+// usePackUpdateToast, failure-only surface for the runtime pack.
 //
 // The runtime-pack updater runs silently in the background
-// (`check_offline_pack_update` on launch + on reconnect); the user
-// otherwise never learns a voice-pack update is downloading. This
-// hook is the ONLY transient pack surface (the Home hint line and the
-// Microphone preparing banner were removed): it surfaces WORK and
-// PROBLEMS as ONE sticky toast (fixed sonner id, replaced in place,
-// never auto-dismissed):
-//   - downloading / verifying: info toast (live percent while
-//     downloading), Cancel stops the transfer at the next chunk, Details
-//     jumps to the About page.
-//   - outdated (stale pack refused at launch): warning toast, same
-//     Details action; a fresh download replaces it when it starts.
-//   - missing: a NON-persistent info line (the download toast takes
-//     over the moment a transfer starts).
-// Routine startup lifecycle is deliberately silent: `offline_pack_verified`
-// (background checksum pass) and `worker_started` (worker spawn) fire on
-// every launch of a healthy install, and a sticky "Preparing offline
-// engine…" for them made a normal start look broken.
-// Terminal states clear the sticky toast and show a normal toast:
-// ready → success, failed / corrupt / worker-crashed → error,
-// worker-unloaded (benign RAM unload) → plain info. The close button
-// always dismisses (sonner global); nothing re-fires until the next
-// pack event.
+// (`check_offline_pack_update` on launch + on reconnect). The owner's rule
+// for this surface is "silent on the happy path, loud on failure":
+//
+//   - downloading / verifying / ready / missing  -> NOTHING is shown. Live
+//     progress lives in Settings > Advanced > Offline engine pack, which
+//     reads the same `useOfflinePackDownload` state.
+//   - download failed / corrupt                  -> one error toast with a
+//     Retry action and a Details link to the pack card.
+//   - outdated (stale pack refused at launch)    -> one warning toast: local
+//     dictation is genuinely broken until a fresh pack lands, so it is not
+//     "progress" and must not be silent.
+//   - worker crashed                             -> one error toast.
+//
+// `offline_pack_ready` still clears any failure toast, so a successful retry
+// never leaves a red toast on screen.
 
 import { usePython, usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
+import type { Page } from "@/types/ipc/enums";
 import { useSnackbar } from "./useSnackbar";
 
-/** Sonner id: all pack-update states replace this one toast. */
+/** Sonner id: all pack-failure states replace this one toast. */
 export const PACK_UPDATE_TOAST_ID = "pack-update";
 
-function formatSpeed(bytesPerSec: number): string {
-	const mb = bytesPerSec / (1024 * 1024);
-	return `${mb >= 1 ? mb.toFixed(1) : Math.max(1, Math.round(bytesPerSec / 1024))} MB/s`;
-}
-
-function formatEta(seconds: number): string {
-	const total = Math.max(1, Math.round(seconds));
-	if (total < 60) return `${total}s`;
-	const minutes = Math.floor(total / 60);
-	return `${minutes}m ${String(total % 60).padStart(2, "0")}s`;
-}
+/**
+ * Page that owns the pack card. `OfflinePackSection` renders under
+ * Settings → Advanced (`Settings.tsx` case `"settingsAdvanced"`), so a
+ * failure toast that navigated to Privacy stranded the user on a page with
+ * no pack controls (round 12i). Typed against the route union so a typo or a
+ * route rename fails typecheck instead of silently opening nothing.
+ */
+export const PACK_DETAILS_ROUTE = "settingsAdvanced" satisfies Page;
 
 export function usePackUpdateToast(
 	t: TranslateFn,
@@ -58,92 +49,19 @@ export function usePackUpdateToast(
 		label: t("pack.retry"),
 		onClick: () => void call("check_offline_pack_update", {}),
 	};
-	const cancelAction = {
-		label: t("pack.cancel"),
-		onClick: () => void call("cancel_offline_pack_download", {}),
-	};
-
-	usePythonEvent(
-		"offline_pack_download_started",
-		(): (() => void) | undefined => {
-			showSnack(t("pack.updateTitle"), "info", {
-				id: PACK_UPDATE_TOAST_ID,
-				description: t("pack.downloadingOfflineEngine", { percent: "0" }),
-				persistent: true,
-				action: cancelAction,
-				cancel: detailsAction,
-			});
-			return undefined;
-		},
-	);
-
-	usePythonEvent(
-		"offline_pack_download_progress",
-		(data?: Record<string, unknown>): (() => void) | undefined => {
-			const raw = data?.progress ?? data?.percent;
-			const pct =
-				typeof raw === "number" && Number.isFinite(raw)
-					? Math.max(0, Math.min(100, Math.round(raw)))
-					: null;
-			showSnack(t("pack.updateTitle"), "info", {
-				id: PACK_UPDATE_TOAST_ID,
-				description:
-					pct === null
-						? t("pack.downloadingOfflineEngine", { percent: "…" })
-						: (() => {
-								const speed = data?.speed_bytes_per_sec;
-								const eta = data?.eta_seconds;
-								if (
-									typeof speed === "number" &&
-									Number.isFinite(speed) &&
-									speed > 0 &&
-									typeof eta === "number" &&
-									Number.isFinite(eta)
-								) {
-									return t("pack.downloadingDetailed", {
-										percent: String(pct),
-										speed: formatSpeed(speed),
-										eta: formatEta(eta),
-									});
-								}
-								return t("pack.downloadingOfflineEngine", {
-									percent: String(pct),
-								});
-							})(),
-				persistent: true,
-				action: cancelAction,
-				cancel: detailsAction,
-			});
-			return undefined;
-		},
-	);
-
-	usePythonEvent(
-		"offline_pack_download_completed",
-		(): (() => void) | undefined => {
-			showSnack(t("pack.updateTitle"), "info", {
-				id: PACK_UPDATE_TOAST_ID,
-				description: t("pack.updateVerifying"),
-				persistent: true,
-				action: cancelAction,
-				cancel: detailsAction,
-			});
-			return undefined;
-		},
-	);
-
-	usePythonEvent("offline_pack_ready", (): (() => void) | undefined => {
-		clearSnack(PACK_UPDATE_TOAST_ID);
-		showSnack(t("pack.updateReady"), "success");
-		return undefined;
-	});
 
 	const fail = (message: string, withRetry = false): void => {
 		clearSnack(PACK_UPDATE_TOAST_ID);
 		showSnack(
 			message,
 			"error",
-			withRetry ? { action: retryAction } : undefined,
+			withRetry
+				? {
+						id: PACK_UPDATE_TOAST_ID,
+						action: retryAction,
+						cancel: detailsAction,
+					}
+				: { id: PACK_UPDATE_TOAST_ID, cancel: detailsAction },
 		);
 	};
 
@@ -181,43 +99,24 @@ export function usePackUpdateToast(
 	});
 
 	usePythonEvent("offline_pack_outdated", (): (() => void) | undefined => {
+		clearSnack(PACK_UPDATE_TOAST_ID);
 		showSnack(t("pack.updateTitle"), "warning", {
 			id: PACK_UPDATE_TOAST_ID,
 			description: t("pack.outdatedDescription"),
-			persistent: true,
-			action: detailsAction,
+			cancel: detailsAction,
 		});
 		return undefined;
 	});
 
-	// A missing pack is the only startup state worth a line: the download
-	// toast replaces this the moment a transfer starts. NOT persistent —
-	// when no download is allowed it must not sit on screen forever
-	// claiming to "prepare" something that is not happening.
-	usePythonEvent("offline_pack_missing", (): (() => void) | undefined => {
-		showSnack(t("pack.updateTitle"), "info", {
-			id: PACK_UPDATE_TOAST_ID,
-			description: t("pack.neededDescription"),
-			action: detailsAction,
-		});
+	// Terminal success: clear a previous failure toast, announce nothing.
+	// The happy path is deliberately silent (owner rule, round 12i).
+	usePythonEvent("offline_pack_ready", (): (() => void) | undefined => {
+		clearSnack(PACK_UPDATE_TOAST_ID);
 		return undefined;
 	});
-
-	// `offline_pack_verified` (background checksum pass) and `worker_started`
-	// (worker spawn) fire on EVERY launch of a healthy install. They used to
-	// raise a sticky "Preparing offline engine…" toast that never went away,
-	// which made a normal start look like something was wrong. They are
-	// background work and stay silent; a real download, a failure or an
-	// outdated pack still surface below.
 
 	usePythonEvent("worker_crashed", (): (() => void) | undefined => {
 		fail(t("pack.packStateWorkerCrashed"));
-		return undefined;
-	});
-
-	usePythonEvent("worker_unloaded", (): (() => void) | undefined => {
-		clearSnack(PACK_UPDATE_TOAST_ID);
-		showSnack(t("pack.packStateWorkerUnloaded"), "info");
 		return undefined;
 	});
 }

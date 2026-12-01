@@ -2145,6 +2145,7 @@
 			"last_resort_unloaded": "模型未加载。\n打开模型页面下载模型。",
 			"model_not_downloaded": "未选择语音模型。打开模型以选择一个。",
 			"offline_pack_missing": "离线包未安装。\n打开设置以下载。",
+			"offline_pack_downloading": "语音包仍在下载中。\n请稍后再试。",
 			"no_model_selected": "未选择模型。\n前往模型页面选择模型。",
 			"load_failed_critical": "无法加载语音模型。\n应用将继续运行。按 {hotkey} 重试加载。"
 		},

@@ -2145,6 +2145,7 @@
 			"last_resort_unloaded": "The model is not loaded.\nOpen the models page to download a model.",
 			"model_not_downloaded": "No speech model is selected. Open Models to choose one.",
 			"offline_pack_missing": "Offline pack is not installed.\nOpen Settings to download it.",
+			"offline_pack_downloading": "Voice pack is still downloading.\nTry again in a moment.",
 			"no_model_selected": "No model selected.\nGo to the models page to select a model.",
 			"load_failed_critical": "Could not load the speech model.\nThe app will keep running. Press {hotkey} to retry loading."
 		},

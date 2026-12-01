@@ -38,7 +38,10 @@ import { useNavigation } from "@/hooks/useNavigation";
 import { useNetworkOnline } from "@/hooks/useNetworkOnline";
 import { useOnboardingComplete } from "@/hooks/useOnboardingComplete";
 import { useOnboardingRouteGuard } from "@/hooks/useOnboardingRouteGuard";
-import { usePackUpdateToast } from "@/hooks/usePackUpdateToast";
+import {
+	PACK_DETAILS_ROUTE,
+	usePackUpdateToast,
+} from "@/hooks/usePackUpdateToast";
 import { usePasteDeferredToast } from "@/hooks/usePasteDeferredToast";
 import { usePasteFailedToast } from "@/hooks/usePasteFailedToast";
 import { usePluginsUnlocked } from "@/hooks/usePluginCatalog";
@@ -199,7 +202,10 @@ export default function App() {
 	useHistoryIntegrityToast(t);
 	usePasteDeferredToast(t);
 	useLastResortUnloadedToast(t, () => navigate("models"));
-	usePackUpdateToast(t, () => navigate("settingsPrivacy"));
+	// Pack failures point at the card that owns the pack (Settings > Advanced),
+	// never at Privacy: "View details" used to land on a page with no pack
+	// controls at all (round 12i).
+	usePackUpdateToast(t, () => navigate(PACK_DETAILS_ROUTE));
 	// GPU switch: the sticky CUDA-install toast plus the automatic respawn
 	// and GPU confirmation that follows a finished download.
 	useCudaInstallToast(t);

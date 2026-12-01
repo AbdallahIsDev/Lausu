@@ -34,18 +34,30 @@ beforeEach(() => {
 	vi.clearAllMocks();
 });
 
-describe("usePackUpdateToast first-launch copy", () => {
-	it("shows speed and ETA when the backend reports them", () => {
+describe("usePackUpdateToast first-launch behaviour", () => {
+	it("is completely silent while the first-launch pack downloads", () => {
+		// Round 12i: the first-launch download is the NORMAL path. It used to
+		// raise a sticky "Voice update" toast with percent, speed and ETA.
 		renderHook(() => usePackUpdateToast(mockT, vi.fn()));
+		fire("offline_pack_download_started");
 		fire("offline_pack_download_progress", {
 			progress: 60,
 			speed_bytes_per_sec: 12 * 1024 * 1024,
 			eta_seconds: 65,
 		});
-		const opts = (toast.info as ReturnType<typeof vi.fn>).mock.calls[0]?.[1];
-		expect(opts?.description).toContain("pack.downloadingDetailed");
-		expect(opts?.description).toContain("12.0 MB/s");
-		expect(opts?.description).toContain("1m 05s");
+		fire("offline_pack_download_completed");
+		fire("offline_pack_ready");
+
+		expect(toast.info).not.toHaveBeenCalled();
+		expect(toast.success).not.toHaveBeenCalled();
+		expect(toast.warning).not.toHaveBeenCalled();
+		expect(toast.error).not.toHaveBeenCalled();
+	});
+
+	it("stays silent when the pack is simply missing (no failure yet)", () => {
+		renderHook(() => usePackUpdateToast(mockT, vi.fn()));
+		fire("offline_pack_missing");
+		expect(toast.info).not.toHaveBeenCalled();
 	});
 
 	it("maps hash mismatch and incompatibility to plain reason copy with Retry", () => {
@@ -71,10 +83,15 @@ describe("usePackUpdateToast first-launch copy", () => {
 		);
 	});
 
-	it("names what is needed instead of claiming preparation when no transfer exists", () => {
+	it("shows a visible, actionable failure when the manifest cannot be fetched", () => {
+		// The exact first-launch failure this round fixes: no manifest means
+		// no local dictation, and the user must be told once, with Retry.
 		renderHook(() => usePackUpdateToast(mockT, vi.fn()));
-		fire("offline_pack_missing");
-		const opts = (toast.info as ReturnType<typeof vi.fn>).mock.calls[0]?.[1];
-		expect(opts?.description).toBe("pack.neededDescription");
+		fire("offline_pack_download_failed", { reason: "manifest_unavailable" });
+		expect(toast.error).toHaveBeenCalledTimes(1);
+		expect(toast.error).toHaveBeenCalledWith(
+			"pack.failReasonManifestUnavailable",
+			expect.anything(),
+		);
 	});
 });

@@ -2145,6 +2145,7 @@
 			"last_resort_unloaded": "El modelo no está cargado.\nAbre la página de modelos para descargar un modelo.",
 			"model_not_downloaded": "No hay ningún modelo de voz seleccionado. Abre Modelos para elegir uno.",
 			"offline_pack_missing": "El paquete sin conexión no está instalado.\nAbre Configuración para descargarlo.",
+			"offline_pack_downloading": "El paquete de voz todavía se está descargando.\nInténtalo de nuevo en un momento.",
 			"no_model_selected": "No hay ningún modelo seleccionado.\nVe a la página de modelos para seleccionar uno.",
 			"load_failed_critical": "No se pudo cargar el modelo de voz.\nLa aplicación seguirá funcionando. Pulse {hotkey} para reintentar la carga."
 		},

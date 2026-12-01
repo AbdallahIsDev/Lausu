@@ -54,6 +54,24 @@ def resolve_native_runtime_dir(
     return None
 
 
+def _pack_download_in_progress() -> bool:
+    """True while the runtime pack is downloading or verifying.
+
+    Reads the in-memory progress store the pack downloader already fills, so
+    the hotkey path learns "still downloading" without a new IPC call.
+    Probe errors answer False (the generic "not installed" copy).
+    """
+    try:
+        from voice_typer.server.service.offline_pack.progress import (
+            get_download_progress,
+        )
+
+        return get_download_progress() is not None
+    except Exception:
+        log.debug("[READINESS] pack download probe failed", exc_info=True)
+        return False
+
+
 def _worker_is_available() -> bool:
     """True when a worker exists even without an offline pack.
 
@@ -116,7 +134,10 @@ def local_asr_problem(config: Any) -> str | None:
         log.debug("[READINESS] offline pack probe failed", exc_info=True)
         pack_present = True
     if not pack_present and not _worker_is_available():
-        return "offline_pack_missing"
+        # A press during the first-launch pack download is not a failure the
+        # user caused, so it gets its own reason and its own copy ("still
+        # downloading, try again in a moment") instead of "not installed".
+        return "offline_pack_downloading" if _pack_download_in_progress() else "offline_pack_missing"
 
     try:
         if resolve_native_runtime_dir() is None:
