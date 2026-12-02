@@ -152,9 +152,7 @@ class TestStartupPrewarm:
                 time.sleep(0.01)
             assert sum("preload: deferred" in r.getMessage() for r in caplog.records) == 1
 
-    def test_preload_decision_is_logged_once_with_free_and_needed(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_preload_decision_is_logged_once_with_free_and_needed(self, caplog: pytest.LogCaptureFixture) -> None:
         done = threading.Event()
         policy = _fake("fake", estimate=2 * _GIB, on_load=lambda _state: done.set())
         ml.register("fake", policy)
