@@ -79,6 +79,11 @@ def _text(raw: dict[str, Any], key: str) -> str:
 
 def _read_manifest(plugin_dir: Path) -> PluginInfo | None:
     manifest_path = plugin_dir / MANIFEST_NAME
+    if not manifest_path.is_file():
+        # Dev-driver and daemon folders live beside plugins but have no
+        # manifest; a missing file is normal, not an unreadable plugin.
+        log.debug("[PLUGINS] no manifest in %s, skipping", plugin_dir.name)
+        return None
     try:
         if manifest_path.stat().st_size > MAX_MANIFEST_BYTES:
             log.warning("[PLUGINS] manifest too large, skipping: %s", plugin_dir.name)

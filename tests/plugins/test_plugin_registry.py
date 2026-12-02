@@ -57,6 +57,21 @@ class TestDiscovery:
         assert found[0].name == "Acme STT"
         assert found[0].vendor == "Acme"
 
+    def test_manifestless_directory_is_quietly_skipped(
+        self, workspace: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        import logging
+
+        _write_manifest(workspace / "acme_stt")
+        (workspace / "debug").mkdir()
+        with caplog.at_level(logging.DEBUG, logger="voice_typer.server.plugins.registry"):
+            found = discover()
+        assert [p.id for p in found] == ["acme_stt"]
+        warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+        asserts = [r.getMessage() for r in caplog.records if "no manifest" in r.getMessage()]
+        assert warnings == []
+        assert len(asserts) == 1
+
     def test_broken_manifest_does_not_hide_the_others(self, workspace: Path) -> None:
         _write_manifest(workspace / "acme_stt")
         (workspace / "broken").mkdir()
