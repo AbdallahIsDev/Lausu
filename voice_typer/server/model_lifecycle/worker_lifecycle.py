@@ -248,14 +248,10 @@ def note_connection_lost(*, generation: int | None = None) -> None:
                     log.info("[WORKER-LIFE] stale worker generation ended: ignoring")
                     return
     with _lock:
-        initiator = "replace" if _replace_requested else (
-            "idle-stop" if _intentional_stop or _stopping else "unexpected"
+        initiator = (
+            "replace" if _replace_requested else ("idle-stop" if _intentional_stop or _stopping else "unexpected")
         )
-        uptime = (
-            time.monotonic() - _last_started_monotonic
-            if _last_started_monotonic is not None
-            else -1.0
-        )
+        uptime = time.monotonic() - _last_started_monotonic if _last_started_monotonic is not None else -1.0
         pid = _last_pid if _last_pid is not None else -1
     log.info(
         "[WORKER-LIFE] connection ended: initiator=%s generation=%s pid=%d uptime=%.1fs",
