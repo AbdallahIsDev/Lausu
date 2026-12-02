@@ -273,7 +273,7 @@ class TestBlockScopedSeparator:
         message = log.debug.call_args_list[0].args[0] % log.debug.call_args_list[0].args[1:]
         assert f"doc={len(page)}" in message
         assert "para=1" in message
-        assert "hex=U+200B" in message
+        assert "first_char=other" in message
         assert "verdict=empty" in message
 
     @pytest.mark.parametrize("marker", ["\u200b", "\ufeff", "\u2060", "\u00ad"])
@@ -327,7 +327,7 @@ class TestBlockScopedSeparator:
         )
         assert delivery_text_for_target("dictated") == "dictated"
 
-    def test_diagnostic_logs_hex_not_text_and_exactly_one_line(self, monkeypatch):
+    def test_diagnostic_logs_no_content_and_exactly_one_line(self, monkeypatch):
         log = MagicMock()
         self._install(
             monkeypatch, log=log, moved=1, text="w", comparison=-1,
@@ -339,13 +339,21 @@ class TestBlockScopedSeparator:
         args = caret_lines[0].args
         assert args[0] == caret_text._DIAG_MSG
         message = args[0] % args[1:]
-        assert "U+0068 U+0065" in message
+        assert "first_char=lower" in message
+        assert "hex=" not in message
         assert "verdict=needs-space" in message
         assert "hello" not in message
         delivery_lines = [c for c in log.debug.call_args_list if c.args[0] == caret_text._DELIVERY_DIAG_MSG]
         assert len(delivery_lines) == 1
         delivery_message = delivery_lines[0].args[0] % delivery_lines[0].args[1:]
         assert "verdict=needs-space case=lower reason=has-content" in delivery_message
+        assert "first_char=lower" in delivery_message
+        messages = [message, delivery_message]
+        for sensitive in ("hello", "dictated"):
+            assert all(sensitive not in line for line in messages)
+            assert all(
+                f"U+{ord(char):04X}" not in line for char in sensitive for line in messages
+            )
 
 
 def _windows_path(focused):

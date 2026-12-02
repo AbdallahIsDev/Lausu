@@ -49,8 +49,8 @@ _INVISIBLE = (
 )
 _UNSET: Any = object()
 _FAIL_MSG = "[CLIPBOARD] Windows caret read failed (%s), no separator added"
-_DIAG_MSG = "[CLIPBOARD] separator ct=%s class=%s doc=%d para=%d line=%d hex=%s verdict=%s"
-_DELIVERY_DIAG_MSG = "[CLIPBOARD] delivery verdict=%s case=%s reason=%s textlen=%d hex=%s"
+_DIAG_MSG = "[CLIPBOARD] separator ct=%s class=%s doc=%d para=%d line=%d first_char=%s verdict=%s"
+_DELIVERY_DIAG_MSG = "[CLIPBOARD] delivery verdict=%s case=%s reason=%s textlen=%d first_char=%s"
 
 
 class _PrefixContext(NamedTuple):
@@ -68,12 +68,22 @@ class _PrefixContext(NamedTuple):
     has_pattern: bool = True
 
 
-def _hex_prefix(text: str) -> str:
-    return " ".join(f"U+{ord(c):04X}" for c in text[:8]) or "-"
+def _first_char_case(text: str) -> str:
+    """Return a coarse character class without serializing user content."""
+    if not text:
+        return "none"
+    char = text[0]
+    if char.isupper():
+        return "upper"
+    if char.islower():
+        return "lower"
+    if char.isalpha():
+        return "uncased"
+    return "other"
 
 
 def _log_verdict(fields: dict[str, Any], raw: str, verdict: str) -> None:
-    """One DEBUG line: lengths and hex codepoints only, never field text."""
+    """One DEBUG line with lengths and categorical data, never field text."""
     _pkg._log().debug(
         _DIAG_MSG,
         fields["ct"],
@@ -81,7 +91,7 @@ def _log_verdict(fields: dict[str, Any], raw: str, verdict: str) -> None:
         fields["doc"],
         fields["para"],
         fields["line"],
-        _hex_prefix(raw or ""),
+        _first_char_case(raw or ""),
         verdict,
     )
 
@@ -277,7 +287,7 @@ def _windows_caret_context(focused: Any) -> _PrefixContext:
         _pkg._log().debug(
             _FAIL_MSG,
             f"{exc} | ct={fields['ct']} class={fields['class']} doc={fields['doc']} "
-            f"para={fields['para']} line={fields['line']} hex=- verdict=unknown",
+            f"para={fields['para']} line={fields['line']} first_char=unknown verdict=unknown",
         )
         return _PrefixContext("", "unknown")
 
@@ -533,7 +543,7 @@ def delivery_text_for_target(
         case_verdict,
         reason,
         len(text),
-        _hex_prefix(text),
+        _first_char_case(formatted),
     )
 
     if formatted[0].isspace():
