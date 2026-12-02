@@ -317,8 +317,9 @@ def init_schema(
         fresh_db = True
         current_version = 1
 
+    backup_ok = True
     if not fresh_db and current_version < _CURRENT_SCHEMA_VERSION:
-        db._backup_before_migration(current_version)
+        backup_ok = db._backup_before_migration(current_version, conn) is not None
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS transcriptions (
@@ -411,6 +412,10 @@ def init_schema(
                 "[HISTORY_DB] Migrated schema to version %d (transactional, version persisted)",
                 version,
             )
+            if version == _CURRENT_SCHEMA_VERSION:
+                from .db_backups import prune_verified_backups
+
+                prune_verified_backups(db.db_path, backup_succeeded=backup_ok)
         except sqlite3.Error as e:
             # Rollback; version NOT bumped. Concurrent-writer duplicate
             with contextlib.suppress(sqlite3.Error):

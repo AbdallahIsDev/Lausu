@@ -153,9 +153,11 @@ class HistoryDBInternals:
         """Persist the fts5_rebuild_failed flag: see internals.encryption._mark_fts5_rebuild_failed."""
         encryption._mark_fts5_rebuild_failed(self, conn)
 
-    def _backup_before_migration(self, current_version: int) -> None:
-        """Best-effort pre-migration backup: see internals.corruption_recovery._backup_before_migration."""
-        corruption_recovery._backup_before_migration(self, current_version)
+    def _backup_before_migration(
+        self, current_version: int, conn: sqlite3.Connection
+    ) -> Path | None:
+        """Verified pre-migration backup into ``db/backup``."""
+        return corruption_recovery._backup_before_migration(self, current_version, conn)
 
     def _maybe_recover_from_corruption(
         self: HistoryDB,

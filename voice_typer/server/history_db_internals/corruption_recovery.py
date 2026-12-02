@@ -60,35 +60,15 @@ def _secure_copy_db_file(src: Path, dst: Path) -> None:
             os.fsync(f_dst.fileno())
 
 
-def _backup_before_migration(db: HistoryDB, current_version: int) -> None:
-    """Best-effort copy of the DB (and ``-wal``/``-shm``"""
-    # Read the helper through the facade namespace at call time so a
-    from voice_typer.server import history_db as _hd
+def _backup_before_migration(
+    db: HistoryDB, current_version: int, conn: sqlite3.Connection | None = None
+) -> Path | None:
+    """Verified snapshot into ``db/backup``; migration proceeds if it fails."""
+    from .db_backups import create_verified_backup
 
-    secure_copy = _hd._secure_copy_db_file  # noqa: N806
-
-    try:
-        bak_main = db.db_path.with_name(f"{db.db_path.name}.pre-migration-v{current_version}.bak")
-        # copy the main DB file via the secure helper
-        if db.db_path.exists():
-            secure_copy(db.db_path, bak_main)
-        # Copy the -wal and -shm sidecars if they exist (WAL mode).
-        for sidecar in ("-wal", "-shm"):
-            src = db.db_path.with_name(db.db_path.name + sidecar)
-            if src.exists():
-                dst = bak_main.with_name(bak_main.name + sidecar)
-                secure_copy(src, dst)
-        log.info(
-            "[HISTORY_DB] Pre-migration backup created: %s (from schema v%d)",
-            bak_main.name,
-            current_version,
-        )
-    except OSError as e:
-        # Best-effort: do NOT block the migration on backup
-        log.warning(
-            "[HISTORY_DB] Pre-migration backup FAILED (continuing with migration anyway): %s",
-            e,
-        )
+    if conn is None:
+        return None
+    return create_verified_backup(db.db_path, conn, current_version)
 
 
 def _maybe_recover_from_corruption(

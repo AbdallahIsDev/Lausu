@@ -698,12 +698,15 @@ class TestPreMigrationBackup:
             db.close()
 
         # The .bak file must exist and contain the v1 schema (no
-        bak_path = db_path.with_name(f"{db_path.name}.pre-migration-v1.bak")
-        assert bak_path.exists(), (
-            "PI-10 regression: pre-migration backup file should exist "
+        from voice_typer.server.history_db_internals.db_backups import backup_dir_for
+
+        backups = list(backup_dir_for(db_path).glob(f"{db_path.name}.pre-migration-v1-*.bak"))
+        assert backups, (
+            "PI-10 regression: verified pre-migration backup should exist "
             f"after a v1 -> v3 migration. Files in dir: "
             f"{[p.name for p in db_path.parent.iterdir()]}"
         )
+        bak_path = backups[0]
         bak_conn = sqlite3.connect(str(bak_path))
         try:
             bak_conn.row_factory = sqlite3.Row
@@ -755,11 +758,14 @@ class TestPreMigrationBackup:
         finally:
             db.close()
 
-        bak_path = db_path.with_name(f"{db_path.name}.pre-migration-v1.bak")
-        assert bak_path.exists(), (
+        from voice_typer.server.history_db_internals.db_backups import backup_dir_for
+
+        backups = list(backup_dir_for(db_path).glob(f"{db_path.name}.pre-migration-v1-*.bak"))
+        assert backups, (
             "PRE-MIGRATION-BACKUP-ORDERING regression: pre-migration backup "
             f"should exist. Files in dir: {[p.name for p in db_path.parent.iterdir()]}"
         )
+        bak_path = backups[0]
         bak_conn = sqlite3.connect(str(bak_path))
         try:
             cursor = bak_conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='transcriptions'")
@@ -819,7 +825,9 @@ class TestPreMigrationBackup:
             db.close()
 
         # No .bak file should exist (no migration ran).
-        bak_files = list(db_path.parent.glob("*.pre-migration-v*.bak"))
+        from voice_typer.server.history_db_internals.db_backups import backup_dir_for
+
+        bak_files = list(backup_dir_for(db_path).glob("*.pre-migration-v*.bak"))
         assert bak_files == [], (
             "PI-10 regression: no pre-migration backup should be created "
             "when the DB is already at the current schema version. "

@@ -218,6 +218,11 @@ class HistoryDB(HistoryDBInternals):
             db_path = config_dir / DB_SUBDIR / "history.db"
 
         self.db_path = db_path
+        from voice_typer.server.history_db_internals.db_backups import (
+            relocate_legacy_backups,
+        )
+
+        relocate_legacy_backups(db_path)
         # Stateful attribute setup (lifecycle.initialize_state reads
         lifecycle.initialize_state(self)
         # Start the writer thread last, it signals _writer_ready once

@@ -59,6 +59,7 @@ class PrivacyMixin(ServiceMixinBase):
         "config.json.corrupt-*",
         # Full plaintext history copies from schema migration backups.
         "history.db.pre-migration-v*",
+        "db/backup/history.db.pre-migration-v*",
         # Shared inventory (uninstall-purge parity): corrupt quarantine +
         *_GDPR_PERSONAL_GLOBS_INVENTORY,
     )

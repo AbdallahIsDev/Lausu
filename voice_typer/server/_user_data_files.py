@@ -103,8 +103,11 @@ _USER_DATA_GLOBS: tuple[str, ...] = (
     "history.db.corrupt-*-wal",
     "history.db.corrupt-*-shm",
     "history.db.pre-migration-v*.bak",
+    "db/backup/history.db.pre-migration-v*.bak",
     "history.db.pre-migration-v*.bak-wal",
+    "db/backup/history.db.pre-migration-v*.bak-wal",
     "history.db.pre-migration-v*.bak-shm",
+    "db/backup/history.db.pre-migration-v*.bak-shm",
 )
 
 # GDPR personal-data globs, same set as ``_USER_DATA_GLOBS`` but
@@ -113,8 +116,11 @@ _GDPR_PERSONAL_GLOBS: tuple[str, ...] = (
     "history.db.corrupt-*-wal",
     "history.db.corrupt-*-shm",
     "history.db.pre-migration-v*.bak",
+    "db/backup/history.db.pre-migration-v*.bak",
     "history.db.pre-migration-v*.bak-wal",
+    "db/backup/history.db.pre-migration-v*.bak-wal",
     "history.db.pre-migration-v*.bak-shm",
+    "db/backup/history.db.pre-migration-v*.bak-shm",
 )
 
 
