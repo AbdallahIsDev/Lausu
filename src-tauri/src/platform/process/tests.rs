@@ -478,7 +478,7 @@ fn test_register_kill_on_parent_exit_returns_result_not_panic() {
         // breaking the own-pid enumeration tests. With 999_999
         // the first check fails (ESRCH) and the reaper exits
         // immediately.
-        let result = super::register_kill_on_parent_exit(999_999);
+        let result = super::register_kill_on_parent_exit(999_999, "sidecar");
         assert!(
             result.is_ok(),
             "POSIX reaper spawn should succeed even with bogus pid 999999, got: {:?}",
@@ -510,7 +510,7 @@ fn test_register_kill_on_parent_exit_returns_result_not_panic() {
         // Windows: OpenProcess(pid=0) fails. We expect Err(_).
         // We don't assert the exact error string (it varies by
         // Windows version) but we do assert it's an Err.
-        let result = super::register_kill_on_parent_exit(0);
+        let result = super::register_kill_on_parent_exit(0, "sidecar");
         assert!(
                 result.is_err(),
                 "Windows Job Object assignment for pid 0 should fail (OpenProcess rejects pid 0), got: {:?}",
@@ -519,7 +519,7 @@ fn test_register_kill_on_parent_exit_returns_result_not_panic() {
     }
     #[cfg(not(any(unix, target_os = "windows")))]
     {
-        let result = super::register_kill_on_parent_exit(0);
+        let result = super::register_kill_on_parent_exit(0, "sidecar");
         assert!(result.is_ok());
     }
 }

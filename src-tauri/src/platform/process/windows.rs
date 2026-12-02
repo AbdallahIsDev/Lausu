@@ -64,7 +64,7 @@ fn create_job_object() -> Result<JobHandle, String> {
     Ok(JobHandle(handle))
 }
 
-pub(crate) fn register_kill_on_parent_exit_windows(pid: u32) -> Result<(), String> {
+pub(crate) fn register_kill_on_parent_exit_windows(pid: u32, role: &str) -> Result<(), String> {
     let mut guard = JOB_OBJECT
         .try_lock()
         .map_err(|e| format!("JOB_OBJECT lock contended/poisoned: {}", e))?;
@@ -94,8 +94,9 @@ pub(crate) fn register_kill_on_parent_exit_windows(pid: u32) -> Result<(), Strin
     // C-LOG-7: the raw Win32 flag name is 20+ chars and would be
     // redacted to `***`; name the lever instead.
     log::info!(
-        "[process] assigned sidecar pid {} to process-wide Job Object \
+        "[process] assigned {} pid {} to process-wide Job Object \
              (kill-on-close)",
+        role,
         pid
     );
     Ok(())

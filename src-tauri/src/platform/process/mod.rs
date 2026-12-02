@@ -14,13 +14,14 @@
 
 /// Best-effort kill-on-parent-exit for `pid`. Caller logs errors and
 /// continues (spawn already happened). Does not panic.
-pub(crate) fn register_kill_on_parent_exit(pid: u32) -> Result<(), String> {
+pub(crate) fn register_kill_on_parent_exit(pid: u32, role: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        register_kill_on_parent_exit_windows(pid)
+        register_kill_on_parent_exit_windows(pid, role)
     }
     #[cfg(unix)]
     {
+        let _ = role;
         return register_kill_on_parent_exit_posix(pid);
     }
     #[cfg(not(any(target_os = "windows", unix)))]

@@ -87,7 +87,12 @@ pub(super) async fn kill_process_tree_off_thread(pid: u32) {
 }
 
 pub(super) fn register_kill_on_parent_exit_best_effort(log_tag: &str, warn_detail: &str, pid: u32) {
-    if let Err(e) = crate::platform::process::register_kill_on_parent_exit(pid) {
+    let role = if log_tag.contains("WORKER") {
+        "worker"
+    } else {
+        "sidecar"
+    };
+    if let Err(e) = crate::platform::process::register_kill_on_parent_exit(pid, role) {
         log::warn!(
             "{} failed to register kill-on-parent-exit for pid {} \
              (best-effort: {}): {}",
