@@ -24,6 +24,7 @@ use super::handshake_loop::{
     register_kill_on_parent_exit_best_effort, HandshakeLabels,
 };
 use super::initialize_worker;
+use super::worker_restart_policy::{should_skip_verified_pack_restart, PackIdentity};
 
 /// Exit code the worker (`python -m voice_typer.worker` in dev, the
 /// frozen `lausu-worker` binary in release) uses when another worker
@@ -420,6 +421,9 @@ fn worker_binary_present() -> bool {
 }
 
 pub(crate) async fn stop_worker_child(state: &Arc<WorkerState>) {
+    state
+        .worker_handshake_complete
+        .store(false, Ordering::SeqCst);
     let taken = crate::state::lock(&state.child).take();
     if let Some(child) = taken {
         if let Err(e) = child.kill_tree().await {
@@ -439,15 +443,40 @@ pub(crate) fn should_start_worker(shutting_down: bool, binary_present: bool) -> 
     !shutting_down && binary_present
 }
 
-/// Shared start sequence for cold boot + pack-verified events:
-/// stop-first (frees the pack dir on Windows) then
-/// `initialize_worker`. Serialized on the restart slot; a missing
-/// binary or a quitting host skips quietly (C-WS-3 generation
-/// stamping lands with the worker WS bridge, no WS yet to stamp).
+/// Shared start sequence for cold boot + pack-verified events. Real
+/// replacements stop first (frees the pack dir on Windows); duplicate
+/// verification of the already-running pack is a no-op. Serialized on
+/// the restart slot; a missing binary or quitting host skips quietly.
 pub(crate) async fn start_worker_if_ready(app_handle: &tauri::AppHandle, state: Arc<WorkerState>) {
+    start_worker_if_ready_with_verified_pack(app_handle, state, false).await;
+}
+
+/// Start from a checksum event. Repeated verification of the already-running
+/// pack is a no-op; reason-only requests still force the normal restart path.
+async fn start_worker_if_ready_with_verified_pack(
+    app_handle: &tauri::AppHandle,
+    state: Arc<WorkerState>,
+    verified_identity_present: bool,
+) {
     if !try_claim_restart_slot(&state.respawn_in_progress) {
         log::info!("[WORKER-INIT] worker (re)start already in flight: skipping duplicate");
         return;
+    }
+    if verified_identity_present
+        && should_skip_verified_pack_restart(
+            state.worker_handshake_complete.load(Ordering::SeqCst),
+            true,
+            is_dev_mode(),
+            state.active_pack_identity().as_ref(),
+            selected_pack_identity().as_ref(),
+        )
+    {
+        log::info!("[WORKER-INIT] verified pack already active: skipping replacement");
+        state.respawn_in_progress.store(false, Ordering::SeqCst);
+        return;
+    }
+    if crate::state::lock(&state.child).is_some() {
+        super::super::worker_supervisor::mark_intentional_worker_stop();
     }
     stop_worker_child(&state).await;
     if !should_start_worker(
@@ -489,8 +518,38 @@ pub(crate) async fn start_worker_if_ready(app_handle: &tauri::AppHandle, state: 
     if let Some(version) = discover_installed_pack_version() {
         state.set_active_pack_version(version);
     }
+    state.set_active_pack_identity(selected_pack_identity());
     initialize_worker(app_handle, state.clone()).await;
     state.respawn_in_progress.store(false, Ordering::SeqCst);
+}
+
+/// Identity of the pack selected for the current worker launch. Dev runs source
+/// code; release runs the pack executable when present, otherwise no pack.
+pub(crate) fn selected_pack_identity() -> Option<PackIdentity> {
+    let (manifest_path, expected_version) = if is_dev_mode() {
+        let version = discover_installed_pack_version()?;
+        let path = pack_dir_from_env(live_worker_path_env())
+            .join(&version)
+            .join(PACK_MANIFEST_FILE_NAME);
+        (path, version)
+    } else {
+        let WorkerLaunchTarget::PackExe(exe) = resolve_worker_launch_target() else {
+            return None;
+        };
+        let expected_version = exe.parent()?.file_name()?.to_str()?.to_owned();
+        (
+            crate::platform::worker_path::pack_manifest_path_for_exe(&exe)?,
+            expected_version,
+        )
+    };
+    let text = std::fs::read_to_string(manifest_path).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let version = value.get("version")?.as_str()?;
+    if version != expected_version {
+        return None;
+    }
+    let sha256 = value.get("sha256")?.as_str()?;
+    PackIdentity::from_fields(version, sha256)
 }
 
 /// Stale-pack signal for the UI: the pack's
@@ -680,13 +739,20 @@ pub(crate) fn relay_worker_started_to_sidecar(app: &tauri::AppHandle, pid: Optio
 
 /// `offline_pack_verified` trigger (called from the WS reader, sync
 /// context: the async work runs on a spawned task, never `block_on`:
-/// C-TOKIO-1). Delegates to the shared start sequence so a bad pack
-/// can never trip a respawn loop (no supervisor yet, plan §7.2).
-pub(crate) fn on_pack_verified(app: &tauri::AppHandle) {
+/// C-TOKIO-1). A well-formed manifest identity enables duplicate-start
+/// suppression; reason-only restart requests still force replacement.
+pub(crate) fn on_pack_verified(app: &tauri::AppHandle, payload: &Value) {
+    let verified_identity_present = payload
+        .get("version")
+        .and_then(Value::as_str)
+        .zip(payload.get("sha256").and_then(Value::as_str))
+        .and_then(|(version, sha256)| PackIdentity::from_fields(version, sha256))
+        .is_some();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app_handle.state::<Arc<WorkerState>>().inner().clone();
-        start_worker_if_ready(&app_handle, state).await;
+        start_worker_if_ready_with_verified_pack(&app_handle, state, verified_identity_present)
+            .await;
     });
 }
 

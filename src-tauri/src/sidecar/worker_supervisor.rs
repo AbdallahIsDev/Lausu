@@ -25,6 +25,11 @@ const WORKER_WATCH_POLL_MS: u64 = 1000;
 /// the next user start re-publishes `offline_pack_verified` to clear it.
 static INTENTIONAL_STOP: AtomicBool = AtomicBool::new(false);
 
+/// Mark the current child exit as host-requested (idle unload or replacement).
+pub(crate) fn mark_intentional_worker_stop() {
+    INTENTIONAL_STOP.store(true, Ordering::SeqCst);
+}
+
 /// Backoff delay before respawn attempt `attempt` (0-based). `None`
 /// past the schedule end: the episode is exhausted. Shares the sidecar
 /// supervisor schedule: one doubling policy, not two.
@@ -65,27 +70,17 @@ fn install_lifecycle_listeners(app: &tauri::AppHandle, state: Arc<WorkerState>) 
         if serde_json::from_str::<serde_json::Value>(event.payload()).is_err() {
             return;
         }
-        INTENTIONAL_STOP.store(true, Ordering::SeqCst);
+        let child_present = mutex_lock(&stop_state.child).is_some();
+        if !child_present {
+            log::debug!("[WORKER] idle unload received with no child: no stop marker needed");
+            return;
+        }
+        mark_intentional_worker_stop();
         log::info!("[WORKER] idle unload: intentional stop, exit will not respawn");
         let st = stop_state.clone();
         #[allow(clippy::let_underscore_future)] // fire-and-forget child teardown
         let _ = tauri::async_runtime::spawn(async move {
             stop_worker_child(&st).await;
-        });
-    });
-
-    let restart_app = app.clone();
-    let restart_state = state;
-    app.listen("offline_pack_verified", move |_event| {
-        if !INTENTIONAL_STOP.swap(false, Ordering::SeqCst) {
-            return;
-        }
-        log::info!("[WORKER] restart requested after intentional stop");
-        let app_handle = restart_app.clone();
-        let st = restart_state.clone();
-        #[allow(clippy::let_underscore_future)] // WS reader has the same trigger
-        let _ = tauri::async_runtime::spawn(async move {
-            super::spawn::worker::start_worker_if_ready(&app_handle, st).await;
         });
     });
 }
@@ -99,12 +94,15 @@ async fn worker_exit_watch_loop(app: &tauri::AppHandle, state: &Arc<WorkerState>
         if let Some(mut rx) = rx_opt {
             match rx.recv().await {
                 Some(CommandEvent::Terminated(payload)) => {
+                    state
+                        .worker_handshake_complete
+                        .store(false, Ordering::SeqCst);
                     if INTENTIONAL_STOP.swap(false, Ordering::SeqCst) {
                         log::info!(
-                            "[WORKER] intentional stop observed (code={:?}): staying stopped",
+                            "[WORKER] child exit classified: initiator=host-stop exit_code={:?} \
+                             startup_phase=post-handshake; staying stopped",
                             payload.code
                         );
-                        *state.child_exit_rx.lock().await = None;
                         continue;
                     }
                     // Renderer does not subscribe to the sidecar event bus
@@ -137,9 +135,14 @@ async fn worker_exit_watch_loop(app: &tauri::AppHandle, state: &Arc<WorkerState>
             }
         }
         if worker_probe_exited(state) {
+            state
+                .worker_handshake_complete
+                .store(false, Ordering::SeqCst);
             if INTENTIONAL_STOP.swap(false, Ordering::SeqCst) {
-                log::info!("[WORKER] intentional stop observed by probe: staying stopped");
-                *state.child_exit_rx.lock().await = None;
+                log::info!(
+                    "[WORKER] child exit classified: initiator=host-stop exit_code=unknown \
+                     startup_phase=post-handshake; staying stopped"
+                );
                 continue;
             }
             let generation = state.ws_generation.load(Ordering::SeqCst);
@@ -297,6 +300,10 @@ async fn respawn_worker_inner(
                         log::warn!("[WORKER] racing old child kill failed (best-effort): {}", e);
                     }
                 }
+                state.set_active_pack_identity(super::spawn::worker::selected_pack_identity());
+                state
+                    .worker_handshake_complete
+                    .store(true, Ordering::SeqCst);
                 *state.child_exit_rx.lock().await =
                     exit_rx.map(|rx| spawn_child_event_drain("[WORKER]", rx));
                 state.ws_generation.fetch_add(1, Ordering::SeqCst);

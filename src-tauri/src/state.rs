@@ -16,6 +16,7 @@ pub(crate) use crate::sidecar::SidecarHandle;
 pub(crate) use crate::sidecar::shutdown_sidecar_for_exit;
 
 pub(crate) use crate::sidecar::lifecycle::{on_host_exit, on_quit_app, on_relaunch_app};
+use crate::sidecar::spawn::worker_restart_policy::PackIdentity;
 use crate::tray::TrayApplyRuntime;
 
 // ─── Poison-safe Mutex helper ───────────────────────────────
@@ -183,6 +184,8 @@ pub(crate) struct WorkerState {
     pub(crate) shutting_down: AtomicBool,
     /// Worker respawn serialization (same contract as sidecar).
     pub(crate) respawn_in_progress: AtomicBool,
+    /// Set after the child completes its startup handshake; cleared on stop/exit.
+    pub(crate) worker_handshake_complete: AtomicBool,
     /// Worker `CommandEvent` stream for terminate-polling.
     pub(crate) child_exit_rx: AsyncMutex<Option<mpsc::Receiver<CommandEvent>>>,
     /// Latest worker heartbeat handle (abort to avoid leak on reconnect).
@@ -202,6 +205,9 @@ pub(crate) struct WorkerState {
     /// here so the post-spawn relay reports the spawned pack even if a
     /// newer one lands while the handshake is in flight.
     pub(crate) active_pack_version: Mutex<Option<String>>,
+    /// Manifest identity selected for the current worker start; meaningful
+    /// for restart deduplication only while `worker_handshake_complete` is true.
+    pub(crate) active_pack_identity: Mutex<Option<PackIdentity>>,
 }
 
 impl WorkerState {
@@ -214,6 +220,7 @@ impl WorkerState {
             next_id: AtomicU64::new(1),
             shutting_down: AtomicBool::new(false),
             respawn_in_progress: AtomicBool::new(false),
+            worker_handshake_complete: AtomicBool::new(false),
             child_exit_rx: AsyncMutex::new(None),
             heartbeat_handle: AsyncMutex::new(None),
             ws_generation: AtomicU64::new(0),
@@ -221,6 +228,7 @@ impl WorkerState {
             auth_token: OnceLock::new(),
             lock_file_path: OnceLock::new(),
             active_pack_version: Mutex::new(None),
+            active_pack_identity: Mutex::new(None),
         }
     }
 
@@ -232,6 +240,14 @@ impl WorkerState {
     /// Pack version the live worker was launched from (E8: `None` = unknown).
     pub(crate) fn active_pack_version(&self) -> Option<String> {
         lock(&self.active_pack_version).clone()
+    }
+
+    pub(crate) fn set_active_pack_identity(&self, identity: Option<PackIdentity>) {
+        *lock(&self.active_pack_identity) = identity;
+    }
+
+    pub(crate) fn active_pack_identity(&self) -> Option<PackIdentity> {
+        lock(&self.active_pack_identity).clone()
     }
 }
 

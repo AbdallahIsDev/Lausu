@@ -16,6 +16,7 @@ mod handshake_loop;
 // drained post-handshake so child stderr can never block its writers.
 pub(crate) mod event_drain;
 mod release_mode;
+pub(crate) mod worker_restart_policy;
 // Worker exe spawn (runtime-pack split). Sidecar is the worker's WS client.
 pub(crate) mod worker;
 // `pub(crate)` so platform::worker_path can resolve the per-platform worker name.
@@ -298,6 +299,9 @@ pub(crate) async fn initialize_worker(
                 return;
             }
             *crate::state::lock(&state.child) = Some(child);
+            state
+                .worker_handshake_complete
+                .store(true, Ordering::SeqCst);
             // Drain wraps the real event channel so worker stderr cannot
             // block its writers. Future worker-respawn path must do the same.
             let exit_rx = exit_rx.map(|rx| event_drain::spawn_child_event_drain("[WORKER]", rx));

@@ -103,3 +103,22 @@ fn test_worker_supervisor_entry_points_exist() {
     let _respawn_fn = respawn_worker;
     let _watch_fn = spawn_worker_exit_watcher;
 }
+
+#[test]
+fn test_pack_verified_restart_has_one_host_start_owner() {
+    let supervisor = include_str!("worker_supervisor.rs");
+    let reader = include_str!("ws/reader.rs");
+    assert!(
+        !supervisor.contains("listen(\"offline_pack_verified\""),
+        "the supervisor must not start a second worker for the WS reader's event"
+    );
+    let call = reader
+        .split("on_pack_verified(")
+        .nth(1)
+        .expect("the WS reader must handle offline_pack_verified");
+    let args = call.split(");").next().unwrap_or("");
+    assert!(
+        args.contains("&payload"),
+        "the WS reader owns the verified-pack start and passes its identity payload"
+    );
+}

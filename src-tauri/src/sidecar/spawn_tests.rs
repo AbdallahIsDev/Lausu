@@ -1030,6 +1030,10 @@ fn test_worker_state_new_child_is_none() {
         child.is_none(),
         "WorkerState::new() must initialize child to None"
     );
+    assert!(
+        !state.worker_handshake_complete.load(Ordering::SeqCst),
+        "WorkerState::new() must not report a completed worker handshake"
+    );
 }
 
 /// `WorkerState::new()` must initialize `ws_tx` to `None`, the WS

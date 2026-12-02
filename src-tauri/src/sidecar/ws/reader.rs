@@ -185,10 +185,11 @@ pub(super) fn spawn_reader_task(
                             }
                         }
 
-                        // offline_pack_verified: stop-first then spawn ML worker.
+                        // offline_pack_verified: start unless this worker already matches.
                         if event_type == "offline_pack_verified" {
                             crate::sidecar::spawn::worker::on_pack_verified(
                                 &app_for_reader,
+                                &payload,
                             );
                         }
 

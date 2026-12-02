@@ -69,21 +69,23 @@ def test_crash_publishes_one_event_and_critical_notice(monkeypatch, _reset) -> N
     assert app.tray.safety and app.tray.states[-1][0] is AppState.ERROR
 
 
-def test_pack_verified_replacement_is_not_a_crash(monkeypatch, _reset) -> None:
+def test_pack_verified_replacement_is_not_a_crash(monkeypatch, _reset, caplog) -> None:
     from voice_typer.server.service.offline_pack import events as pack_events
 
     events, app = _reset
     monkeypatch.setattr(worker_lifecycle, "_client", lambda: None)
     worker_lifecycle.note_worker_started({"pid": 3100, "port": 7100})
+    caplog.set_level("INFO", logger=worker_lifecycle.log.name)
     # The real path: background pack checksum publishes this event, the
     # host stop-first kills this worker, then the WS session ends.
-    pack_events._publish_event(
-        event_bus, "offline_pack_verified", {"version": "1", "sha256": "x"}
-    )
+    pack_events._publish_event(event_bus, "offline_pack_verified", {"version": "1", "sha256": "x"})
     worker_lifecycle.note_connection_lost()
     assert "worker_crashed" not in _types(events)
     assert not app.tray.safety
     assert not app.tray.states
+    assert "initiator=replace" in caplog.text
+    assert "exit_code=unknown" in caplog.text
+    assert "startup_phase=worker_ws_session" in caplog.text
 
 
 def test_intentional_stop_is_not_a_crash(monkeypatch, _reset) -> None:

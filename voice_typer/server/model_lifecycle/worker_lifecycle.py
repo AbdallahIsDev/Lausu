@@ -254,7 +254,8 @@ def note_connection_lost(*, generation: int | None = None) -> None:
         uptime = time.monotonic() - _last_started_monotonic if _last_started_monotonic is not None else -1.0
         pid = _last_pid if _last_pid is not None else -1
     log.info(
-        "[WORKER-LIFE] connection ended: initiator=%s generation=%s pid=%d uptime=%.1fs",
+        "[WORKER-LIFE] connection ended: initiator=%s generation=%s pid=%d uptime=%.1fs "
+        "startup_phase=worker_ws_session exit_code=unknown",
         initiator,
         generation,
         pid,
