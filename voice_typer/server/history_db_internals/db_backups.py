@@ -16,6 +16,8 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
+from voice_typer.server.platform_utils import is_windows
+
 log = logging.getLogger(__name__)
 
 BACKUP_SUBDIR = "backup"
@@ -49,27 +51,42 @@ def _is_ok(path: Path) -> bool:
 def create_verified_backup(db_path: Path, conn: sqlite3.Connection, from_version: int) -> Path | None:
     """Write one verified snapshot into ``db/backup``; never raises."""
     path = Path(db_path)
+    temp: Path | None = None
+    temp_created = False
     try:
         directory = ensure_backup_dir(path)
         temp = directory / f".{path.name}.backup-{time.time_ns()}.tmp"
+        # O_EXCL avoids following or truncating an existing temp path; mode
+        # 0o600 keeps the snapshot private before SQLite opens it.
+        flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_BINARY", 0)
+        temp_fd = os.open(str(temp), flags, 0o600)
+        temp_created = True
+        try:
+            if not is_windows():
+                os.chmod(temp, 0o600)
+        finally:
+            os.close(temp_fd)
         target_conn = sqlite3.connect(str(temp))
         try:
             conn.backup(target_conn)
         finally:
             target_conn.close()
         if not _is_ok(temp):
-            with suppress(OSError):
-                temp.unlink()
             log.warning("[HISTORY_DB] Pre-migration backup failed quick_check; no prune")
             return None
         name = f"{path.name}.pre-migration-v{from_version}-{time.time_ns()}.bak"
         final = directory / name
         os.replace(temp, final)
+        temp_created = False
         log.info("[HISTORY_DB] Verified pre-migration backup: %s", name)
         return final
     except Exception as exc:
         log.warning("[HISTORY_DB] Pre-migration backup failed: %s", exc, exc_info=True)
         return None
+    finally:
+        if temp_created and temp is not None:
+            with suppress(OSError):
+                temp.unlink()
 
 
 def prune_verified_backups(db_path: Path, *, backup_succeeded: bool = True) -> list[Path]:

@@ -6,7 +6,6 @@ import logging
 import os
 import stat
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -46,7 +45,7 @@ class TestSecureCopyDbFile:
         reason="0o600 mode-bit assertion is POSIX-only (Windows uses ACLs)",
     )
     def test_sets_0o600_perms_on_posix(self, tmp_path):
-        """TC-12: on POSIX, the secure copy sets mode 0o600 on the copy."""
+        """On POSIX, the secure copy sets mode 0o600 on the copy."""
         from voice_typer.server.history_db import _secure_copy_db_file
 
         src = tmp_path / "src.bin"
@@ -96,84 +95,59 @@ class TestSecureCopyDbFile:
 
 
 class TestBackupBeforeMigrationSecure:
-    """FR-8: ``_backup_before_migration`` uses the secure copy helper."""
+    """Migration backups are verified SQLite snapshots in ``db/backup``."""
 
-    def test_backup_uses_secure_copy_helper(self, db, tmp_path, monkeypatch):
-        """The ``_backup_before_migration`` method must call the secure"""
-        from voice_typer.server import history_db
+    def test_backup_uses_live_connection_snapshot(self, db):
+        import sqlite3
 
-        calls: list[tuple[Path, Path]] = []
+        conn = sqlite3.connect(str(db.db_path))
+        try:
+            conn.execute("CREATE TABLE backup_probe (value TEXT NOT NULL)")
+            conn.execute("INSERT INTO backup_probe VALUES ('snapshot')")
+            conn.commit()
 
-        def spy(src, dst):
-            calls.append((Path(src), Path(dst)))
-            # Re-create the destination file so the caller's
-            Path(dst).write_bytes(Path(src).read_bytes())
+            backup = db._backup_before_migration(2, conn)
+        finally:
+            conn.close()
 
-        monkeypatch.setattr(history_db, "_secure_copy_db_file", spy)
+        assert backup is not None
+        assert backup.parent == db.db_path.parent / "backup"
+        check = sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
+        try:
+            assert check.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            assert check.execute("SELECT value FROM backup_probe").fetchone()[0] == "snapshot"
+        finally:
+            check.close()
 
-        db._backup_before_migration(current_version=2)
+    def test_backup_file_has_private_posix_permissions(self, db):
+        if os.name == "nt":
+            pytest.skip("POSIX mode-bit assertion; Windows uses directory ACLs")
+        import sqlite3
 
-        # The main DB file must have been copied. Sidecars may or may
-        assert calls, "expected _secure_copy_db_file to be called at least once"
-        # The first call must be the main DB file → main .bak file.
-        src0, dst0 = calls[0]
-        assert src0 == db.db_path
-        assert dst0.name == "test_history.db.pre-migration-v2.bak"
+        conn = sqlite3.connect(str(db.db_path))
+        try:
+            backup = db._backup_before_migration(2, conn)
+        finally:
+            conn.close()
 
-    def test_backup_does_not_use_shutil_copy2(self, db, monkeypatch):
-        """``shutil.copy2`` must NOT be called by ``_backup_before_migration``."""
-        import shutil
-
-        copy2_calls: list[tuple] = []
-        original_copy2 = shutil.copy2
-
-        def spy_copy2(*args, **kwargs):
-            copy2_calls.append(args)
-            return original_copy2(*args, **kwargs)
-
-        monkeypatch.setattr(shutil, "copy2", spy_copy2)
-
-        db._backup_before_migration(current_version=2)
-
-        assert not copy2_calls, (
-            "FR-8 violation: _backup_before_migration called shutil.copy2 "
-            f"({copy2_calls}); should use _secure_copy_db_file instead"
-        )
-
-    def test_backup_handles_missing_source_gracefully(self, db, tmp_path):
-        """If the source DB file is missing, the backup is skipped (no crash)."""
-        # The DB file exists (HistoryDB.__init__ created it). Remove
-        db.close()
-        db.db_path.unlink()
-        # Should not raise.
-        db._backup_before_migration(current_version=2)
-
-    def test_backup_creates_file_with_0o600_perms_on_posix(self, db, tmp_path):
-        """The backup file must have 0o600 perms on POSIX."""
-        if not _is_linux():
-            pytest.skip("POSIX-only perm assertion")
-        db._backup_before_migration(current_version=2)
-        bak = db.db_path.with_name("test_history.db.pre-migration-v2.bak")
-        assert bak.exists()
-        mode = stat.S_IMODE(os.lstat(bak).st_mode)
+        assert backup is not None
+        mode = stat.S_IMODE(os.lstat(backup).st_mode)
         assert mode == 0o600, f"expected 0o600, got {oct(mode)}"
 
-    def test_backup_continues_on_helper_failure(self, db, monkeypatch, caplog):
-        """Best-effort contract: a helper OSError is logged but does NOT"""
-        from voice_typer.server import history_db
+    def test_failed_snapshot_removes_partial_temp_file(self, db, caplog):
+        import sqlite3
 
-        def boom(src, dst):
-            raise OSError("disk full")
+        conn = sqlite3.connect(str(db.db_path))
+        conn.close()
 
-        monkeypatch.setattr(history_db, "_secure_copy_db_file", boom)
+        with caplog.at_level(
+            logging.WARNING,
+            logger="voice_typer.server.history_db_internals.db_backups",
+        ):
+            assert db._backup_before_migration(2, conn) is None
 
-        with caplog.at_level(logging.WARNING, logger="voice_typer.server.history_db_internals.corruption_recovery"):
-            # Must NOT raise.
-            db._backup_before_migration(current_version=2)
-
-        assert any("Pre-migration backup FAILED" in r.getMessage() for r in caplog.records), (
-            "expected a WARNING log about the failed backup"
-        )
+        assert any("Pre-migration backup failed" in record.getMessage() for record in caplog.records)
+        assert not list((db.db_path.parent / "backup").glob(".*.tmp"))
 
 
 class TestSecureCopyDbFileSingleDefinition:
@@ -189,7 +163,7 @@ class TestSecureCopyDbFileSingleDefinition:
         impl_source = inspect.getsource(corruption_recovery)
         total = facade_source.count("def _secure_copy_db_file(") + impl_source.count("def _secure_copy_db_file(")
         assert total == 1, (
-            f"FR-29 regression: expected exactly 1 definition of "
+            f"expected exactly 1 definition of "
             f"_secure_copy_db_file across history_db + "
             f"history_db_internals.corruption_recovery, found {total}. The "
             f"module must not contain duplicate definitions (the second "
@@ -199,9 +173,3 @@ class TestSecureCopyDbFileSingleDefinition:
             "history_db._secure_copy_db_file must be the SAME function object as "
             "the corruption_recovery definition (re-export, not a copy)."
         )
-
-    def test_secure_copy_db_file_call_sites_resolve_to_single_def(self):
-        """The two call sites (``_backup_before_migration``) must resolve"""
-        from voice_typer.server import history_db
-
-        assert callable(history_db._secure_copy_db_file)
