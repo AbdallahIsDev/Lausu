@@ -169,6 +169,14 @@ and re-run the probe.
   selector and a redacted composer dump. Update `selectors/<platform>.json`,
   re-run the build and reload the extension.
 - **Signed out / security check.** Finish it by hand in that window.
+- **First press takes ~10-15 s, or a "tab was asleep" notice.** A tab Chrome
+  discarded under Memory Saver has to reload before the mic control exists.
+  In the dictation profile open `chrome://settings/performance`, add the
+  platform site to **Always keep these sites active**, and leave the tab open.
+  Lausu never changes Chrome settings or the profile for you. The start path
+  logs stage timings in `lausu.log` (`baseline draft snapshot`,
+  `mic click acknowledged ... timing: start-ack=...ms`) so a slow press can be
+  attributed without guessing.
 - **`wrong-platform`.** The wrong site's tab is connected; open the platform
   matching the selected plugin and press again.
 
