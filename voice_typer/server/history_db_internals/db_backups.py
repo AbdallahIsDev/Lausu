@@ -127,7 +127,7 @@ def relocate_legacy_backups(db_path: Path) -> list[Path]:
 
 
 def find_backups(db_path: Path) -> list[Path]:
-    """All verified backups, newest first, for restore/diagnostics tooling."""
+    """Backup candidates, newest first; callers must verify before restoring."""
     directory = backup_dir_for(db_path)
     if not directory.is_dir():
         return []

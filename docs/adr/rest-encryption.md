@@ -286,9 +286,12 @@ voice_typer/server/history_db_internals/
 > variants (DDL-only, single transaction, `schema.py:_MIGRATION_V4`,
 > `_CURRENT_SCHEMA_VERSION = 4`). Ciphertext lives in the original
 > `text` column behind the flag: reversible at every step, and the
-> pre-migration backup path (`history.db.pre-migration-v3.bak`) still
-> applies. See "Implementation notes" at the end of this document for
-> the full rationale and the trigger-guard semantics.
+> applies. Verified pre-migration snapshots now live under
+> `db/backup/history.db.pre-migration-v<from>-<ns>.bak`; the older root-level
+> `history.db.pre-migration-v3.bak` location was replaced. Existing root-level
+> backup files and their SQLite sidecars move into `db/backup` without
+> overwriting a destination. See "Implementation notes" at the end of this
+> document for the full rationale and the trigger-guard semantics.
 
 The migration is **additive + backfill + column swap**, run inside one
 explicit `BEGIN; … COMMIT;` (matching the pattern in

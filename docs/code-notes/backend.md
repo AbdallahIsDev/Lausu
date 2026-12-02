@@ -38,10 +38,12 @@ behavior unchanged.
   already present (partial-prior-state). Version is persisted only after
   full success; on `sqlite3.Error` the transaction rolls back,
   `_init_error` is set, and the version stays un-bumped.
-- **PRE-MIGRATION-BACKUP-ORDERING**: backup is taken BEFORE any write
-  (including CREATE TABLE) so the snapshot is the pre-init DB. A silent
-  v4+ migration bug can pass `PRAGMA quick_check`; the single-slot
-  `history.db.pre-migration-v<from>.bak` is the recovery path.
+- **PRE-MIGRATION-BACKUP-ORDERING**: a SQLite snapshot is taken BEFORE any
+  write (including CREATE TABLE), checked with `PRAGMA quick_check`, and
+  stored as the latest verified `db/backup/history.db.pre-migration-v<from>-<ns>.bak`.
+  Older backups are pruned only after the newest snapshot verifies and the
+  migration commits. Legacy root-level `.bak*` files move into `db/backup`
+  without overwriting; live `history.db`, `-wal`, and `-shm` stay in place.
 - **Writer connection**: WAL + NORMAL + busy_timeout 5000 + secure_delete
   ON + SEC-007 0o600/0o700 on POSIX. `foreign_keys=ON` is per-connection
   best-effort. WAL PRAGMA may create `-wal`/`-shm` after the first chmod
