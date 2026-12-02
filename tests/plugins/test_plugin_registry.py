@@ -64,7 +64,7 @@ class TestDiscovery:
 
         _write_manifest(workspace / "acme_stt")
         (workspace / "debug").mkdir()
-        with caplog.at_level(logging.DEBUG, logger="voice_typer.server.plugins.registry"):
+        with caplog.at_level(logging.DEBUG, logger="voice_typer.server.plugins"):
             found = discover()
         assert [p.id for p in found] == ["acme_stt"]
         warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
