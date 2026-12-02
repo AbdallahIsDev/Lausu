@@ -75,23 +75,29 @@ def available_physical_bytes() -> int | None:
         return None
 
 
-def memory_fits(policy: Any) -> bool:
+def memory_budget(policy: Any) -> tuple[bool, int | None, int]:
+    """Return ``(fits, available, needed)`` from one source of truth."""
     try:
         available = available_physical_bytes()
     except Exception:
         # A guard that cannot read memory must fail closed, never raise on a
         # startup thread (D3).
         log.debug("[LIFECYCLE] physical memory read failed; skipping preload", exc_info=True)
-        return False
+        return False, None, 0
     if available is None or available <= 0:
-        return False
+        return False, available, 0
     try:
         estimate = int(policy.estimate_private_bytes)
     except Exception:
-        return False
+        return False, available, 0
     if estimate < 0:
-        return False
-    return available > estimate + HEADROOM_BYTES
+        return False, available, 0
+    needed = estimate + HEADROOM_BYTES
+    return available > needed, available, needed
 
 
-__all__ = ["HEADROOM_BYTES", "available_physical_bytes", "memory_fits"]
+def memory_fits(policy: Any) -> bool:
+    return memory_budget(policy)[0]
+
+
+__all__ = ["HEADROOM_BYTES", "available_physical_bytes", "memory_budget", "memory_fits"]

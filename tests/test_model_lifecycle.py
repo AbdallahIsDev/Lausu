@@ -146,11 +146,31 @@ class TestStartupPrewarm:
             # `seen` fires inside the memory read; the log line is emitted
             # later on the daemon thread. Wait for the record, not the read.
             deadline = time.monotonic() + 2.0
-            while not any("startup preload skipped" in r.getMessage() for r in caplog.records):
+            while not any("preload: deferred" in r.getMessage() for r in caplog.records):
                 if time.monotonic() >= deadline:
                     break
                 time.sleep(0.01)
-            assert sum("startup preload skipped" in r.getMessage() for r in caplog.records) == 1
+            assert sum("preload: deferred" in r.getMessage() for r in caplog.records) == 1
+
+    def test_preload_decision_is_logged_once_with_free_and_needed(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        done = threading.Event()
+        policy = _fake("fake", estimate=2 * _GIB, on_load=lambda _state: done.set())
+        ml.register("fake", policy)
+        caplog.set_level("INFO", logger="voice_typer.server.model_lifecycle.startup")
+        with patch.object(memory, "available_physical_bytes", lambda: 9 * _GIB):
+            ml.prewarm_optional_at_startup(_app(fast_startup=True))
+            _wait(done)
+            deadline = time.monotonic() + 2.0
+            while not any("preload: yes" in r.getMessage() for r in caplog.records):
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.01)
+        lines = [r.getMessage() for r in caplog.records if "preload: yes" in r.getMessage()]
+        assert len(lines) == 1
+        assert "free=9.0 GB" in lines[0]
+        assert "needed=2.5 GB" in lines[0]
 
     def test_insufficient_physical_memory_skips(self) -> None:
         seen = threading.Event()

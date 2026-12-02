@@ -37,14 +37,25 @@ def prewarm_optional_at_startup(app: object) -> None:
             except Exception:
                 log.debug("[LIFECYCLE] %s applicability check failed", kind, exc_info=True)
                 continue
-            if not memory.memory_fits(policy):
-                try:
-                    readable = memory.available_physical_bytes() is not None
-                except Exception:
-                    readable = False
-                reason = "insufficient memory" if readable else "memory unavailable"
-                log.info("[LIFECYCLE] %s startup preload skipped (%s)", kind, reason)
+            fits, available, needed = memory.memory_budget(policy)
+            free_gb = (available or 0) / (1024 ** 3)
+            needed_gb = needed / (1024 ** 3)
+            if not fits:
+                reason = "insufficient memory" if available is not None else "memory unavailable"
+                log.info(
+                    "[MEMORY] %s preload: deferred (%s, free=%.1f GB, needed=%.1f GB)",
+                    kind,
+                    reason,
+                    free_gb,
+                    needed_gb,
+                )
                 continue
+            log.info(
+                "[MEMORY] %s preload: yes (free=%.1f GB, needed=%.1f GB)",
+                kind,
+                free_gb,
+                needed_gb,
+            )
             loading.load_one(policy, config)
 
     thread = threading.Thread(target=_run, name="model-lifecycle-startup", daemon=True)
