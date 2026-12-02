@@ -52,6 +52,14 @@ def _publish_event(event_bus: ModuleType | None, event_type: str, payload: dict)
     if event_bus is None:
         return
     try:
+        if event_type == "offline_pack_verified":
+            # The host stop-first handler kills the current worker for this
+            # event; without this marker the session end is called a crash.
+            from voice_typer.server.model_lifecycle.worker_lifecycle import (
+                note_replace_requested,
+            )
+
+            note_replace_requested(str(payload.get("reason") or "pack_verified"))
         event_bus.publish({"type": event_type, "data": payload})
     except Exception:
         log.debug("[PACK] event_bus publish failed for %s", event_type, exc_info=True)

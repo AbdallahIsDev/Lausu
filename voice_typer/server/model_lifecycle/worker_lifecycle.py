@@ -35,6 +35,8 @@ _stop_done = threading.Event()
 _stop_done.set()
 _intentional_stop = False
 _last_pid: int | None = None
+_last_started_monotonic: float | None = None
+_replace_requested = False
 _restarted = threading.Event()
 _start_inflight = threading.Event()
 _crash_times: list[float] = []
@@ -54,17 +56,29 @@ def _client() -> Any | None:
 
 def note_worker_started(payload: object) -> None:
     """A fresh bind heals a crash episode or an intentional stop."""
-    global _intentional_stop, _last_pid, _crash_times, _crash_notified
+    global _intentional_stop, _last_pid, _last_started_monotonic, _replace_requested
+    global _crash_times, _crash_notified
     data = payload if isinstance(payload, dict) else {}
     pid = data.get("pid")
     with _lock:
         if isinstance(pid, int) and pid >= 0:
             _last_pid = pid
+        _last_started_monotonic = time.monotonic()
         _intentional_stop = False
+        _replace_requested = False
         _crash_notified = False
         _crash_times.clear()
         _restarted.set()
         _start_inflight.clear()
+
+
+def note_replace_requested(reason: str) -> None:
+    """A host stop-first + spawn is about to end this worker session."""
+    global _intentional_stop, _replace_requested
+    with _lock:
+        _intentional_stop = True
+        _replace_requested = True
+    log.info("[WORKER-LIFE] replacement requested (%s): connection loss expected", reason)
 
 
 def is_worker_ready() -> bool:
@@ -168,6 +182,7 @@ def request_start(reason: str = "idle_reload") -> bool:
     try:
         # ``offline_pack_verified`` is the existing host trigger for
         # ``start_worker_if_ready`` (stop-first + spawn + port relay).
+        note_replace_requested(reason)
         event_bus.publish({"type": "offline_pack_verified", "data": {"reason": reason}})
         ok = _restarted.wait(_RESTART_WAIT_SECONDS)
         if not ok:
@@ -232,7 +247,23 @@ def note_connection_lost(*, generation: int | None = None) -> None:
                 if generation != client._generation:
                     log.info("[WORKER-LIFE] stale worker generation ended: ignoring")
                     return
-    log.info("[WORKER-LIFE] worker connection ended; classifying crash episode")
+    with _lock:
+        initiator = "replace" if _replace_requested else (
+            "idle-stop" if _intentional_stop or _stopping else "unexpected"
+        )
+        uptime = (
+            time.monotonic() - _last_started_monotonic
+            if _last_started_monotonic is not None
+            else -1.0
+        )
+        pid = _last_pid if _last_pid is not None else -1
+    log.info(
+        "[WORKER-LIFE] connection ended: initiator=%s generation=%s pid=%d uptime=%.1fs",
+        initiator,
+        generation,
+        pid,
+        uptime,
+    )
     with _lock:
         if _intentional_stop or _stopping:
             log.info("[WORKER-LIFE] connection loss during intentional stop: no crash notice")
@@ -272,11 +303,14 @@ def note_connection_lost(*, generation: int | None = None) -> None:
 
 def reset_for_tests() -> None:
     global _intentional_stop, _stopping, _last_pid, _crash_times, _crash_notified
+    global _last_started_monotonic, _replace_requested
     with _lock:
         _stopping = False
         _intentional_stop = False
         _crash_notified = False
         _last_pid = None
+        _last_started_monotonic = None
+        _replace_requested = False
         _crash_times = []
         _stop_done.set()
         _last_notice.clear()
