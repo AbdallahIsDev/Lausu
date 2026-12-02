@@ -28,6 +28,12 @@ def is_cancelled() -> bool:
     return _cancel.is_set()
 
 
+def in_flight_kinds() -> tuple[str, ...]:
+    """Read-only snapshot of the kinds with a load reserved right now."""
+    with _lock:
+        return tuple(sorted(_inflight))
+
+
 def _mark_use(policy: ModelPolicy) -> None:
     try:
         policy.note_use()
@@ -195,6 +201,7 @@ def _reset_for_tests() -> None:
 __all__ = [
     "cancel_loads",
     "ensure_loaded",
+    "in_flight_kinds",
     "is_cancelled",
     "load_in_background",
     "load_one",

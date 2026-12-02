@@ -81,6 +81,42 @@ def bind_entry(entry: Any) -> None:
     _entry = entry
 
 
+def _in_flight_kinds() -> tuple[str, ...]:
+    from voice_typer.server.model_lifecycle import loading
+
+    return loading.in_flight_kinds()
+
+
+def _worker_busy() -> bool:
+    from voice_typer.server.model_lifecycle import worker_lifecycle
+
+    return worker_lifecycle.is_busy()
+
+
+def _start_context() -> dict[str, str]:
+    """Read-only press-time snapshot; absent fields are omitted, never faked."""
+    fields: dict[str, str] = {}
+    with contextlib.suppress(Exception):
+        kinds = _in_flight_kinds()
+        fields["translation_loading"] = "yes" if "translation" in kinds else "no"
+        fields["loads_in_flight"] = ",".join(kinds) if kinds else "none"
+        fields["worker_busy"] = "yes" if _worker_busy() else "no"
+    with contextlib.suppress(Exception):
+        import psutil
+
+        fields["free_mb"] = f"{psutil.virtual_memory().available / (1024 * 1024):.0f}"
+        fields["cpu_percent"] = f"{psutil.cpu_percent(interval=None):.1f}"
+    return fields
+
+
+def _timed_phase(timings: dict[str, Any], key: str, fn: Any, *args: Any, **kwargs: Any) -> Any:
+    started = time.monotonic()
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        timings[key] = float(timings.get(key, 0.0)) + max(0.0, time.monotonic() - started)
+
+
 def launch_profile_if_due(
     *,
     last_ts: float,
@@ -742,7 +778,15 @@ class PluginSession:
         # the user waits through is attributable from lausu.log alone.
         self._log.info("[PLUGIN] start requested (cycle=#%d, origin=%s)", cycle, origin)
         t_press = time.monotonic()
-        daemon_ok = self._ensure_daemon()
+        context = _start_context()
+        self._log.info(
+            "[PLUGIN] start context (cycle=#%d): %s",
+            cycle,
+            " ".join(f"{key}={value}" for key, value in context.items()),
+        )
+        translation_loading = context.get("translation_loading") == "yes"
+        timings: dict[str, Any] = {"probes": 0}
+        daemon_ok = _timed_phase(timings, "daemon", self._ensure_daemon)
         if not daemon_ok:
             self._log.error(
                 "[PLUGIN] start failed (cycle=#%d): the bridge did not come up%s",
@@ -764,16 +808,79 @@ class PluginSession:
             # Press-to-dictate: a closed profile is opened here and waited for,
             # so the press ends in a recording instead of a "window closed" toast.
             t_target = time.monotonic()
+
+            def _browser(**kwargs: Any) -> bool:
+                ok = _timed_phase(timings, "browser", self._ensure_browser, **kwargs)
+                self._log.debug(
+                    "[PLUGIN] phase browser (cycle=#%d): ok=%s%s",
+                    cycle,
+                    ok,
+                    self._copy.duration(timings["browser"]),
+                )
+                return ok
+
+            def _target_post(path: str, timeout: float) -> dict:
+                phase = "tab" if path == "/ensure-tab" else "target-post"
+                result = _timed_phase(timings, phase, self._post, path, timeout)
+                if path == "/ensure-tab":
+                    detail = (
+                        " ".join(
+                            f"{key}={value}"
+                            for key, value in result.items()
+                            if isinstance(value, (str, int, float, bool))
+                        )
+                        if isinstance(result, dict)
+                        else ""
+                    )
+                    self._log.debug(
+                        "[PLUGIN] phase tab (cycle=#%d): %s%s",
+                        cycle,
+                        detail or "no detail",
+                        self._copy.duration(timings["tab"]),
+                    )
+                return result
+
+            def _probe() -> Any:
+                started_probe = time.monotonic()
+                snapshot = self._status()
+                elapsed_probe = max(0.0, time.monotonic() - started_probe)
+                timings["readiness"] = float(timings.get("readiness", 0.0)) + elapsed_probe
+                timings["probes"] = int(timings["probes"]) + 1
+                try:
+                    reason_now = DaemonClient.readiness_state(snapshot).get("reason", "unknown")
+                except Exception:
+                    reason_now = "unknown"
+                self._log.debug(
+                    "[PLUGIN] readiness probe %d (cycle=#%d): reason=%s%s",
+                    timings["probes"],
+                    cycle,
+                    reason_now,
+                    self._copy.duration(elapsed_probe),
+                )
+                return snapshot
+
             ready, reason = ensure_target_ready(
-                browser_fn=self._ensure_browser,
-                post_fn=self._post,
-                status_fn=self._status,
+                browser_fn=_browser,
+                post_fn=_target_post,
+                status_fn=_probe,
                 ready_fn=DaemonClient.page_ready,
                 clock=time,
                 log=self._log,
                 cycle=cycle,
                 budget=budget,
                 stage="tab",
+            )
+            target_wall = time.monotonic() - t_target
+            readiness_wall = max(
+                0.0,
+                target_wall - float(timings.get("browser", 0.0)) - float(timings.get("tab", 0.0)),
+            )
+            timings["readiness_wall"] = readiness_wall
+            self._log.debug(
+                "[PLUGIN] readiness loop (cycle=#%d): probes=%d%s",
+                cycle,
+                timings["probes"],
+                self._copy.duration(readiness_wall),
             )
             if generation != self._start_generation:
                 self._log.info("[PLUGIN] start superseded while waiting (cycle=#%d)", cycle)
@@ -802,12 +909,11 @@ class PluginSession:
             # typed earlier is not part of this dictation and must not be
             # recovered as one. This pre-start read is silent so it cannot be
             # mistaken for a live snapshot in the log.
-            t_baseline = time.monotonic()
-            self._snapshot_baseline = self._read_draft(purpose="baseline")
+            self._snapshot_baseline = _timed_phase(timings, "baseline", self._read_draft, purpose="baseline")
             self._log.debug(
                 "[PLUGIN] baseline draft snapshot (cycle=#%d)%s",
                 cycle,
-                self._copy.duration(time.monotonic() - t_baseline),
+                self._copy.duration(timings["baseline"]),
             )
             self._live_snapshot = ""
             self._snapshot_reads = 0
@@ -819,7 +925,8 @@ class PluginSession:
             for click in range(1, _START_CLICK_ATTEMPTS + 1):
                 # Re-probe before EVERY click: a toggle that did start may
                 # only be slow to report it; a second click would stop it.
-                if (self._status() or {}).get("recording"):
+                already_recording = (_timed_phase(timings, "pre_click", self._status) or {}).get("recording")
+                if already_recording:
                     break
                 if click > 1:
                     retry_ready, retry_reason = ensure_target_ready(
@@ -846,19 +953,22 @@ class PluginSession:
                         return
                 click_attempts = click
                 try:
-                    ack = self._post("/start", timeout=30.0)
+                    with contextlib.suppress(Exception):
+                        translation_loading = "translation" in _in_flight_kinds()
+                    ack = _timed_phase(timings, "click", self._post, "/start", timeout=30.0)
                     # The daemon already measures the browser-side click but
                     # writes it only to its own stdout file. Surface it here
                     # so lausu.log can attribute the press-to-record gap.
-                    t_ack = time.monotonic()
                     logs = ack.get("logs") if isinstance(ack, dict) else None
                     for line in logs or ():
                         if isinstance(line, str) and line.startswith("timing: start-ack="):
+                            ack_ms = line.split("=", 1)[1]
+                            timings["ack_ms"] = ack_ms
                             self._log.debug(
                                 "[PLUGIN] mic click acknowledged (cycle=#%d): %s%s",
                                 cycle,
                                 line,
-                                self._copy.duration(t_ack - t_target),
+                                self._copy.duration(timings["click"]),
                             )
                             break
                     break
@@ -898,7 +1008,7 @@ class PluginSession:
                 )
                 return
             if attempt + 1 < _START_ATTEMPTS and (
-                transient_retry or (self._status() or {}).get("browser") != "connected"
+                transient_retry or (_timed_phase(timings, "confirm", self._status) or {}).get("browser") != "connected"
             ):
                 continue
             break
@@ -908,10 +1018,48 @@ class PluginSession:
         self._log.info(
             "[PLUGIN] recording started (cycle=#%d, platform=%s)%s",
             cycle,
-            (status := self._status() or {}).get("state") or "unknown",
+            (status := _timed_phase(timings, "confirm", self._status) or {}).get("state") or "unknown",
             self._copy.duration(time.monotonic() - t_press),
         )
         del status
+        for phase, label in (
+            ("daemon", "daemon"),
+            ("browser", "browser"),
+            ("tab", "tab"),
+            ("pre_click", "pre-click"),
+            ("baseline", "baseline"),
+            ("click", "click"),
+            ("confirm", "confirm"),
+        ):
+            self._log.debug(
+                "[PLUGIN] phase %s (cycle=#%d)%s",
+                label,
+                cycle,
+                self._copy.duration(float(timings.get(phase, 0.0))),
+            )
+
+        def _dur(phase: str) -> str:
+            return self._copy.duration(float(timings.get(phase, 0.0))).strip()
+
+        parts = [
+            f"daemon={_dur('daemon')}",
+            f"browser={_dur('browser')}",
+            f"tab={_dur('tab')}",
+            f"readiness={_dur('readiness_wall')}(probes={timings['probes']})",
+            f"pre-click={_dur('pre_click')}",
+            f"baseline={_dur('baseline')}",
+            f"click={_dur('click')}",
+        ]
+        if "ack_ms" in timings:
+            parts.append(f"click-ack={timings['ack_ms']}")
+        parts.extend(
+            [
+                f"confirm={_dur('confirm')}",
+                f"total={self._copy.duration(time.monotonic() - t_press).strip()}",
+                f"translation_loading={'yes' if translation_loading else 'no'}",
+            ]
+        )
+        self._log.info("[PLUGIN] start timeline (cycle=#%d): %s", cycle, " ".join(parts))
         self._session_events(start=True)
         self._duck()
         self._meter = self._host("LevelMeter", LevelMeter)(self._app)

@@ -64,9 +64,11 @@ class _LogCapture(logging.Handler):
     def __init__(self) -> None:
         super().__init__()
         self.messages: list[str] = []
+        self.records: list[logging.LogRecord] = []
 
     def emit(self, record: logging.LogRecord) -> None:
         self.messages.append(record.getMessage())
+        self.records.append(record)
 
 
 def _make_session(plugin: Any, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, _LogCapture, list[str]]:
@@ -170,3 +172,79 @@ class TestPluginStartTiming:
         assert not finished.is_set()
         release.set()
         assert finished.wait(5.0)
+
+
+class TestStartTimeline:
+    @staticmethod
+    def _fake_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+        state = {"now": 0.0}
+
+        def _monotonic() -> float:
+            state["now"] += 0.05
+            return state["now"]
+
+        monkeypatch.setattr(bridge_session.time, "monotonic", _monotonic)
+        monkeypatch.setattr(bridge_session, "_worker_busy", lambda: False)
+
+    @pytest.mark.parametrize("in_flight,expected", [(("translation",), "yes"), ((), "no")])
+    def test_summary_is_emitted_once_at_info_with_all_phases(
+        self,
+        plugin: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        in_flight: tuple[str, ...],
+        expected: str,
+    ) -> None:
+        self._fake_clock(monkeypatch)
+        monkeypatch.setattr(bridge_session, "_in_flight_kinds", lambda: in_flight)
+        session, capture, _posts = _make_session(plugin, monkeypatch)
+
+        session.start()
+
+        summaries = [r for r in capture.records if "start timeline (cycle=#1)" in r.getMessage()]
+        assert len(summaries) == 1, capture.messages
+        assert summaries[0].levelno == logging.INFO
+        line = summaries[0].getMessage()
+        for key in (
+            "daemon=",
+            "browser=",
+            "tab=",
+            "readiness=",
+            "probes=",
+            "pre-click=",
+            "baseline=",
+            "click=",
+            "click-ack=321ms",
+            "confirm=",
+            "total=",
+            f"translation_loading={expected}",
+        ):
+            assert key in line, line
+        assert "0.0s" in line, line
+        assert any("readiness probe 1 (cycle=#1): reason=ready" in m for m in capture.messages)
+        assert any("readiness loop (cycle=#1): probes=" in m for m in capture.messages)
+
+    def test_context_snapshot_is_logged_once_at_press(self, plugin: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+        psutil = pytest.importorskip("psutil")
+        monkeypatch.setattr(psutil, "virtual_memory", lambda: SimpleNamespace(available=512 * 1024 * 1024))
+        monkeypatch.setattr(psutil, "cpu_percent", lambda interval=None: 12.5)
+        monkeypatch.setattr(bridge_session, "_in_flight_kinds", lambda: ("translation", "asr"))
+        monkeypatch.setattr(bridge_session, "_worker_busy", lambda: True)
+        session, capture, _posts = _make_session(plugin, monkeypatch)
+
+        session.start()
+
+        contexts = [r for r in capture.records if "start context (cycle=#1)" in r.getMessage()]
+        assert len(contexts) == 1, capture.messages
+        assert contexts[0].levelno == logging.INFO
+        line = contexts[0].getMessage()
+        for key in (
+            "translation_loading=yes",
+            "loads_in_flight=translation,asr",
+            "worker_busy=yes",
+            "free_mb=512",
+            "cpu_percent=12.5",
+        ):
+            assert key in line, line
+        assert capture.messages.index(line) < next(
+            i for i, m in enumerate(capture.messages) if "recording started (cycle=#1" in m
+        )
