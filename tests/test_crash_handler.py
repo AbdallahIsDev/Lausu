@@ -293,6 +293,66 @@ class TestCrashHandlerReportPending:
         # The empty file must still be deleted to prevent re-reporting.
         assert not crash_file.exists()
 
+    def test_empty_archived_diagnostics_and_marker_are_removed(self, tmp_path):
+        from voice_typer.server.crash_handler._diagnostics_archive import (
+            _REPORTED_SIDECAR_SUFFIX,
+        )
+
+        archive = tmp_path / "crash_diagnostics"
+        archive.mkdir()
+        crash_file = archive / "crash_diagnostics.4321.txt"
+        crash_file.write_text("", encoding="utf-8")
+        marker = crash_file.with_name(crash_file.name + _REPORTED_SIDECAR_SUFFIX)
+        marker.touch()
+
+        assert crash_handler.report_pending_crash(tmp_path) is None
+        assert not crash_file.exists()
+        assert not marker.exists()
+
+    def test_nonempty_archived_diagnostics_are_preserved_and_reported_once(
+        self, tmp_path
+    ):
+        from voice_typer.server.crash_handler._diagnostics_archive import (
+            _REPORTED_SIDECAR_SUFFIX,
+        )
+
+        archive = tmp_path / "crash_diagnostics"
+        archive.mkdir()
+        crash_file = archive / "crash_diagnostics.4322.txt"
+        payload = "STATUS_ACCESS_VIOLATION: invalid memory\r\n"
+        crash_file.write_text(payload, encoding="utf-8")
+
+        first = crash_handler.report_pending_crash(tmp_path)
+        assert first is not None
+        assert crash_file.read_text(encoding="utf-8").strip() == payload.strip()
+        marker = crash_file.with_name(crash_file.name + _REPORTED_SIDECAR_SUFFIX)
+        assert marker.exists()
+        assert crash_handler.report_pending_crash(tmp_path) is None
+
+    def test_clean_exit_removes_own_empty_file_and_marker(self, tmp_path):
+        from voice_typer.server.crash_handler._diagnostics_archive import (
+            _REPORTED_SIDECAR_SUFFIX,
+            cleanup_empty_diagnostics_file,
+        )
+
+        own = tmp_path / "crash_diagnostics.9999.txt"
+        own.write_text("", encoding="utf-8")
+        marker = own.with_name(own.name + _REPORTED_SIDECAR_SUFFIX)
+        marker.touch()
+        assert cleanup_empty_diagnostics_file(own) is True
+        assert not own.exists()
+        assert not marker.exists()
+
+    def test_clean_exit_keeps_nonempty_file(self, tmp_path):
+        from voice_typer.server.crash_handler._diagnostics_archive import (
+            cleanup_empty_diagnostics_file,
+        )
+
+        own = tmp_path / "crash_diagnostics.9998.txt"
+        own.write_text("STATUS_ACCESS_VIOLATION\r\n", encoding="utf-8")
+        assert cleanup_empty_diagnostics_file(own) is False
+        assert own.exists()
+
     def test_deletes_crash_file_after_reading(self, tmp_path):
         """config_dir root (no duplicates on next scan)."""
         crash_file = tmp_path / "crash_diagnostics.1234.txt"

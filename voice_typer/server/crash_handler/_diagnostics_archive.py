@@ -233,6 +233,47 @@ def _enforce_archive_retention(archive_dir: Path) -> None:
             sidecar.unlink()
 
 
+def _delete_empty_diagnostics(file_path: Path) -> None:
+    """Remove an empty diagnostics file and its reported marker together."""
+    sidecar = file_path.with_name(file_path.name + _REPORTED_SIDECAR_SUFFIX)
+    with contextlib.suppress(OSError):
+        file_path.unlink()
+    with contextlib.suppress(OSError):
+        sidecar.unlink()
+
+
+def cleanup_empty_diagnostics_file(path: str | Path) -> bool:
+    """Remove an owned empty diagnostics file + marker. Returns True if removed."""
+    candidate = Path(str(path).rstrip("\0"))
+    try:
+        if candidate.is_symlink() or not candidate.is_file() or candidate.stat().st_size != 0:
+            return False
+    except OSError:
+        return False
+    _delete_empty_diagnostics(candidate)
+    return True
+
+
+def _sweep_empty_diagnostics(config_dir: Path) -> None:
+    """Delete 0-byte diagnostics (and markers) in root and archive dirs."""
+    try:
+        root = Path(config_dir).resolve()
+        dirs = [root, root / _CRASH_DIAGNOSTICS_DIR]
+        for directory in dirs:
+            if not directory.is_dir():
+                continue
+            for pattern in ("crash_diagnostics.*.txt", "python_crash.*.txt"):
+                for candidate in directory.glob(pattern):
+                    try:
+                        if candidate.is_symlink() or candidate.stat().st_size != 0:
+                            continue
+                    except OSError:
+                        continue
+                    _delete_empty_diagnostics(candidate)
+    except Exception as exc:
+        log.debug("[CRASH] empty diagnostics sweep failed: %s", exc)
+
+
 def _sweep_stale_diagnostics(config_dir: Path) -> None:
     """Sweep stale crash diagnostics from the config_dir root."""
     try:
@@ -283,6 +324,7 @@ def report_pending_crash(config_dir: Path) -> str | None:
         diagnostics_dir = Path(config_dir).resolve()
         if not diagnostics_dir.is_dir():
             return None
+        _sweep_empty_diagnostics(diagnostics_dir)
         # Collect all crash diagnostics files matching the pattern.
         crash_files = sorted(diagnostics_dir.glob("crash_diagnostics.*.txt"))
         python_crash_files = sorted(diagnostics_dir.glob("python_crash.*.txt"))
@@ -312,6 +354,7 @@ def report_pending_crash(config_dir: Path) -> str | None:
 
     def _summarize_crash_file(crash_file: Path, *, already_archived: bool) -> None:
         """Surface one ``crash_diagnostics`` file's content + archive it."""
+        was_empty = False
         try:
             # Read through ``_secure_read_text`` (POSIX
             from voice_typer.server.config import _secure_read_text
@@ -331,6 +374,8 @@ def report_pending_crash(config_dir: Path) -> str | None:
                     "[CRASH] Found empty diagnostics file %s, cleaning up",
                     crash_file.name,
                 )
+                _delete_empty_diagnostics(crash_file)
+                was_empty = True
                 return
             # log the crash header at WARNING (1 line, visible
             log.warning("[CRASH] === Previous session crashed! Diagnostics follow ===")
@@ -378,7 +423,7 @@ def report_pending_crash(config_dir: Path) -> str | None:
                         exc,
                     )
                     target = None
-            if target is not None:
+            if target is not None and not was_empty:
                 _mark_file_reported(target)
 
     # Process root-level files first (legacy location, pre-).

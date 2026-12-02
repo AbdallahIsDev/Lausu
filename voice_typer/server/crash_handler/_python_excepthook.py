@@ -401,6 +401,16 @@ def remove_crash_handler() -> None:
     """Remove the VEH handler. Idempotent."""
     from voice_typer.server import crash_handler as _ch
 
+    own_path = getattr(_ch, "_crash_file_path", None)
+    if own_path:
+        try:
+            from voice_typer.server.crash_handler._diagnostics_archive import (
+                cleanup_empty_diagnostics_file,
+            )
+
+            cleanup_empty_diagnostics_file(own_path)
+        except Exception:
+            log.debug("[CRASH] own empty diagnostics cleanup failed", exc_info=True)
     if _ch._handler_handle is None or sys.platform != "win32":
         _ch._handler_handle = None
         return
