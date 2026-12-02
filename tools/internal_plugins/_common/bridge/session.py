@@ -802,7 +802,13 @@ class PluginSession:
             # typed earlier is not part of this dictation and must not be
             # recovered as one. This pre-start read is silent so it cannot be
             # mistaken for a live snapshot in the log.
+            t_baseline = time.monotonic()
             self._snapshot_baseline = self._read_draft(purpose="baseline")
+            self._log.debug(
+                "[PLUGIN] baseline draft snapshot (cycle=#%d)%s",
+                cycle,
+                self._copy.duration(time.monotonic() - t_baseline),
+            )
             self._live_snapshot = ""
             self._snapshot_reads = 0
             self._snapshot_changes = 0
@@ -840,7 +846,21 @@ class PluginSession:
                         return
                 click_attempts = click
                 try:
-                    self._post("/start", timeout=30.0)
+                    ack = self._post("/start", timeout=30.0)
+                    # The daemon already measures the browser-side click but
+                    # writes it only to its own stdout file. Surface it here
+                    # so lausu.log can attribute the press-to-record gap.
+                    t_ack = time.monotonic()
+                    logs = ack.get("logs") if isinstance(ack, dict) else None
+                    for line in logs or ():
+                        if isinstance(line, str) and line.startswith("timing: start-ack="):
+                            self._log.debug(
+                                "[PLUGIN] mic click acknowledged (cycle=#%d): %s%s",
+                                cycle,
+                                line,
+                                self._copy.duration(t_ack - t_target),
+                            )
+                            break
                     break
                 except BridgeError as exc:
                     if exc.kind in _START_CLICK_RETRY_KINDS and click < _START_CLICK_ATTEMPTS:
