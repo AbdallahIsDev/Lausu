@@ -309,9 +309,7 @@ class TestCrashHandlerReportPending:
         assert not crash_file.exists()
         assert not marker.exists()
 
-    def test_nonempty_archived_diagnostics_are_preserved_and_reported_once(
-        self, tmp_path
-    ):
+    def test_nonempty_archived_diagnostics_are_preserved_and_reported_once(self, tmp_path):
         from voice_typer.server.crash_handler._diagnostics_archive import (
             _REPORTED_SIDECAR_SUFFIX,
         )
