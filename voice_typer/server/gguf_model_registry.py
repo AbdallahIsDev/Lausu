@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 from types import MappingProxyType
-from typing import TypedDict
+from typing import Any, TypedDict
 
 log = logging.getLogger(__name__)
 
@@ -316,6 +316,16 @@ def available_model_metadata() -> dict[str, ModelMetadata]:
 
 
 MODEL_REGISTRY = MappingProxyType(available_model_metadata())
+
+
+def selected_repo_id(config: Any) -> str:
+    """Repo id of the configured local model ("" when none/plugin owns it)."""
+    from voice_typer.server.dictation_provider import LOCAL, for_config
+
+    if for_config(config).kind != LOCAL:
+        return ""
+    meta = get_model_metadata(normalize_model_key(getattr(config, "model_size", "")))
+    return str(meta.repo_id) if meta is not None else ""
 
 
 def get_model_metadata(model_size: str) -> ModelMetadata | None:

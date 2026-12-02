@@ -155,14 +155,22 @@ def _ensure_hf_env_once() -> None:
     _hf_env_ensured = True
 
 
-def _check_hf_model_downloaded(repo_id: str, config_dir) -> bool:
+def _check_hf_model_downloaded(
+    repo_id: str, config_dir, *, selected_repo_id: str | None = None
+) -> bool:
     """Return True if the HuggingFace model ``repo_id`` is FULLY downloaded."""
     from voice_typer.server import model_availability
 
-    return model_availability.is_available(repo_id, config_dir)
+    return model_availability.is_available(repo_id, config_dir, selected_repo_id=selected_repo_id)
 
 
-def _check_qwen_model_downloaded(config_dir, qwen_model_path, model_name: str = DEFAULT_QWEN_VARIANT) -> bool:
+def _check_qwen_model_downloaded(
+    config_dir,
+    qwen_model_path,
+    model_name: str = DEFAULT_QWEN_VARIANT,
+    *,
+    selected_repo_id: str | None = None,
+) -> bool:
     """Return True if ``model_name``'s Qwen weights are on disk.
 
     A manual ``qwen_model_path`` counts only when its ``config.json``
@@ -175,10 +183,14 @@ def _check_qwen_model_downloaded(config_dir, qwen_model_path, model_name: str = 
     if override_matches_variant(name, qwen_model_path):
         return True
     repo_id = qwen_repo_id(name)
-    return repo_id is not None and model_availability.is_available(repo_id, config_dir)
+    return repo_id is not None and model_availability.is_available(
+        repo_id, config_dir, selected_repo_id=selected_repo_id
+    )
 
 
-def _check_parakeet_model_downloaded(config_dir, parakeet_model_path) -> bool:
+def _check_parakeet_model_downloaded(
+    config_dir, parakeet_model_path, *, selected_repo_id: str | None = None
+) -> bool:
     """Return True if the Parakeet model WEIGHTS are on disk."""
     if isinstance(parakeet_model_path, str) and Path(parakeet_model_path).is_dir():
         return True
@@ -189,7 +201,10 @@ def _check_parakeet_model_downloaded(config_dir, parakeet_model_path) -> bool:
     if meta is None or not meta.repo_id:
         return False
     return model_availability.is_available(
-        meta.repo_id, config_dir, extra_watch_dirs=[parakeet_model_path] if parakeet_model_path else None
+        meta.repo_id,
+        config_dir,
+        extra_watch_dirs=[parakeet_model_path] if parakeet_model_path else None,
+        selected_repo_id=selected_repo_id,
     )
 
 
@@ -201,8 +216,10 @@ def is_active_model_downloaded(config) -> bool:
     if not isinstance(config, _ConfigCls):
         return True
     from voice_typer.server.config import _config_dir
+    from voice_typer.server.gguf_model_registry import selected_repo_id as configured_selected_repo_id
 
     config_dir = _config_dir()
+    selected_repo = configured_selected_repo_id(config)
     backend = getattr(config, "asr_backend", "whisper") or "whisper"
     from voice_typer.server.model_registry import NO_MODEL_SIZE
 
@@ -213,9 +230,14 @@ def is_active_model_downloaded(config) -> bool:
             config_dir,
             getattr(config, "qwen_model_path", None),
             getattr(config, "model_size", "") or DEFAULT_QWEN_VARIANT,
+            selected_repo_id=selected_repo,
         )
     if backend == "parakeet":
-        return _check_parakeet_model_downloaded(config_dir, getattr(config, "parakeet_model_path", None))
+        return _check_parakeet_model_downloaded(
+            config_dir,
+            getattr(config, "parakeet_model_path", None),
+            selected_repo_id=selected_repo,
+        )
     # Whisper: "No model selected" (``model_size == ""``), there is
     if getattr(config, "model_size", None) == NO_MODEL_SIZE:
         return False
@@ -227,7 +249,7 @@ def is_active_model_downloaded(config) -> bool:
         if meta is None:
             # Unknown model size, let the load path surface its own
             return True
-        return _check_hf_model_downloaded(meta.repo_id, config_dir)
+        return _check_hf_model_downloaded(meta.repo_id, config_dir, selected_repo_id=selected_repo)
     # cloud / custom / unknown backend, no local model gate.
     return True
 

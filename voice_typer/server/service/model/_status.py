@@ -33,20 +33,23 @@ class StatusMixin:
         the (slower) status computation stay independently readable."""
         import os
 
+        from voice_typer.server import model_availability
         from voice_typer.server.config import _config_dir
+        from voice_typer.server.gguf_model_registry import selected_repo_id
+        from voice_typer.server.model_registry import MODEL_REGISTRY, get_model_metadata
 
         config = self._app.config
+        selected_repo = selected_repo_id(config)
         status: dict[str, object] = {}
 
         # Whisper models. Check ALL models from the registry, using
         # PARTIAL-DOWNLOAD HONESTY: the completeness answer comes from the
-        from voice_typer.server import model_availability
-        from voice_typer.server.model_registry import MODEL_REGISTRY, get_model_metadata
-
         for meta in MODEL_REGISTRY.values():
             if meta.backend not in ("whisper", "distil-whisper"):
                 continue
-            downloaded = model_availability.is_available(meta.repo_id, _config_dir())
+            downloaded = model_availability.is_available(
+                meta.repo_id, _config_dir(), selected_repo_id=selected_repo
+            )
             status[meta.name] = {
                 "downloaded": downloaded,
             }
@@ -61,7 +64,9 @@ class StatusMixin:
                 continue
             status[meta.name] = {
                 "downloaded": override_matches_variant(meta.name, qwen_path)
-                or model_availability.is_available(meta.repo_id, _config_dir()),
+                or model_availability.is_available(
+                    meta.repo_id, _config_dir(), selected_repo_id=selected_repo
+                ),
                 "deps_ok": True,
             }
 
@@ -69,7 +74,9 @@ class StatusMixin:
         parakeet_path = getattr(config, "parakeet_model_path", None)
         parakeet_meta = get_model_metadata("parakeet")
         if parakeet_meta is not None:
-            parakeet_in_cache = model_availability.is_available(parakeet_meta.repo_id, _config_dir())
+            parakeet_in_cache = model_availability.is_available(
+                parakeet_meta.repo_id, _config_dir(), selected_repo_id=selected_repo
+            )
         else:
             parakeet_in_cache = False
         status["parakeet"] = {

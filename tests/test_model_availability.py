@@ -26,6 +26,110 @@ def _make_repo(config_dir: Path, repo_id: str) -> Path:
     return snap
 
 
+class TestFoundLog:
+    def test_selected_model_gets_one_short_info_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        import logging
+
+        repo = "handy-computer/parakeet-ultra-gguf"
+        _make_repo(tmp_path, repo)
+        caplog.set_level(logging.DEBUG, logger="voice_typer.server.model_availability")
+        for _ in range(2):
+            assert ma.is_available(repo, tmp_path, probe=lambda _r: True, selected_repo_id=repo)
+        info = [r.getMessage() for r in caplog.records if r.levelno >= logging.INFO]
+        assert info == ["[MODEL] ready on disk: parakeet-ultra-Q8_0.gguf (740 MB)"]
+        assert not any("bytes" in line or repo in line for line in info)
+
+    def test_nonselected_model_is_debug_only(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        import logging
+
+        repo = "handy-computer/parakeet-ultra-gguf"
+        _make_repo(tmp_path, repo)
+        caplog.set_level(logging.DEBUG, logger="voice_typer.server.model_availability")
+        assert ma.is_available(
+            repo, tmp_path, probe=lambda _r: True, selected_repo_id="other/model"
+        )
+        assert not any(r.levelno >= logging.INFO for r in caplog.records)
+        assert any("on disk: parakeet-ultra-Q8_0.gguf" in r.getMessage() for r in caplog.records)
+
+
+def test_get_model_status_passes_selected_repo_from_public_entry(
+    tmp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from voice_typer.server.config import Config
+    from voice_typer.server.gguf_model_registry import selected_repo_id
+    from voice_typer.server.service.model.mixin import ModelMixin
+
+    config = Config(asr_backend="parakeet", model_size="parakeet")
+    assert tmp_config_dir.is_dir()
+    expected_repo = selected_repo_id(config)
+    observed: list[tuple[str, str | None]] = []
+
+    def is_available(repo_id: str, _config_dir: Path, **kwargs: object) -> bool:
+        selected = kwargs.get("selected_repo_id")
+        observed.append((repo_id, selected if isinstance(selected, str) else None))
+        return False
+
+    monkeypatch.setattr(ma, "is_available", is_available)
+    service = ModelMixin()
+    service._app = SimpleNamespace(config=config)
+
+    status = service.get_model_status()
+
+    parakeet_status = status["parakeet"]
+    assert isinstance(parakeet_status, dict)
+    assert parakeet_status["downloaded"] is False
+    assert expected_repo
+    assert observed
+    assert {selected for _repo, selected in observed} == {expected_repo}
+
+
+def test_selected_model_gets_info_after_prior_nonselected_probe(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    repo = "handy-computer/parakeet-ultra-gguf"
+    _make_repo(tmp_path, repo)
+    caplog.set_level(logging.DEBUG, logger="voice_typer.server.model_availability")
+
+    assert ma.is_available(repo, tmp_path, probe=lambda _r: True, selected_repo_id="other/model")
+    assert ma.is_available(repo, tmp_path, probe=lambda _r: True, selected_repo_id=repo)
+
+    info = [r.getMessage() for r in caplog.records if r.levelno >= logging.INFO]
+    assert info == ["[MODEL] ready on disk: parakeet-ultra-Q8_0.gguf (740 MB)"]
+
+
+def test_active_model_tray_probe_marks_selected_repo(
+    tmp_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from voice_typer.server import model_availability
+    from voice_typer.server.config import Config
+    from voice_typer.server.gguf_model_registry import selected_repo_id
+    from voice_typer.server.tray_models import is_active_model_downloaded
+
+    config = Config(asr_backend="parakeet", model_size="parakeet")
+    expected_repo = selected_repo_id(config)
+    observed: list[str | None] = []
+
+    def is_available(_repo_id: str, _config_dir: Path, **kwargs: object) -> bool:
+        value = kwargs.get("selected_repo_id")
+        observed.append(value if isinstance(value, str) else None)
+        return True
+
+    monkeypatch.setattr(model_availability, "is_available", is_available)
+    monkeypatch.setattr("voice_typer.server.config._config_dir", lambda: tmp_config_dir)
+
+    assert is_active_model_downloaded(config)
+    assert expected_repo
+    assert observed == [expected_repo]
+
+
 def _set_mtime(path: Path, ns: int) -> None:
     os.utime(path, ns=(ns, ns))
 

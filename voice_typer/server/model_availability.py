@@ -48,18 +48,22 @@ def snapshot_dir(config_dir: Path | str, repo_id: str) -> Path:
 _store: dict[tuple[str, str, tuple[str, ...]], tuple[bool, tuple[Any, ...], float]] = {}
 _LOCK = threading.Lock()
 
-# Repos already reported as found on disk. One INFO line per model per
-# process: this probe runs for every catalogue entry on every status refresh,
-# so an unconditional log would bury the log in duplicates.
-_FOUND_LOGGED: set[str] = set()
+# Only the selected model gets an INFO line; other found models are DEBUG.
+# Both are once-per-process because this probe runs on every status refresh.
+_READY_LOGGED: set[str] = set()
+_DEBUG_LOGGED: set[str] = set()
 
 
-def _log_model_found_once(repo_id: str, config_dir: Path | str) -> None:
-    """Log ONE INFO line the first time a model is found on disk."""
+def _log_model_found_once(
+    repo_id: str, config_dir: Path | str, selected_repo_id: str | None = None
+) -> None:
+    """Log the selected model once at INFO, other found models at DEBUG."""
+    selected = repo_id == selected_repo_id
+    key_set = _READY_LOGGED if selected else _DEBUG_LOGGED
     with _LOCK:
-        if repo_id in _FOUND_LOGGED:
+        if repo_id in key_set:
             return
-        _FOUND_LOGGED.add(repo_id)
+        key_set.add(repo_id)
     try:
         name = repo_id
         path: Path | None = None
@@ -83,13 +87,10 @@ def _log_model_found_once(repo_id: str, config_dir: Path | str) -> None:
                 size = path.stat().st_size if path.is_file() else -1
             except OSError:
                 size = -1
-        log.info(
-            "[MODEL] found on disk: %s (%s, %s bytes) repo=%s",
-            name,
-            path if path is not None else "<path unknown>",
-            size,
-            repo_id,
-        )
+        if selected:
+            log.info("[MODEL] ready on disk: %s (%d MB)", name, max(0, size) // 1_000_000)
+        else:
+            log.debug("[MODEL] on disk: %s", name)
     except Exception:  # noqa: BLE001 - logging must never break availability
         log.debug("[MODEL] found-on-disk log failed for %s", repo_id, exc_info=True)
 
@@ -146,6 +147,7 @@ def is_available(
     *,
     extra_watch_dirs: list[Path | str] | None = None,
     probe: Callable[[str], bool] | None = None,
+    selected_repo_id: str | None = None,
 ) -> bool:
     """Authoritative "is this repo fully on disk?" verdict."""
     cfg = Path(config_dir)
@@ -158,6 +160,7 @@ def is_available(
     # Join-or-own loop: serve a fresh verdict, join an in-flight probe
     event: threading.Event | None = None
     for _ in range(3):
+        cached_verdict: bool | None = None
         with _LOCK:
             entry = _store.get(key)
             if entry is not None and not _download_in_flight():
@@ -167,12 +170,19 @@ def is_available(
                 # explicit invalidate() covers everything else. No time-based
                 # re-probe (Item 4: no per-model noise on unrelated actions).
                 if fingerprint == _fingerprint(watch):
-                    return verdict
-            event = _IN_FLIGHT.get(key)
-            if event is None:
-                event = threading.Event()
-                _IN_FLIGHT[key] = event
-                break
+                    cached_verdict = verdict
+            if cached_verdict is None:
+                event = _IN_FLIGHT.get(key)
+                if event is None:
+                    event = threading.Event()
+                    _IN_FLIGHT[key] = event
+                    break
+        if cached_verdict is not None:
+            if cached_verdict:
+                # Selection may have changed since this positive result was
+                # cached; classify the log outside the cache lock.
+                _log_model_found_once(repo_id, cfg, selected_repo_id)
+            return cached_verdict
         # Another thread owns the probe for this key: wait for its
         event.wait(timeout=_IN_FLIGHT_WAIT_S)
     else:
@@ -193,7 +203,7 @@ def is_available(
             event.set()
     if verdict:
         # Outside the lock: _log_model_found_once takes it itself.
-        _log_model_found_once(repo_id, cfg)
+        _log_model_found_once(repo_id, cfg, selected_repo_id)
     return verdict
 
 
@@ -202,13 +212,15 @@ def invalidate(repo_id: str | None = None, config_dir: Path | str | None = None)
     with _LOCK:
         if repo_id is None:
             _store.clear()
-            _FOUND_LOGGED.clear()
+            _READY_LOGGED.clear()
+            _DEBUG_LOGGED.clear()
             return
         drop = [key for key in _store if key[0] == repo_id and (config_dir is None or key[1] == str(Path(config_dir)))]
         for key in drop:
             del _store[key]
         if config_dir is None:
-            _FOUND_LOGGED.discard(repo_id)
+            _READY_LOGGED.discard(repo_id)
+            _DEBUG_LOGGED.discard(repo_id)
 
 
 def _store_snapshot_for_test() -> dict:
