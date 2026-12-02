@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
@@ -49,6 +50,29 @@ def test_second_backup_prunes_older_only_after_success(tmp_path: Path) -> None:
     assert second.exists()
 
 
+def test_pruning_stale_legacy_backups_removes_their_sidecars(tmp_path: Path) -> None:
+    path, conn = _db(tmp_path)
+    try:
+        for version in (5, 6):
+            for suffix in ("", "-wal", "-shm"):
+                legacy = path.with_name(f"{path.name}.pre-migration-v{version}.bak{suffix}")
+                legacy.write_bytes(f"legacy-v{version}{suffix}".encode())
+                os.utime(legacy, ns=(1_600_000_000_000_000_000, 1_600_000_000_000_000_000))
+        moved = db_backups.relocate_legacy_backups(path)
+        newest = db_backups.create_verified_backup(path, conn, 7)
+    finally:
+        conn.close()
+
+    assert len(moved) == 6
+    assert newest is not None
+    db_backups.prune_verified_backups(path)
+
+    assert newest.exists()
+    for version in (5, 6):
+        for suffix in ("", "-wal", "-shm"):
+            assert not (path.parent / "backup" / f"{path.name}.pre-migration-v{version}.bak{suffix}").exists()
+
+
 def test_failed_backup_keeps_existing_files(tmp_path: Path) -> None:
     path, conn = _db(tmp_path)
     try:
@@ -63,17 +87,43 @@ def test_failed_backup_keeps_existing_files(tmp_path: Path) -> None:
 def test_legacy_files_are_moved_without_overwrite(tmp_path: Path) -> None:
     path, conn = _db(tmp_path)
     conn.close()
-    for suffix in ("", "-wal", "-shm"):
-        legacy = path.with_name(f"{path.name}.pre-migration-v5.bak{suffix}")
-        legacy.write_bytes(f"legacy{suffix}".encode())
+    for version in (5, 6):
+        for suffix in ("", "-wal", "-shm"):
+            legacy = path.with_name(f"{path.name}.pre-migration-v{version}.bak{suffix}")
+            legacy.write_bytes(f"legacy-v{version}{suffix}".encode())
     moved = db_backups.relocate_legacy_backups(path)
-    assert len(moved) == 3
-    for suffix in ("", "-wal", "-shm"):
-        assert not path.with_name(f"{path.name}.pre-migration-v5.bak{suffix}").exists()
-        assert (path.parent / "backup" / f"{path.name}.pre-migration-v5.bak{suffix}").read_bytes() == (
-            f"legacy{suffix}".encode()
-        )
+    assert len(moved) == 6
+    for version in (5, 6):
+        for suffix in ("", "-wal", "-shm"):
+            name = f"{path.name}.pre-migration-v{version}.bak{suffix}"
+            assert not path.with_name(name).exists()
+            assert (path.parent / "backup" / name).read_bytes() == f"legacy-v{version}{suffix}".encode()
     assert db_backups.relocate_legacy_backups(path) == []
+
+
+def test_legacy_move_does_not_overwrite_a_destination_created_after_check(tmp_path: Path, monkeypatch) -> None:
+    path = tmp_path / "history.db"
+    source = path.with_name(f"{path.name}.pre-migration-v5.bak")
+    source.write_bytes(b"legacy")
+    destination = tmp_path / "backup" / source.name
+    original_exists = Path.exists
+    destination_created = False
+
+    def exists_with_race(candidate: Path) -> bool:
+        nonlocal destination_created
+        if candidate == destination and not destination_created:
+            destination.write_bytes(b"concurrent")
+            destination_created = True
+            return False
+        return original_exists(candidate)
+
+    monkeypatch.setattr(Path, "exists", exists_with_race)
+
+    moved = db_backups.relocate_legacy_backups(path)
+
+    assert moved == []
+    assert source.read_bytes() == b"legacy"
+    assert destination.read_bytes() == b"concurrent"
 
 
 def test_find_backups_and_gdpr_inventory_use_new_location(tmp_path: Path) -> None:

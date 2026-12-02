@@ -89,14 +89,22 @@ def prune_verified_backups(db_path: Path, *, backup_succeeded: bool = True) -> l
         return []
     removed: list[Path] = []
     for stale in backups[1:]:
-        with suppress(OSError):
+        try:
             stale.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            continue
+        else:
             removed.append(stale)
+        for suffix in LEGACY_SUFFIXES[1:]:
+            with suppress(OSError):
+                stale.with_name(f"{stale.name}{suffix}").unlink()
     return removed
 
 
 def relocate_legacy_backups(db_path: Path) -> list[Path]:
-    """Move root ``.bak*`` files into ``backup/`` atomically, never overwriting."""
+    """Move root ``.bak*`` files into ``backup/`` without overwriting."""
     path = Path(db_path)
     directory = ensure_backup_dir(path)
     moved: list[Path] = []
@@ -107,7 +115,11 @@ def relocate_legacy_backups(db_path: Path) -> list[Path]:
             if destination.exists():
                 continue
             try:
-                os.rename(source, destination)
+                # `rename` replaces an existing file on Unix. `link` is an
+                # atomic create-only operation on the same filesystem, and
+                # this destination is a child of the source directory.
+                os.link(source, destination, follow_symlinks=False)
+                source.unlink()
                 moved.append(destination)
             except OSError as exc:
                 log.warning("[HISTORY_DB] Could not move legacy backup %s: %s", source.name, exc)
