@@ -194,10 +194,8 @@ def fetch_remote_manifest_first_success(
     candidates = urls if urls is not None else pack_manifest_url_candidates()
     not_found_flags: list[bool] = []
     for index, url in enumerate(candidates, start=1):
-        # One INFO line per candidate: a release build has no DEBUG, and
-        # "which URL did it try, and which one won" is the first question
-        # asked of any pack-failure log (round 12i).
-        log.info("[UPDATE] manifest candidate %d/%d: %s", index, len(candidates), url)
+        # The outcome line below remains INFO; the attempt itself is detail.
+        log.debug("[UPDATE] manifest candidate %d/%d: %s", index, len(candidates), url)
         try:
             info: dict = {}
             manifest = fetch_remote_manifest(

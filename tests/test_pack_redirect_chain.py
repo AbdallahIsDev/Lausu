@@ -363,7 +363,7 @@ def test_blocked_redirect_logs_the_host_at_warning(monkeypatch: pytest.MonkeyPat
 
 
 def test_manifest_candidates_are_logged_with_their_outcome(monkeypatch: pytest.MonkeyPatch, caplog) -> None:
-    """Each candidate URL, its outcome and the winner are INFO lines."""
+    """Candidate attempts are DEBUG; useful outcomes stay INFO."""
     from voice_typer.server.service.update_check_http import fetch_remote_manifest_first_success
 
     body = json.dumps(_manifest_json("a" * 64)).encode()
@@ -379,15 +379,24 @@ def test_manifest_candidates_are_logged_with_their_outcome(monkeypatch: pytest.M
         },
     )
 
-    with caplog.at_level("INFO"):
+    with caplog.at_level("DEBUG"):
         manifest, url = fetch_remote_manifest_first_success([primary, MANIFEST_URL])
 
     assert manifest is not None
     assert url == MANIFEST_URL
-    messages = [record.message for record in caplog.records]
-    assert any("manifest candidate 1/2" in m and primary in m for m in messages)
-    assert any("failed" in m and "404" in m for m in messages)
-    assert any("manifest candidate 2/2 succeeded" in m and MANIFEST_URL in m for m in messages)
+    attempts = [
+        record for record in caplog.records if "manifest candidate" in record.message and not any(
+            outcome in record.message for outcome in ("failed", "succeeded")
+        )
+    ]
+    assert len(attempts) == 2
+    assert all(record.levelname == "DEBUG" for record in attempts)
+    assert any("failed" in record.message and "404" in record.message for record in caplog.records)
+    assert any(
+        "manifest candidate 2/2 succeeded" in record.message and MANIFEST_URL in record.message
+        and record.levelname == "INFO"
+        for record in caplog.records
+    )
 
 
 def test_manifest_body_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
