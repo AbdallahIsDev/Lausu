@@ -23,6 +23,12 @@ SHELL_RESERVE_TOKENS = 768
 SAFETY_MARGIN_TOKENS = 128
 SAFE_INPUT_TOKENS = CONTEXT_TOKENS - MAX_OUTPUT_TOKENS - SHELL_RESERVE_TOKENS - SAFETY_MARGIN_TOKENS
 
+# The source estimate is not the translated output length. Reserve output headroom
+# and an initial expansion factor so long input is grouped before the first POST.
+OUTPUT_SAFETY_MARGIN_TOKENS = 192
+OUTPUT_ESTIMATE_EXPANSION = 1.25
+SAFE_OUTPUT_INPUT_TOKENS = math.floor((MAX_OUTPUT_TOKENS - OUTPUT_SAFETY_MARGIN_TOKENS) / OUTPUT_ESTIMATE_EXPANSION)
+
 # Tokens per character measured on the installed model (build b12521-6f311d7ad):
 # English max 0.1924, Arabic max 0.2983, rounded up. Unmeasured scripts get
 # deliberately higher densities so the estimate never undercounts.
@@ -132,6 +138,39 @@ def group_chunks(text: str, max_tokens: int = SAFE_INPUT_TOKENS) -> list[str]:
                 flush()
             current.append(unit)
             used += unit_estimate
+    flush()
+    return chunks
+
+
+def sentence_chunks_for_output_budget(text: str, max_tokens: int) -> list[str]:
+    """Pack whole sentences under a preflight token budget.
+
+    Unlike the retry fallback, this never cuts an over-budget sentence. It
+    leaves that sentence intact for the bounded output-cap retry path.
+    """
+    if max_tokens <= 0:
+        raise ValueError("max_tokens must be positive")
+    chunks: list[str] = []
+    current: list[str] = []
+    used = 0
+
+    def flush() -> None:
+        nonlocal used
+        if current:
+            chunks.append("".join(current))
+            current.clear()
+            used = 0
+
+    for unit in _sentence_units(text):
+        unit_tokens = estimate_tokens(unit)
+        if unit_tokens > max_tokens:
+            flush()
+            chunks.append(unit)
+            continue
+        if used + unit_tokens > max_tokens:
+            flush()
+        current.append(unit)
+        used += unit_tokens
     flush()
     return chunks
 

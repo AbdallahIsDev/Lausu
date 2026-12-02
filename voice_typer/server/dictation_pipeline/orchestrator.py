@@ -202,11 +202,12 @@ class _OrchestratorMixin:
 
             _total_ms = (time.perf_counter() - _t0) * 1000
             log.info(
-                "[PIPELINE-PERF] total=%.0fms | stages: transcribe=%.0f, clean=%.0f, "
+                "[PIPELINE-PERF] total=%.0fms | stages: transcribe=%.0f, translate=%.0f, clean=%.0f, "
                 "vocab=%.0f, templates=%.0f, punct=%.0f, store=%.0f, "
                 "paste=%.0f | cycle=%s",
                 _total_ms,
                 _timings.get("transcribe", 0.0),
+                _timings.get("translate", 0.0),
                 _timings.get("clean", 0.0),
                 _timings.get("vocab", 0.0),
                 _timings.get("templates", 0.0),

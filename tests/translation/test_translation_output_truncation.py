@@ -82,13 +82,79 @@ def _patch(
     return calls, payloads
 
 
-def _answer(content: str, *, truncated: bool = False) -> dict[str, Any]:
+def _answer(
+    content: str,
+    *,
+    truncated: bool = False,
+    usage: dict[str, int] | None = None,
+) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "choices": [{"message": {"content": content}, "finish_reason": "length" if truncated else "stop"}]
     }
     if truncated:
         payload["usage"] = {"output_tokens": chunking.MAX_OUTPUT_TOKENS}
+    if usage is not None:
+        payload["usage"] = usage
     return payload
+
+
+def test_output_budget_splits_complete_sentences_before_the_first_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = "This is a complete sentence with enough words for safe translation. " * 110
+    protected, _spans = protect_spans(source)
+    budget = min(svc.SAFE_INPUT_TOKENS, chunking.SAFE_OUTPUT_INPUT_TOKENS)
+    groups = chunking.sentence_chunks_for_output_budget(protected, budget)
+    assert len(groups) > 1
+    assert "".join(groups) == protected
+
+    responses = [_answer(f"PART{index}") for index in range(len(groups))]
+    calls, _payloads = _patch(monkeypatch, tmp_path, responses)
+    caplog.set_level("DEBUG", logger=svc.log.name)
+
+    svc.translate_text(source, _config(), "en", "ar")
+
+    assert len(calls) == len(groups)
+    assert "output cap hit" not in caplog.text
+
+
+def test_translation_metrics_log_counts_only_and_http_token_usage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = "PRIVATE_SOURCE_SENTINEL."
+    translated = "PRIVATE_TRANSLATION_SENTINEL."
+    calls, _payloads = _patch(
+        monkeypatch,
+        tmp_path,
+        [_answer(translated, usage={"prompt_tokens": 23, "completion_tokens": 4})],
+    )
+    caplog.set_level("DEBUG", logger=svc.log.name)
+
+    result = svc.translate_text(source, _config(), "en", "ar")
+
+    assert result == translated
+    assert len(calls) == 1
+    assert "[TRANSLATE] done: in=" in caplog.text
+    assert "groups=1 retries=0" in caplog.text
+    assert "[TRANSLATE] group=1/1" in caplog.text
+    assert "prompt_tokens=23 generated_tokens=4" in caplog.text
+    assert "PRIVATE_SOURCE_SENTINEL" not in caplog.text
+    assert "PRIVATE_TRANSLATION_SENTINEL" not in caplog.text
+
+
+def test_boolean_http_usage_is_not_a_token_count(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    calls, _payloads = _patch(
+        monkeypatch,
+        tmp_path,
+        [_answer("DONE", usage={"prompt_tokens": True, "completion_tokens": False})],
+    )
+    caplog.set_level("DEBUG", logger=svc.log.name)
+
+    assert svc.translate_text("نص قصير.", _config(), "en", "ar") == "DONE"
+    assert len(calls) == 1
+    assert "token_source=estimate" in caplog.text
 
 
 def test_single_call_hitting_output_cap_retries_in_smaller_groups(

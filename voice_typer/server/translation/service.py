@@ -18,7 +18,9 @@ import json
 import logging
 import re
 import threading
+import time
 import weakref
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -38,9 +40,11 @@ from voice_typer.server.translation.chunking import (
     CONTEXT_TOKENS,
     MAX_OUTPUT_TOKENS,
     SAFE_INPUT_TOKENS,
+    SAFE_OUTPUT_INPUT_TOKENS,
     estimate_tokens,
     group_chunks,
     join_translations,
+    sentence_chunks_for_output_budget,
 )
 from voice_typer.server.translation.preservation import protect_spans, restore_spans
 from voice_typer.server.translation.prompt import build_user_prompt, needs_translation
@@ -80,6 +84,13 @@ def _plausible_translation(result: str) -> bool:
     return not any(phrase in lowered for phrase in _SUSPICIOUS_OUTPUT_PHRASES)
 
 
+def _nonnegative_token_count(value: object) -> int | None:
+    """Accept real non-negative integer usage counts, excluding JSON booleans."""
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        return None
+    return value
+
+
 class TranslationError(RuntimeError):
     """Raised when the translation runtime or model cannot be used."""
 
@@ -91,6 +102,45 @@ class TranslationOutputTruncatedError(TranslationError):
     ``/v1/chat/completions``. The partial text is never acceptable as a final
     translation: the caller must split the input and translate again.
     """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        prompt_tokens: int,
+        generated_tokens: int,
+        token_source: str,
+    ) -> None:
+        super().__init__(message)
+        self.prompt_tokens = prompt_tokens
+        self.generated_tokens = generated_tokens
+        self.token_source = token_source
+
+
+@dataclass(frozen=True)
+class _CompletionResult:
+    text: str
+    prompt_tokens: int
+    generated_tokens: int
+    token_source: str
+
+
+@dataclass
+class _TranslationMetrics:
+    groups: int = 0
+    retries: int = 0
+    requests: int = 0
+    prompt_tokens: int = 0
+    generated_tokens: int = 0
+    request_ms: float = 0.0
+    queue_wait_ms: float = 0.0
+    backend: str = "unknown"
+    attempts_by_group: dict[str, int] = field(default_factory=dict)
+
+    def next_attempt(self, group: str) -> int:
+        attempt = self.attempts_by_group.get(group, 0) + 1
+        self.attempts_by_group[group] = attempt
+        return attempt
 
 
 class TranslationCancelledError(RuntimeError):
@@ -306,16 +356,115 @@ class TranslationService:
                 raise last_exc
             raise TranslationError("no translation runtime variant could be started")
 
-    def _complete(self, prompt: str, *, cancel_event: threading.Event | None = None) -> str:
-        # Hold the lock for the whole request, not just runtime start, so a
-        # concurrent stop() (config change / shutdown) cannot tear down the
-        # process while a POST is in flight.
-        with self._lock:
-            if cancel_event is None:
-                return self._complete_locked(prompt)
-            return self._complete_locked(prompt, cancel_event=cancel_event)
+    def _record_request(
+        self,
+        prompt: str,
+        prompt_tokens: int,
+        generated_tokens: int,
+        token_source: str,
+        group: str,
+        metrics: _TranslationMetrics,
+        queue_wait_ms: float,
+        request_ms: float,
+        outcome: str,
+    ) -> None:
+        metrics.requests += 1
+        metrics.prompt_tokens += prompt_tokens
+        metrics.generated_tokens += generated_tokens
+        metrics.queue_wait_ms += queue_wait_ms
+        metrics.request_ms += request_ms
+        metrics.backend = self.runtime_variant if self.runtime_variant in {"cpu", "vulkan"} else "unknown"
+        attempt = metrics.next_attempt(group)
+        token_rate = generated_tokens / (request_ms / 1000) if request_ms > 0 else 0.0
+        log.debug(
+            "[TRANSLATE] group=%s/%d attempt=%d queue_wait_ms=%.0f prompt_tokens=%d "
+            "generated_tokens=%d request_ms=%.0f tok/s=%.1f backend=%s gpu_layers=%s "
+            "token_source=%s outcome=%s",
+            group,
+            metrics.groups,
+            attempt,
+            queue_wait_ms,
+            prompt_tokens,
+            generated_tokens,
+            request_ms,
+            token_rate,
+            metrics.backend,
+            "99" if self.gpu_enabled else "0",
+            token_source,
+            outcome,
+        )
 
-    def _complete_locked(self, prompt: str, *, cancel_event: threading.Event | None = None) -> str:
+    def _complete(
+        self,
+        prompt: str,
+        *,
+        cancel_event: threading.Event | None = None,
+        metrics: _TranslationMetrics,
+        group: str,
+    ) -> str:
+        queued_at = time.perf_counter()
+        with self._lock:
+            queue_wait_ms = (time.perf_counter() - queued_at) * 1000
+            request_started = time.perf_counter()
+            try:
+                if cancel_event is None:
+                    raw_result = self._complete_locked(prompt)
+                else:
+                    raw_result = self._complete_locked(prompt, cancel_event=cancel_event)
+            except TranslationCancelledError:
+                raise
+            except TranslationOutputTruncatedError as exc:
+                request_ms = (time.perf_counter() - request_started) * 1000
+                self._record_request(
+                    prompt,
+                    exc.prompt_tokens,
+                    exc.generated_tokens,
+                    exc.token_source,
+                    group,
+                    metrics,
+                    queue_wait_ms,
+                    request_ms,
+                    "truncated",
+                )
+                raise
+            except Exception:
+                request_ms = (time.perf_counter() - request_started) * 1000
+                self._record_request(
+                    prompt,
+                    estimate_tokens(prompt),
+                    0,
+                    "estimate",
+                    group,
+                    metrics,
+                    queue_wait_ms,
+                    request_ms,
+                    "failed",
+                )
+                raise
+
+            request_ms = (time.perf_counter() - request_started) * 1000
+            if isinstance(raw_result, _CompletionResult):
+                result = raw_result
+            else:
+                # Preserve compatibility with tests and integrations that
+                # replace the locked request boundary with a string result.
+                result = _CompletionResult(
+                    str(raw_result), estimate_tokens(prompt), estimate_tokens(str(raw_result)), "estimate"
+                )
+            self._record_request(
+                prompt,
+                result.prompt_tokens,
+                result.generated_tokens,
+                result.token_source,
+                group,
+                metrics,
+                queue_wait_ms,
+                request_ms,
+                "answered",
+            )
+            return result.text
+
+    def _complete_locked(self, prompt: str, *, cancel_event: threading.Event | None = None) -> _CompletionResult | str:
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled before request")
         runtime = self._ensure_runtime()
@@ -362,17 +511,37 @@ class TranslationService:
             raise TranslationError("translation response content was not text")
         finish_reason = choice.get("finish_reason")
         usage = body.get("usage") or {}
-        output_tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
+        prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+        generated_tokens = None
+        if isinstance(usage, dict):
+            generated_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
+        http_prompt_tokens = _nonnegative_token_count(prompt_tokens)
+        http_generated_tokens = _nonnegative_token_count(generated_tokens)
+        prompt_from_http = http_prompt_tokens is not None
+        generated_from_http = http_generated_tokens is not None
+        resolved_prompt_tokens = http_prompt_tokens if http_prompt_tokens is not None else estimate_tokens(prompt)
+        resolved_generated_tokens = (
+            http_generated_tokens if http_generated_tokens is not None else estimate_tokens(content)
+        )
+        if prompt_from_http and generated_from_http:
+            token_source = "http"
+        elif prompt_from_http or generated_from_http:
+            token_source = "mixed"
+        else:
+            token_source = "estimate"
         # finish_reason is authoritative. The usage fallback covers older
         # llama.cpp builds that omit it; a complete answer that happens to use
         # exactly max_tokens is NOT treated as truncated.
-        truncated = finish_reason == "length" or (finish_reason is None and output_tokens == MAX_OUTPUT_TOKENS)
+        truncated = finish_reason == "length" or (finish_reason is None and http_generated_tokens == MAX_OUTPUT_TOKENS)
         if truncated:
             raise TranslationOutputTruncatedError(
-                f"translation output hit the {MAX_OUTPUT_TOKENS}-token cap (finish_reason={finish_reason!r})"
+                f"translation output hit the {MAX_OUTPUT_TOKENS}-token cap (finish_reason={finish_reason!r})",
+                prompt_tokens=resolved_prompt_tokens,
+                generated_tokens=(http_generated_tokens if http_generated_tokens is not None else MAX_OUTPUT_TOKENS),
+                token_source=token_source,
             )
         note_use()
-        return content.strip()
+        return _CompletionResult(content.strip(), resolved_prompt_tokens, resolved_generated_tokens, token_source)
 
     def ensure_runtime(self) -> None:
         """Start (or reuse) the single model process without translating."""
@@ -399,10 +568,13 @@ class TranslationService:
         max_tokens: int,
         depth: int,
         reason: str,
+        metrics: _TranslationMetrics,
+        group_label: str,
     ) -> str:
         """Split a rejected group at sentence boundaries and translate again."""
         if depth >= _MAX_TRUNCATION_RETRIES:
             raise TranslationError(f"{reason} after {depth} retries (input budget {max_tokens} tokens)")
+        metrics.retries += 1
         next_budget = max(_MIN_RETRY_INPUT_TOKENS, max_tokens // 2)
         sub_groups = group_chunks(group, next_budget)
         log.warning(
@@ -415,7 +587,17 @@ class TranslationService:
             next_budget,
         )
         results = [
-            self._translate_group(sub, spans, target, cancel_event, next_budget, depth + 1) for sub in sub_groups
+            self._translate_group(
+                sub,
+                spans,
+                target,
+                cancel_event,
+                next_budget,
+                depth + 1,
+                metrics,
+                f"{group_label}.{index + 1}",
+            )
+            for index, sub in enumerate(sub_groups)
         ]
         return join_translations(sub_groups, results)
 
@@ -427,6 +609,8 @@ class TranslationService:
         cancel_event: threading.Event | None,
         max_tokens: int,
         depth: int = 0,
+        metrics: _TranslationMetrics | None = None,
+        group_label: str = "1",
     ) -> str:
         """Translate one group; retry with smaller groups on a bad model answer.
 
@@ -437,34 +621,88 @@ class TranslationService:
         """
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled before group")
+        metrics = metrics or _TranslationMetrics()
         group_spans = [(marker, original) for marker, original in spans if marker in group]
         prompt = build_user_prompt(group, target, self.glossary, tuple(marker for marker, _ in group_spans))
         try:
-            translated = self._complete(prompt, cancel_event=cancel_event)
+            translated = self._complete(
+                prompt,
+                cancel_event=cancel_event,
+                metrics=metrics,
+                group=group_label,
+            )
         except TranslationOutputTruncatedError:
-            return self._retry_smaller(group, spans, target, cancel_event, max_tokens, depth, "output cap hit")
+            return self._retry_smaller(
+                group, spans, target, cancel_event, max_tokens, depth, "output cap hit", metrics, group_label
+            )
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled after a group answered")
         if not translated:
             raise TranslationError("translation chunk response was empty")
         if not _plausible_translation(translated):
             return self._retry_smaller(
-                group, spans, target, cancel_event, max_tokens, depth, "implausible model output"
+                group,
+                spans,
+                target,
+                cancel_event,
+                max_tokens,
+                depth,
+                "implausible model output",
+                metrics,
+                group_label,
             )
         return restore_spans(translated, group_spans)
 
     def _translate_groups(
         self,
-        protected: str,
+        groups: list[str],
         spans: list[tuple[str, str]],
         target: str,
         cancel_event: threading.Event | None,
         max_tokens: int,
+        metrics: _TranslationMetrics,
     ) -> str:
         """Translate over-long text as groups through the one loaded runtime."""
-        groups = group_chunks(protected, max_tokens)
-        results = [self._translate_group(group, spans, target, cancel_event, max_tokens) for group in groups]
+        results = [
+            self._translate_group(
+                group,
+                spans,
+                target,
+                cancel_event,
+                max_tokens,
+                metrics=metrics,
+                group_label=str(index + 1),
+            )
+            for index, group in enumerate(groups)
+        ]
         return join_translations(groups, results)
+
+    def _log_translation_summary(
+        self,
+        input_chars: int,
+        output_chars: int,
+        metrics: _TranslationMetrics,
+        started_at: float,
+        outcome: str,
+    ) -> None:
+        total_ms = (time.perf_counter() - started_at) * 1000
+        total_seconds = total_ms / 1000
+        token_rate = metrics.generated_tokens / total_seconds if total_seconds > 0 else 0.0
+        log.info(
+            "[TRANSLATE] done: in=%d out=%d chars, groups=%d retries=%d total=%.1fs "
+            "backend=%s gpu_layers=%s prompt_tokens=%d generated_tokens=%d tok/s=%.1f outcome=%s",
+            input_chars,
+            output_chars,
+            metrics.groups,
+            metrics.retries,
+            total_seconds,
+            metrics.backend,
+            "99" if self.gpu_enabled else "0",
+            metrics.prompt_tokens,
+            metrics.generated_tokens,
+            token_rate,
+            outcome,
+        )
 
     def translate(
         self,
@@ -475,10 +713,10 @@ class TranslationService:
     ) -> str:
         """Translate one Stage A text; returns the source unchanged on error.
 
-        Short text takes one call exactly as before. Only text that would
-        exceed the model context is grouped; a failure in any group keeps the
-        whole original text and raises one notice. Cancellation is not a
-        failure.
+        Text under the output-aware estimate takes one call. Longer text is
+        grouped at sentence boundaries before POST; a failure in any group
+        keeps the whole original text and raises one notice. Cancellation is
+        not a failure.
         """
         global _translation_failed_notified
         if cancel_event is not None and cancel_event.is_set():
@@ -486,28 +724,40 @@ class TranslationService:
         target = normalize_language_code(target_code)
         if not target or not text.strip():
             return text
+        started_at = time.perf_counter()
+        metrics = _TranslationMetrics()
         protected, spans = protect_spans(text)
         budget = SAFE_INPUT_TOKENS
         try:
-            if estimate_tokens(protected) <= budget:
-                # One call for short text, but still retry with smaller groups
-                # if the model stops at the OUTPUT cap (long Arabic -> English).
-                result = self._translate_group(protected, spans, target, cancel_event, budget)
+            output_budget = min(budget, SAFE_OUTPUT_INPUT_TOKENS)
+            groups = sentence_chunks_for_output_budget(protected, output_budget)
+            bounded_groups: list[str] = []
+            for group in groups:
+                if estimate_tokens(group) > budget:
+                    bounded_groups.extend(group_chunks(group, budget))
+                else:
+                    bounded_groups.append(group)
+            metrics.groups = len(bounded_groups)
+            if len(bounded_groups) == 1:
+                result = self._translate_group(bounded_groups[0], spans, target, cancel_event, budget, metrics=metrics)
             else:
-                result = self._translate_groups(protected, spans, target, cancel_event, budget)
+                result = self._translate_groups(bounded_groups, spans, target, cancel_event, budget, metrics)
         except TranslationCancelledError:
             raise
         except TranslationError as exc:
             log.warning("[TRANSLATE] %s; keeping original text", exc)
             notify_translation_failure(_app_ref)
+            self._log_translation_summary(len(text), len(text), metrics, started_at, "fallback")
             return text
         except Exception:
             log.exception("[TRANSLATE] unexpected failure; keeping original text")
             notify_translation_failure(_app_ref)
+            self._log_translation_summary(len(text), len(text), metrics, started_at, "fallback")
             return text
         with _translation_failed_lock:
             _translation_failed_notified = False
             _translation_model_missing_notified = False
+        self._log_translation_summary(len(text), len(result), metrics, started_at, "translated")
         return result
 
     def translate_batch(
