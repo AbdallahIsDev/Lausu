@@ -46,9 +46,7 @@ def _is_ok(path: Path) -> bool:
             conn.close()
 
 
-def create_verified_backup(
-    db_path: Path, conn: sqlite3.Connection, from_version: int
-) -> Path | None:
+def create_verified_backup(db_path: Path, conn: sqlite3.Connection, from_version: int) -> Path | None:
     """Write one verified snapshot into ``db/backup``; never raises."""
     path = Path(db_path)
     try:
