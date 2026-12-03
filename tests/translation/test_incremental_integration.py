@@ -1,0 +1,248 @@
+"""Real-entry tests for the incremental-translation integration.
+
+Only the process/network boundary is faked: the clock and the chunk translate
+function are injected, the service entry points are patched, and the step is
+driven through ``_TranslationStepMixin._translate`` exactly as the dictation
+pipeline drives it.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from types import SimpleNamespace
+
+import pytest
+from voice_typer.server.dictation_pipeline.translation_steps import _TranslationStepMixin
+from voice_typer.server.translation import incremental_session as sess
+
+
+class Step(_TranslationStepMixin):
+    def __init__(self, app) -> None:
+        self._app = app
+
+
+def _config(**overrides):
+    base = dict(
+        translation_enabled=True,
+        translation_target_language="en",
+        language="ar",
+        translation_gpu_enabled=True,
+        translation_glossary="",
+        incremental_translation_enabled=True,
+        translation_model="index-translate-2b-q4-k-m",
+    )
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+@pytest.fixture(autouse=True)
+def _instant_stability(monkeypatch):
+    """Zero stability window: two sightings are enough (no sleeping in tests)."""
+    monkeypatch.setattr(sess, "STABILITY_S_PLUGIN", 0.0)
+    monkeypatch.setattr(sess, "STABILITY_S_LOCAL_ASR", 0.0)
+
+
+@pytest.fixture
+def fake_lifecycle(monkeypatch):
+    from voice_typer.server.translation import lifecycle
+
+    monkeypatch.setattr(lifecycle, "is_applicable", lambda _config: True)
+    monkeypatch.setattr(lifecycle, "ensure_translation_loaded", lambda *_a, **_k: True)
+    monkeypatch.setattr(lifecycle, "kick_translation_load", lambda _config: True)
+    return lifecycle
+
+
+@pytest.fixture
+def fake_service(monkeypatch):
+    """Patch the service entry points the step and the engine use."""
+    from voice_typer.server.translation import service as service_mod
+
+    calls: list[str] = []
+    chunk_calls: list[str] = []
+
+    def translate_chunk(_self, text, target, *, cancel_event=None):
+        chunk_calls.append(text)
+        # A real model does not echo the trailing whitespace, so neither does
+        # the fake: the join has to supply the separator itself.
+        return "C:" + text.strip()
+
+    def translate_text(text, config, target, spoken="", app=None, **_kw):
+        calls.append(text)
+        return "T:" + text.strip()
+
+    class FakeService:
+        def translate_chunk(self, text, target, *, cancel_event=None):
+            return translate_chunk(self, text, target, cancel_event=cancel_event)
+
+    monkeypatch.setattr(service_mod, "translate_text", translate_text)
+    # The session module imports get_service lazily; hand it the fake.
+    monkeypatch.setattr(service_mod, "get_service", lambda _config: FakeService())
+    return SimpleNamespace(calls=calls, chunk_calls=chunk_calls)
+
+
+# A first sentence long enough to clear MIN_CHUNK_TOKENS (160 estimated
+# tokens), so the real threshold is exercised instead of patched away.
+LONG = ("alpha beta gamma delta " * 45).strip() + ". "
+
+
+def _app(config, **extra):
+    app = SimpleNamespace(config=config, _cycle_id="#1")
+    for key, value in extra.items():
+        setattr(app, key, value)
+    return app
+
+
+# ── inert cases ──────────────────────────────────────────────────────────────
+def test_setting_off_builds_no_engine_and_makes_no_requests(fake_lifecycle, fake_service):
+    app = _app(_config(incremental_translation_enabled=False))
+    assert sess.start_for_dictation(app) is None
+    assert getattr(app, sess.ENGINE_ATTR, None) is None
+    sess.note_snapshot(app, "First sentence. Second sentence.")
+    assert fake_service.chunk_calls == []
+
+
+def test_translation_off_is_inert(fake_lifecycle, fake_service):
+    app = _app(_config(translation_enabled=False))
+    assert sess.start_for_dictation(app) is None
+
+
+def test_same_language_is_inert(fake_lifecycle, fake_service):
+    app = _app(_config(language="en", translation_target_language="en"))
+    assert sess.start_for_dictation(app) is None
+
+
+def test_cpu_translation_with_local_asr_is_skipped_with_a_reason(
+    fake_lifecycle, fake_service, monkeypatch, caplog
+):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "local")
+    app = _app(_config(translation_gpu_enabled=False))
+    with caplog.at_level(logging.INFO):
+        assert sess.start_for_dictation(app) is None
+    reasons = [r.message for r in caplog.records if "incremental off" in r.message]
+    assert reasons and "cpu-contention" in reasons[0]
+
+
+def test_cpu_translation_with_plugin_dictation_is_allowed(fake_lifecycle, fake_service, monkeypatch):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config(translation_gpu_enabled=False))
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    sess.cancel_for_dictation(app)
+
+
+# ── stop-path reconciliation through the real step ───────────────────────────
+def test_step_reuses_the_prefix_and_translates_only_the_tail(fake_lifecycle, fake_service, monkeypatch):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    # Two sightings make the first sentence stable; the newest one never is.
+    engine.observe(LONG + "Second sentence. Tail")
+    engine.observe(LONG + "Second sentence. Tail")
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+    out = Step(app)._translate(LONG + "Second sentence. Tail")
+
+    assert fake_service.chunk_calls == [LONG]
+    assert fake_service.calls == ["Second sentence. Tail"]
+    assert out == "C:" + LONG.strip() + " T:Second sentence. Tail"
+
+
+def test_step_falls_back_when_the_tail_falls_back(fake_lifecycle, fake_service, monkeypatch):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    engine.observe(LONG + "Second sentence. Tail")
+    engine.observe(LONG + "Second sentence. Tail")
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+    from voice_typer.server.translation import service as service_mod
+
+    monkeypatch.setattr(service_mod, "translate_text", lambda text, *_a, **_k: text)
+
+    out = Step(app)._translate(LONG + "Second sentence. Tail")
+
+    # The ordinary path kept the original tail, so nothing is spliced.
+    assert out == LONG + "Second sentence. Tail"
+
+
+def test_the_last_sentence_always_goes_through_the_normal_path(
+    fake_lifecycle, fake_service, monkeypatch
+):
+    """The newest sentence is never speculated, so it is always the tail."""
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    engine.observe(LONG + "Second sentence. ")
+    engine.observe(LONG + "Second sentence. ")
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+    out = Step(app)._translate(LONG + "Second sentence. ")
+
+    assert out == "C:" + LONG.strip() + " T:Second sentence."
+    assert fake_service.calls == ["Second sentence. "]
+
+
+def test_step_uses_the_normal_path_when_the_engine_has_nothing(fake_lifecycle, fake_service):
+    app = _app(_config())
+    out = Step(app)._translate("Anything at all.")
+    assert out == "T:Anything at all."
+    assert fake_service.chunk_calls == []
+
+
+def test_engine_is_cleared_after_the_stop_path(fake_lifecycle, fake_service):
+    app = _app(_config())
+    sess.start_for_dictation(app)
+    assert getattr(app, sess.ENGINE_ATTR, None) is not None
+    Step(app)._translate("Anything at all.")
+    assert getattr(app, sess.ENGINE_ATTR, None) is None
+
+
+def test_cancel_clears_the_engine_and_stops_the_worker(fake_lifecycle, fake_service):
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    sess.note_snapshot(app, "First sentence. Second sentence.")
+    sess.cancel_for_dictation(app)
+    assert getattr(app, sess.ENGINE_ATTR, None) is None
+    assert [t for t in threading.enumerate() if t.name == "IncrementalTranslation"] == []
+
+
+# ── privacy ──────────────────────────────────────────────────────────────────
+def test_no_source_or_translated_text_reaches_the_log(fake_lifecycle, fake_service, monkeypatch, caplog):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    with caplog.at_level(logging.DEBUG):
+        engine = sess.start_for_dictation(app)
+        assert engine is not None
+        secret = "PRIVATE_SOURCE_SENTINEL " * 200
+        engine.observe(secret + "tail sentence")
+        engine.observe(secret + "tail sentence")
+        if engine._thread is not None:
+            engine._thread.join(timeout=2.0)
+        Step(app)._translate(secret + "tail sentence")
+    assert "PRIVATE_SOURCE_SENTINEL" not in caplog.text
+
+
+def test_metrics_line_has_short_field_names(fake_lifecycle, fake_service, monkeypatch, caplog):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    with caplog.at_level(logging.INFO):
+        engine = sess.start_for_dictation(app)
+        assert engine is not None
+        engine.observe("First sentence. Second sentence. Tail")
+        engine.observe("First sentence. Second sentence. Tail")
+        if engine._thread is not None:
+            engine._thread.join(timeout=2.0)
+        Step(app)._translate("First sentence. Second sentence. Tail")
+    line = [r.message for r in caplog.records if "incremental done" in r.message]
+    assert line
+    assert "***" not in line[0]
+    for field in ("chunks=", "reused=", "translated_at_stop=", "pre_stop_tokens=", "stop_wait_s=", "fallback="):
+        assert field in line[0]

@@ -119,6 +119,16 @@ def _sentence_units(text: str) -> Iterable[str]:
             yield part
 
 
+def sentence_units(text: str) -> list[str]:
+    """Public view of the splitter every chunker here uses.
+
+    The list alternates sentence text and the whitespace that separated it
+    (``"".join(sentence_units(t)) == t``), which is what lets the incremental
+    engine track a sentence's stability without inventing its own boundaries.
+    """
+    return list(_sentence_units(text))
+
+
 def _hard_split(text: str, max_tokens: int) -> Iterable[str]:
     """Last resort for one over-long sentence: whitespace, then char cut."""
     for word in _WORD_WITH_TAIL.findall(text):

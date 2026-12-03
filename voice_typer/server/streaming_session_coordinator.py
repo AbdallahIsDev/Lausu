@@ -58,6 +58,16 @@ def _publish_live_preview_unsupported(cycle_id: str) -> None:
         )
 
 
+def _note_incremental_snapshot(app, text: str) -> None:
+    """Best-effort hand-off; a missing engine or a broken one is not an error."""
+    try:
+        from voice_typer.server.translation.incremental_session import note_snapshot
+
+        note_snapshot(app, text)
+    except Exception:
+        log.debug("[STREAMING] incremental snapshot hand-off failed", exc_info=True)
+
+
 class StreamingSessionCoordinator:
     """Streaming-session startup + config helpers."""
 
@@ -147,6 +157,9 @@ class StreamingSessionCoordinator:
                     if getattr(getattr(app, "models", None), "registry", None) is not None
                     else False
                 ),
+                # Incremental translation observes every processed window;
+                # the engine ignores this when the feature is off.
+                on_partial=lambda text: _note_incremental_snapshot(app, text),
             )
             session.start()
             controller.set_streaming_session(session)

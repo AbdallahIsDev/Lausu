@@ -146,6 +146,15 @@ class RecordingLifecycleStartMixin:
         # Commit to a real start/stop. NOW increment the cycle counter
         app._cycle_counter += 1
         app._cycle_id = f"#{app._cycle_counter}"
+        # Incremental translation: one engine per dictation, built here so it
+        # sees the whole utterance. Off unless the setting is on; never blocks
+        # the mic and never fails the start.
+        try:
+            from voice_typer.server.translation.incremental_session import start_for_dictation
+
+            start_for_dictation(app)
+        except Exception:
+            log.debug("[TRANSLATE] incremental start skipped", exc_info=True)
 
         if app.recorder.recording:
             # Call ``app._stop_dictation`` (which delegates to

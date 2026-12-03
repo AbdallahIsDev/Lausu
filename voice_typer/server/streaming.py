@@ -83,6 +83,7 @@ class StreamingTranscriptionSession:
         local_engine=None,
         cycle_id: str = "",
         busy_check: Callable[[], bool] | None = None,
+        on_partial: Callable[[str], None] | None = None,
     ):
         self.recorder = recorder
         self.transcriber = transcriber
@@ -94,6 +95,7 @@ class StreamingTranscriptionSession:
         # Live-preview publisher: coalesces committed text into
         self._partial_broadcaster = PartialTranscriptionBroadcaster(
             cycle_id=cycle_id,
+            on_partial=on_partial,
         )
         self._cancel_event = threading.Event()
         self._stopped_event = threading.Event()

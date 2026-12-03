@@ -1,0 +1,481 @@
+"""Incremental ("live") translation: translate stable sentences while speaking.
+
+One engine instance per dictation. It observes the source text as it grows,
+translates only sentences that are COMPLETE, not the newest, and unchanged for
+a stability window, and at stop hands the caller a reusable prefix so the
+normal stop-time path only has to translate the tail.
+
+Nothing this module produces is shown or delivered before stop. It holds no
+globals: the clock and the translate function are injected, so a later round
+can replay saved originals at a realistic pace and get the same decisions.
+
+Quality rules that shape the code:
+
+* never cut a sentence — chunks are whole sentence units;
+* never translate the newest sentence (it is still changing);
+* a sentence longer than the chunk ceiling stays in the tail for the normal
+  path, because splitting it mid-sentence is exactly what this feature must
+  not do;
+* at stop the FINAL text is authoritative: reuse is by exact source match,
+  and anything that does not match is re-translated, never spliced.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import queue
+import re
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from voice_typer.server.translation.chunking import (
+    boundary_separator,
+    estimate_tokens,
+    join_translations,
+)
+
+log = logging.getLogger(__name__)
+
+# ── Tuning constants (one place, with reasons) ────────────────────────────────
+#
+# The plugin bridge polls the browser draft every 1 s (3 s after three
+# unchanged reads), so a draft sentence usually stops changing within a few
+# seconds of being finished. 6 s covers one slow poll plus the platform's own
+# re-render lag.
+STABILITY_S_PLUGIN = 6.0
+# Local ASR rewrites its tail for up to one streaming window (12 s) before a
+# sentence settles, so the same rule needs a full window there.
+STABILITY_S_LOCAL_ASR = 12.0
+# Below this a pre-stop request is not worth the runtime time: it would hold
+# the single translator for a chunk the stop path is about to finish anyway.
+MIN_CHUNK_TOKENS = 160
+# Ceiling for one speculative chunk. The normal path's own budget is
+# language-aware and larger; staying under 512 keeps a speculative request
+# short enough that a stop never waits on a long one.
+MAX_CHUNK_TOKENS = 512
+# How long finalize waits for a chunk that is already in flight before
+# cancelling it and translating normally.
+INFLIGHT_WAIT_S = 5.0
+
+_PROMPT_VERSION = "incremental-v1"
+_MARKER_RE = re.compile(r"\u27e6VT\d+\u27e7")
+
+
+class _Job:
+    __slots__ = ("source", "done", "translation", "failed")
+
+    def __init__(self, source: str) -> None:
+        self.source = source
+        self.done = threading.Event()
+        self.translation: str | None = None
+        self.failed = False
+
+
+@dataclass
+class IncrementalResult:
+    """What the stop path can reuse, plus what it still has to translate."""
+
+    prefix_source: str
+    prefix_translation: str
+    tail_source: str
+
+
+@dataclass
+class _Counters:
+    chunks: int = 0
+    reused: int = 0
+    translated_at_stop: int = 0
+    pre_stop_tokens: int = 0
+    stop_wait_s: float = 0.0
+    fallback: str = "none"
+    reasons: list[str] = field(default_factory=list)
+
+
+def _source_key(
+    protected_chunk: str,
+    *,
+    target: str,
+    runtime_key: str,
+    glossary: str,
+    spans_digest: str,
+) -> str:
+    """Cache key: exact source plus every configuration input that shapes it."""
+    payload = "\x1f".join(
+        (
+            protected_chunk,
+            target,
+            runtime_key,
+            _PROMPT_VERSION,
+            hashlib.sha256(glossary.encode("utf-8")).hexdigest(),
+            spans_digest,
+        )
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def split_units(text: str) -> list[str]:
+    """Sentence units, each carrying its own trailing whitespace.
+
+    ``"".join(split_units(t)) == t`` always. A unit that ends with terminal
+    punctuation is a finished sentence; any earlier unit is finished too,
+    because the next one has started.
+    """
+    from voice_typer.server.translation.chunking import sentence_units
+
+    raw = sentence_units(text)
+    units: list[str] = []
+    pending = ""
+    for part in raw:
+        pending += part
+        if not part.isspace():
+            # The separator that follows belongs to this sentence's unit.
+            continue
+        units.append(pending)
+        pending = ""
+    if pending:
+        units.append(pending)
+    return units
+
+
+_TERMINAL = ("." , "!", "?", "\u3002", "\uff01", "\uff1f", "\u061f")
+
+
+def _is_finished(unit: str) -> bool:
+    stripped = unit.rstrip()
+    return bool(stripped) and stripped.endswith(_TERMINAL)
+
+
+def pack_units(units: list[str], max_tokens: int = MAX_CHUNK_TOKENS) -> list[str]:
+    """Greedy sentence packing; stops at the first sentence over the ceiling.
+
+    Deterministic from the start of the text, so the chunks of a prefix are a
+    prefix of the chunks of the final text whenever the source is unchanged.
+    """
+    chunks: list[str] = []
+    current: list[str] = []
+    used = 0
+    for unit in units:
+        tokens = estimate_tokens(unit)
+        if tokens > max_tokens:
+            break
+        if current and used + tokens > max_tokens:
+            chunks.append("".join(current))
+            current, used = [], 0
+        current.append(unit)
+        used += tokens
+    if current:
+        chunks.append("".join(current))
+    return chunks
+
+
+class IncrementalTranslationEngine:
+    """Per-dictation stable-prefix translator.
+
+    ``translate_fn(text, cancel_event) -> str`` must raise on failure; the
+    engine treats any exception as "stop speculating and fall back".
+    """
+
+    def __init__(
+        self,
+        *,
+        translate_fn: Callable[[str, threading.Event], str],
+        target: str,
+        runtime_key: str,
+        glossary: str = "",
+        protect: Callable[[str], tuple[str, list[tuple[str, str]]]] | None = None,
+        restore: Callable[[str, list[tuple[str, str]]], str] | None = None,
+        stability_s: float = STABILITY_S_PLUGIN,
+        clock: Callable[[], float] = time.monotonic,
+        min_chunk_tokens: int = MIN_CHUNK_TOKENS,
+        max_chunk_tokens: int = MAX_CHUNK_TOKENS,
+        inflight_wait_s: float = INFLIGHT_WAIT_S,
+        path: str = "plugin",
+    ) -> None:
+        self._translate_fn = translate_fn
+        self._target = target
+        self._runtime_key = runtime_key
+        self._glossary = glossary
+        self._protect = protect
+        self._restore = restore
+        self._stability_s = stability_s
+        self._clock = clock
+        self._min_tokens = min_chunk_tokens
+        self._max_tokens = max_chunk_tokens
+        self._inflight_wait_s = inflight_wait_s
+        self._path = path
+
+        self._lock = threading.Lock()
+        self._cancel = threading.Event()
+        # unit text -> last time it was seen byte-identical
+        self._seen_at: dict[str, float] = {}
+        self._requested: set[str] = set()
+        self._cache: dict[str, str] = {}
+        # cache key -> the exact protected source it translates, so the stop
+        # path can match by SOURCE PREFIX rather than by chunk index.
+        self._sources: dict[str, str] = {}
+        self._jobs: dict[str, _Job] = {}
+        self._queue: queue.Queue[_Job | None] = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._failed = False
+        self._cancelled = False
+        self._snapshot = ""
+        self._counters = _Counters()
+        self._started_logged = False
+
+    # ── lifecycle ────────────────────────────────────────────────────────────
+    def _ensure_worker(self) -> None:
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(
+            target=self._run,
+            name="IncrementalTranslation",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def _run(self) -> None:
+        while True:
+            job = self._queue.get()
+            if job is None:
+                return
+            if self._cancel.is_set() or self._failed:
+                job.failed = True
+                job.done.set()
+                continue
+            try:
+                translation = self._translate_fn(job.source, self._cancel)
+            except Exception:
+                # Any failure ends speculation for this dictation: the stop
+                # path keeps its own retry budget and notice behaviour.
+                log.debug("[TRANSLATE] incremental chunk failed; falling back", exc_info=True)
+                with self._lock:
+                    self._failed = True
+                job.failed = True
+                job.done.set()
+                continue
+            if translation:
+                with self._lock:
+                    key = self._key_for(job.source)
+                    self._cache[key] = translation
+                    self._sources[key] = job.source
+                    self._counters.chunks += 1
+            job.translation = translation or None
+            job.done.set()
+
+    def cancel(self) -> None:
+        """Abandon all work. Safe to call twice, and after finalize."""
+        with self._lock:
+            self._cancelled = True
+        self._cancel.set()
+        self._queue.put(None)
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
+        self._thread = None
+
+    # ── observation ──────────────────────────────────────────────────────────
+    def _key_for(self, protected_chunk: str) -> str:
+        # The marker list IS the protected-span configuration of this chunk;
+        # reading it off the text avoids re-running the protector on every
+        # key computation.
+        markers = ",".join(_MARKER_RE.findall(protected_chunk))
+        spans_digest = hashlib.sha256(markers.encode("utf-8")).hexdigest()
+        return _source_key(
+            protected_chunk,
+            target=self._target,
+            runtime_key=self._runtime_key,
+            glossary=self._glossary,
+            spans_digest=spans_digest,
+        )
+
+    def _protected(self, text: str) -> tuple[str, list[tuple[str, str]]]:
+        if self._protect is None:
+            return text, []
+        return self._protect(text)
+
+    def observe(self, snapshot_text: str, now: float | None = None) -> None:
+        """Feed the full source text so far. Cheap and never blocking."""
+        if not snapshot_text or self._cancelled or self._failed:
+            return
+        timestamp = self._clock() if now is None else now
+        with self._lock:
+            self._snapshot = snapshot_text
+            protected, spans = self._protected(snapshot_text)
+            units = split_units(protected)
+            if len(units) < 2:
+                # One sentence is the newest by definition; nothing to do.
+                return
+            stable: list[str] = []
+            for index, unit in enumerate(units[:-1]):
+                if not (_is_finished(unit) or index < len(units) - 2):
+                    break
+                first_seen = self._seen_at.get(unit)
+                if first_seen is None:
+                    self._seen_at[unit] = timestamp
+                    break
+                if timestamp - first_seen < self._stability_s:
+                    break
+                stable.append(unit)
+            if not stable:
+                return
+            chunks = pack_units(stable, self._max_tokens)
+            if not chunks:
+                return
+            # The last chunk may still grow; only send it once it is big
+            # enough to be worth a request.
+            if len(chunks) > 1 and estimate_tokens(chunks[-1]) < self._min_tokens:
+                chunks = chunks[:-1]
+            elif len(chunks) == 1 and estimate_tokens(chunks[0]) < self._min_tokens:
+                return
+            pending: list[str] = []
+            for chunk in chunks:
+                key = self._key_for(chunk)
+                if key in self._cache or key in self._requested:
+                    continue
+                self._requested.add(key)
+                self._counters.pre_stop_tokens += estimate_tokens(chunk)
+                pending.append(chunk)
+        if pending:
+            self._ensure_worker()
+            for chunk in pending:
+                job = _Job(chunk)
+                with self._lock:
+                    self._jobs[chunk] = job
+                self._queue.put(job)
+
+    # ── stop ─────────────────────────────────────────────────────────────────
+    def _reusable_prefix(self, final_protected: str) -> tuple[list[str], list[str]]:
+        """Longest run of cached chunks that the final text starts with.
+
+        Matching by SOURCE PREFIX, not by chunk index: the last speculative
+        chunk is a prefix of the final chunk it will become, so an index match
+        would reject work that is in fact still valid. Every accepted source
+        must be byte-identical to the final text at that offset, which is what
+        makes splicing safe.
+        """
+        matched: list[str] = []
+        translations: list[str] = []
+        offset = 0
+        used: set[str] = set()
+        while offset < len(final_protected):
+            remaining = final_protected[offset:]
+            best_key: str | None = None
+            best_source = ""
+            for key, source in self._sources.items():
+                if key in used or key not in self._cache:
+                    continue
+                if not source or not remaining.startswith(source):
+                    continue
+                if len(source) > len(best_source):
+                    best_key, best_source = key, source
+            if best_key is None:
+                break
+            used.add(best_key)
+            matched.append(best_source)
+            translations.append(self._cache[best_key])
+            offset += len(best_source)
+        return matched, translations
+
+    def _wait_for_inflight(self) -> float:
+        """Wait (bounded) for outstanding chunk requests, then give up.
+
+        The worker is serial, so at most one request is really running; the
+        others are queued behind it. Any job that does not finish inside the
+        budget makes the whole speculation suspect, so the engine cancels and
+        the stop path translates normally.
+        """
+        started = self._clock()
+        deadline = started + self._inflight_wait_s
+        for job in list(self._jobs.values()):
+            if job.done.is_set():
+                continue
+            remaining = max(0.0, deadline - self._clock())
+            if not job.done.wait(remaining):
+                # Too slow: drop it and let the stop path translate normally.
+                self._cancel.set()
+                break
+        return max(0.0, self._clock() - started)
+
+    def finalize(self, final_text: str) -> IncrementalResult | None:
+        """Reconcile against the authoritative final text, or ``None``.
+
+        ``None`` means "use the normal path unchanged" — the engine had
+        nothing to reuse, or anything at all looked inconsistent.
+        """
+        if self._cancelled or self._failed:
+            self._counters.fallback = "failed" if self._failed else "cancelled"
+            return None
+        protected, spans = self._protected(final_text)
+        chunks = pack_units(split_units(protected), self._max_tokens)
+        if not chunks:
+            return None
+        # Wait BEFORE looking at the cache: a chunk that is still in flight has
+        # no entry yet, and bailing here would throw away work that is about to
+        # land inside the budget.
+        waited = self._wait_for_inflight()
+        self._counters.stop_wait_s = waited
+        if not self._cache:
+            self._counters.fallback = "no-cache"
+            return None
+        matched, translations = self._reusable_prefix(protected)
+        if not matched:
+            self._counters.fallback = "no-prefix"
+            return None
+        prefix_source = "".join(matched)
+        if not protected.startswith(prefix_source):
+            # Should be impossible; treat it as an inconsistency, not a guess.
+            self._counters.fallback = "prefix-mismatch"
+            return None
+        tail = protected[len(prefix_source) :]
+        prefix_translation = join_translations(matched, translations)
+        self._counters.reused = len(matched)
+        self._counters.translated_at_stop = 0
+        return IncrementalResult(
+            prefix_source=prefix_source,
+            prefix_translation=prefix_translation,
+            tail_source=tail,
+        )
+
+    def tail_join_separator(self, prefix_source: str, tail_source: str) -> str:
+        """The exact whitespace between the reused prefix and the tail."""
+        return boundary_separator(prefix_source, tail_source)
+
+    # ── reporting ────────────────────────────────────────────────────────────
+    def log_start(self, reason: str = "enabled") -> None:
+        if self._started_logged:
+            return
+        self._started_logged = True
+        # Field names stay short: the log redactor masks any bare 20+ char
+        # word= token (round 12p), so a long name would print as ***=.
+        log.info("[TRANSLATE] incremental %s (path=%s, stability=%.0fs)", reason, self._path, self._stability_s)
+
+    def log_summary(self) -> None:
+        c = self._counters
+        log.info(
+            "[TRANSLATE] incremental done: chunks=%d reused=%d translated_at_stop=%d "
+            "pre_stop_tokens=%d stop_wait_s=%.1f fallback=%s",
+            c.chunks,
+            c.reused,
+            c.translated_at_stop,
+            c.pre_stop_tokens,
+            c.stop_wait_s,
+            c.fallback,
+        )
+
+    def counters(self) -> _Counters:
+        return self._counters
+
+
+def inert_engine(reason: str, *, path: str = "plugin") -> IncrementalTranslationEngine:
+    """An engine that does nothing, used to log the ONE reason it is inert."""
+    engine = IncrementalTranslationEngine(
+        translate_fn=lambda _text, _cancel: "",
+        target="",
+        runtime_key="",
+        path=path,
+    )
+    engine.log_start(f"off: {reason}")
+    return engine

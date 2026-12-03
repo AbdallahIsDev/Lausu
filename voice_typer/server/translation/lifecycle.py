@@ -130,6 +130,26 @@ def ensure_translation_loaded(config: Any, timeout_s: float = TRANSLATION_LOAD_W
     return bool(model_lifecycle.ensure_loaded(KIND, config, timeout_s))
 
 
+def kick_translation_load(config: Any) -> bool:
+    """Start the shared load WITHOUT waiting; never blocks recording.
+
+    Used by the incremental engine at dictation start so the first chunk does
+    not pay for a load the stop path would have done anyway. The memory guard
+    and the single-flight loader are unchanged: this only asks the existing
+    lifecycle for a background load and ignores the answer.
+    """
+    if not is_applicable(config):
+        return False
+    try:
+        register()
+        from voice_typer.server import model_lifecycle
+
+        return bool(model_lifecycle.load_in_background(KIND, config))
+    except Exception:
+        log.debug("[TRANSLATE] background load kick failed", exc_info=True)
+        return False
+
+
 def note_use() -> None:
     """Tell the shared lifecycle a POST succeeded, when the kind is registered."""
     from voice_typer.server import model_lifecycle

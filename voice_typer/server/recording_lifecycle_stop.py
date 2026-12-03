@@ -195,6 +195,14 @@ class RecordingLifecycleStopMixin:
             return
 
         log.info("[CANCEL] Cancelling current dictation (cycle=%s)", app._cycle_id)
+        # Drop speculative translation for this cycle; the stop path never
+        # runs, so nothing may keep working in the background.
+        try:
+            from voice_typer.server.translation.incremental_session import cancel_for_dictation
+
+            cancel_for_dictation(app)
+        except Exception:
+            log.debug("[CANCEL] incremental cancel failed", exc_info=True)
 
         # Release keyboard ownership back to "normal" so subsequent
         try:

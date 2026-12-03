@@ -824,6 +824,40 @@ class TranslationService:
         self._log_translation_summary(len(text), len(result), metrics, started_at, "translated")
         return result
 
+    def translate_chunk(
+        self,
+        text: str,
+        target_code: str,
+        *,
+        cancel_event: threading.Event | None = None,
+    ) -> str:
+        """Translate ONE speculative chunk for the incremental engine.
+
+        This is the single call site the incremental feature builds its
+        request on, so a later "previous chunk as read-only context"
+        experiment can be added here without touching the engine.
+
+        Deliberately different from :meth:`translate`: no per-call summary
+        line (the engine reports once per dictation), no failure notice (the
+        stop path owns the user-visible notice), and any error propagates so
+        the engine can abandon speculation. Retries and the plausibility gate
+        are the same code path.
+        """
+        target = normalize_language_code(target_code)
+        if not target or not text.strip():
+            return text
+        protected, spans = protect_spans(text)
+        metrics = _TranslationMetrics()
+        metrics.groups = 1
+        return self._translate_group(
+            protected,
+            spans,
+            target,
+            cancel_event,
+            SAFE_INPUT_TOKENS,
+            metrics=metrics,
+        )
+
     def translate_batch(
         self,
         texts: list[str],

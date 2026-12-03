@@ -1,0 +1,431 @@
+"""Unit tests for the incremental ("live") translation engine.
+
+The clock and the translate function are injected, so every test is
+deterministic and replayable — the same shape the owner's next round needs to
+replay saved originals at a realistic pace.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+
+import pytest
+from voice_typer.server.translation import incremental as inc
+
+
+class FakeClock:
+    def __init__(self, start: float = 100.0) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class Recorder:
+    """Translate function that records what it was asked to translate."""
+
+    def __init__(self, mapping: dict[str, str] | None = None, *, delay: float = 0.0) -> None:
+        self.calls: list[str] = []
+        self.mapping = mapping or {}
+        self.delay = delay
+        self.lock = threading.Lock()
+        self.started = threading.Event()
+        self.fail = False
+
+    def __call__(self, text: str, cancel_event: threading.Event) -> str:
+        with self.lock:
+            self.calls.append(text)
+        self.started.set()
+        if self.delay:
+            cancel_event.wait(self.delay)
+        if self.fail:
+            raise RuntimeError("chunk failed")
+        return self.mapping.get(text, "T:" + text)
+
+
+_CREATED: list[inc.IncrementalTranslationEngine] = []
+
+
+@pytest.fixture(autouse=True)
+def _cancel_engines():
+    """Every engine this module builds is cancelled, even after a failure."""
+    yield
+    while _CREATED:
+        _CREATED.pop().cancel()
+
+
+def _engine(translate=None, *, clock=None, **kwargs):
+    clock = clock or FakeClock()
+    fn = translate or Recorder()
+    defaults = dict(
+        translate_fn=fn,
+        target="en",
+        runtime_key="model:gpu",
+        stability_s=0.0,
+        clock=clock,
+        min_chunk_tokens=1,
+        max_chunk_tokens=512,
+        inflight_wait_s=0.2,
+    )
+    defaults.update(kwargs)
+    engine = inc.IncrementalTranslationEngine(**defaults)
+    _CREATED.append(engine)
+    return engine, fn, clock
+
+
+def _wait_for_calls(fn: Recorder, count: int, timeout: float = 2.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with fn.lock:
+            if len(fn.calls) >= count:
+                return
+        time.sleep(0.01)
+
+
+def _settle(engine, clock, *snapshots: str) -> None:
+    """Observe the same shape repeatedly so each sentence clears the timer.
+
+    A sentence becomes stable only after it has been seen twice (the first
+    sighting starts its clock), so a test that wants two stable sentences
+    feeds three snapshots.
+    """
+    for snapshot in snapshots:
+        engine.observe(snapshot, now=clock.now)
+        clock.advance(0.1)
+
+
+# ── sentence units and packing ───────────────────────────────────────────────
+def test_split_units_round_trips_and_keeps_separators():
+    text = "First sentence.  Second one!\nThird?  "
+    units = inc.split_units(text)
+    assert "".join(units) == text
+    assert units[0] == "First sentence.  "
+
+
+def test_pack_units_never_cuts_a_sentence_and_stops_at_an_oversize_one():
+    units = ["A" * 40 + ". ", "B" * 40 + ". ", "C" * 4000 + ". ", "D" * 10 + ". "]
+    chunks = inc.pack_units(units, max_tokens=60)
+    assert all("C" * 4000 not in chunk for chunk in chunks)
+    assert "".join(chunks) == "".join(units[:2])
+
+
+def test_pack_units_is_prefix_stable():
+    """A prefix packs to a PREFIX of the whole text's first chunk.
+
+    The last speculative chunk is always a prefix of the final chunk it later
+    becomes, which is exactly why the stop path matches by source prefix
+    instead of by chunk index.
+    """
+    units = ["One short sentence. ", "Another short one. ", "A third one here. "]
+    short = inc.pack_units(units[:2], max_tokens=512)
+    whole = inc.pack_units(units, max_tokens=512)
+    assert len(short) == 1 and len(whole) == 1
+    assert whole[0].startswith(short[0])
+
+
+# ── observation rules ────────────────────────────────────────────────────────
+def test_newest_sentence_is_never_translated():
+    engine, fn, _clock = _engine()
+    engine.observe("Only one sentence so far.")
+    time.sleep(0.05)
+    assert fn.calls == []
+    engine.cancel()
+
+
+def test_stable_sentence_is_translated_once():
+    engine, fn, clock = _engine()
+    engine.observe("First sentence. Second sentence is still growing", now=clock.now)
+    clock.advance(0.1)
+    engine.observe("First sentence. Second sentence is still growing more", now=clock.now)
+    _wait_for_calls(fn, 1)
+    assert fn.calls == ["First sentence. "]
+    engine.cancel()
+
+
+def test_stability_timer_resets_on_any_edit():
+    clock = FakeClock()
+    engine, fn, _ = _engine(clock=clock, stability_s=5.0)
+    engine.observe("Alpha sentence. Beta tail", now=clock.now)
+    clock.advance(4.0)
+    # Same first sentence, still not stable enough.
+    engine.observe("Alpha sentence. Beta tail grows", now=clock.now)
+    clock.advance(4.0)
+    assert fn.calls == []
+    # A rewrite of the first sentence restarts its own timer.
+    engine.observe("Alpha sentence edited. Beta tail grows", now=clock.now)
+    clock.advance(4.0)
+    assert fn.calls == []
+    clock.advance(1.5)
+    engine.observe("Alpha sentence edited. Beta tail grows more", now=clock.now)
+    _wait_for_calls(fn, 1)
+    assert fn.calls == ["Alpha sentence edited. "]
+    engine.cancel()
+
+
+def test_minimum_chunk_size_suppresses_tiny_requests():
+    engine, fn, clock = _engine(min_chunk_tokens=160)
+    engine.observe("Short one. Another short. And a third", now=clock.now)
+    clock.advance(0.1)
+    engine.observe("Short one. Another short. And a third, growing", now=clock.now)
+    time.sleep(0.05)
+    assert fn.calls == []
+    engine.cancel()
+
+
+def test_oversize_sentence_stays_in_the_tail():
+    big = ("word " * 400).strip() + ". "
+    engine, fn, clock = _engine(max_chunk_tokens=100)
+    engine.observe("Small first. " + big + "tail", now=clock.now)
+    clock.advance(0.1)
+    engine.observe("Small first. " + big + "tail grows", now=clock.now)
+    _wait_for_calls(fn, 1)
+    # Only the small leading sentence is speculated; the big one never is.
+    assert fn.calls == ["Small first. "]
+    result = engine.finalize("Small first. " + big + "tail grows")
+    assert result is not None
+    assert result.tail_source.startswith(big)
+    engine.cancel()
+
+
+def test_arabic_sentences_are_handled_without_cutting():
+    # "This is a sentence. And another. The last one is still changing"
+    text = (
+        "\u0647\u0630\u0647 \u062c\u0645\u0644\u0629. "
+        "\u0648\u0647\u0630\u0647 \u0623\u062e\u0631\u0649. "
+        "\u0648\u0627\u0644\u062a\u0627\u0644\u064a\u0629 \u0645\u0627 \u0632\u0627\u0644\u062a"
+    )
+    engine, fn, clock = _engine()
+    engine.observe(text, now=clock.now)
+    clock.advance(0.1)
+    engine.observe(text + " \u062a\u0643\u0628\u0631", now=clock.now)
+    _wait_for_calls(fn, 1)
+    assert fn.calls and fn.calls[0].endswith(". ")
+    engine.cancel()
+
+
+# ── cache behaviour ──────────────────────────────────────────────────────────
+def test_cache_key_changes_with_target_runtime_and_glossary():
+    a = inc._source_key("chunk", target="en", runtime_key="m:gpu", glossary="", spans_digest="x")
+    b = inc._source_key("chunk", target="fr", runtime_key="m:gpu", glossary="", spans_digest="x")
+    c = inc._source_key("chunk", target="en", runtime_key="m:cpu", glossary="", spans_digest="x")
+    d = inc._source_key("chunk", target="en", runtime_key="m:gpu", glossary="term", spans_digest="x")
+    assert len({a, b, c, d}) == 4
+
+
+def test_changed_glossary_invalidates_the_cache():
+    """Same source text, different glossary => a different key => no reuse."""
+    clock = FakeClock()
+    recorder = Recorder()
+    engine, _fn, _ = _engine(recorder, clock=clock, glossary="")
+    engine.observe("Alpha sentence. Beta tail", now=clock.now)
+    clock.advance(0.1)
+    engine.observe("Alpha sentence. Beta tail grows", now=clock.now)
+    _wait_for_calls(recorder, 1)
+    assert engine.finalize("Alpha sentence. Beta tail grows") is not None
+
+    other, _fn2, clock2 = _engine(Recorder(), clock=clock, glossary="brand => Brand")
+    other.observe("Alpha sentence. Beta tail", now=clock2.now)
+    clock2.advance(0.1)
+    other.observe("Alpha sentence. Beta tail grows", now=clock2.now)
+    # The per-dictation cache is not shared, so the observable guarantee is
+    # that the same source under a different glossary has a different key: a
+    # cached translation can never be carried across a configuration change.
+    assert engine._key_for("Alpha sentence. ") != other._key_for("Alpha sentence. ")
+    engine.cancel()
+    other.cancel()
+
+
+# ── stop reconciliation ──────────────────────────────────────────────────────
+def test_finalize_reuses_the_unchanged_prefix_and_returns_the_tail():
+    engine, fn, clock = _engine()
+    _settle(engine, clock, "First sentence. Second sentence. Tail still", "First sentence. Second sentence. Tail still")
+    _settle(engine, clock, "First sentence. Second sentence. Tail still growing")
+    _wait_for_calls(fn, 1)
+    final = "First sentence. Second sentence. Tail still growing"
+    result = engine.finalize(final)
+    assert result is not None
+    assert result.prefix_source == "First sentence. Second sentence. "
+    assert result.tail_source == "Tail still growing"
+    assert result.prefix_translation == "T:First sentence. Second sentence. "
+    engine.cancel()
+
+
+def test_finalize_returns_none_when_nothing_matches():
+    engine, fn, clock = _engine()
+    engine.observe("First sentence. Second sentence. Tail", now=clock.now)
+    clock.advance(0.1)
+    engine.observe("First sentence. Second sentence. Tail grows", now=clock.now)
+    _wait_for_calls(fn, 1)
+    assert engine.finalize("Completely different text now") is None
+    engine.cancel()
+
+
+def test_late_edit_of_an_early_sentence_invalidates_from_that_chunk():
+    engine, fn, clock = _engine(max_chunk_tokens=12)
+    _settle(
+        engine,
+        clock,
+        "One one one. Two two two. Three three three. Tail",
+        "One one one. Two two two. Three three three. Tail",
+        "One one one. Two two two. Three three three. Tail",
+    )
+    _wait_for_calls(fn, 2)
+    assert len(fn.calls) >= 2
+    # Rewrite the FIRST sentence: nothing may be reused.
+    result = engine.finalize("Zero one one. Two two two. Three three three. Tail grows")
+    assert result is None or result.prefix_source == ""
+    engine.cancel()
+
+
+def test_finalize_keeps_exact_boundary_whitespace():
+    engine, fn, clock = _engine()
+    _settle(
+        engine,
+        clock,
+        "First sentence.\n\nSecond sentence. Tail",
+        "First sentence.\n\nSecond sentence. Tail",
+    )
+    _settle(engine, clock, "First sentence.\n\nSecond sentence. Tail grows")
+    _wait_for_calls(fn, 1)
+    final = "First sentence.\n\nSecond sentence. Tail grows"
+    result = engine.finalize(final)
+    assert result is not None
+    assert result.prefix_source + result.tail_source == final
+    # The paragraph break sits INSIDE the reused prefix; the join to the tail
+    # is the single space the user actually typed.
+    assert "\n\n" in result.prefix_source
+    sep = engine.tail_join_separator(result.prefix_source, result.tail_source)
+    assert sep == " "
+    engine.cancel()
+
+
+def test_in_flight_chunk_is_waited_for_then_reused():
+    clock = FakeClock()
+    recorder = Recorder(delay=0.05)
+    engine, _fn, _ = _engine(recorder, clock=clock, inflight_wait_s=2.0)
+    _settle(
+        engine,
+        clock,
+        "First sentence. Second sentence. Tail",
+        "First sentence. Second sentence. Tail",
+    )
+    engine.observe("First sentence. Second sentence. Tail grows", now=clock.now)
+    recorder.started.wait(1.0)
+    result = engine.finalize("First sentence. Second sentence. Tail grows")
+    assert result is not None
+    assert result.prefix_translation.startswith("T:")
+    engine.cancel()
+
+
+def test_slow_chunk_is_abandoned_after_the_bounded_wait():
+    clock = FakeClock()
+    recorder = Recorder(delay=5.0)
+    engine, _fn, _ = _engine(recorder, clock=clock, inflight_wait_s=0.1)
+    _settle(
+        engine,
+        clock,
+        "First sentence. Second sentence. Tail",
+        "First sentence. Second sentence. Tail",
+    )
+    engine.observe("First sentence. Second sentence. Tail grows", now=clock.now)
+    recorder.started.wait(1.0)
+    result = engine.finalize("First sentence. Second sentence. Tail grows")
+    assert result is None
+    engine.cancel()
+
+
+def test_chunk_failure_makes_finalize_fall_back():
+    recorder = Recorder()
+    recorder.fail = True
+    engine, _fn, clock = _engine(recorder)
+    engine.observe("First sentence. Second sentence. Tail", now=clock.now)
+    clock.advance(0.1)
+    engine.observe("First sentence. Second sentence. Tail grows", now=clock.now)
+    _wait_for_calls(recorder, 1)
+    assert engine.finalize("First sentence. Second sentence. Tail grows") is None
+    engine.cancel()
+
+
+def test_cancel_leaves_no_thread_and_blocks_further_work():
+    engine, fn, clock = _engine()
+    _settle(
+        engine,
+        clock,
+        "First sentence. Second sentence. Tail",
+        "First sentence. Second sentence. Tail",
+    )
+    engine.observe("First sentence. Second sentence. Tail grows", now=clock.now)
+    _wait_for_calls(fn, 1)
+    engine.cancel()
+    threads = [t for t in threading.enumerate() if t.name == "IncrementalTranslation"]
+    assert threads == []
+    engine.observe("First sentence. Second sentence. Tail grows more", now=clock.now)
+    assert engine.finalize("First sentence. Second sentence. Tail grows more") is None
+
+
+def test_engine_reports_counters_without_text():
+    engine, fn, clock = _engine()
+    _settle(
+        engine,
+        clock,
+        "First sentence. Second sentence. Tail",
+        "First sentence. Second sentence. Tail",
+    )
+    engine.observe("First sentence. Second sentence. Tail grows", now=clock.now)
+    _wait_for_calls(fn, 1)
+    engine.finalize("First sentence. Second sentence. Tail grows")
+    counters = engine.counters()
+    # The engine speculates the first sentence, then the pair once the second
+    # clears the timer; both are legitimate chunks.
+    assert counters.chunks >= 1
+    assert counters.reused == 1
+    assert counters.pre_stop_tokens > 0
+    engine.cancel()
+
+
+# ── protected spans ──────────────────────────────────────────────────────────
+def test_protected_spans_restore_across_chunks_and_at_the_join():
+    from voice_typer.server.translation.preservation import protect_spans, restore_spans
+
+    fn = Recorder()
+    source_spans: list[tuple[str, str]] = []
+
+    def service_like(text: str, cancel_event: threading.Event) -> str:
+        # Mirror TranslationService.translate_chunk: the chunk goes out with
+        # markers and comes back restored with the source's span map.
+        fn.calls.append(text)
+        return restore_spans("T:" + text, list(source_spans))
+
+    engine, _unused, clock = _engine(service_like, protect=protect_spans, restore=restore_spans)
+    source = "Visit https://example.com/a-b for details. Then read the second line. Tail"
+    source_spans[:] = protect_spans(source)[1]
+    _settle(engine, clock, source, source)
+    engine.observe(source + " grows", now=clock.now)
+    _wait_for_calls(fn, 1)
+    assert "\u27e6VT" in fn.calls[0]  # marker went out, not the URL
+    result = engine.finalize(source + " grows")
+    assert result is not None
+    assert "https://example.com/a-b" in result.prefix_translation
+    assert "\u27e6VT" not in result.prefix_translation
+    engine.cancel()
+
+
+def test_marker_digest_is_part_of_the_cache_key():
+    """Two chunks that differ only in their markers must not share a key."""
+    engine, _fn, _clock = _engine()
+    plain = engine._key_for("no markers here")
+    marked = engine._key_for("no \u27e6VT0\u27e7 markers here")
+    assert plain != marked
+    engine.cancel()
+
+
+# ── inert cases ──────────────────────────────────────────────────────────────
+def test_inert_engine_never_requests():
+    engine = inc.inert_engine("setting off")
+    engine.observe("First sentence. Second sentence.")
+    assert engine.finalize("First sentence. Second sentence.") is None
+    assert engine.counters().chunks == 0

@@ -13,6 +13,7 @@ import logging
 import math
 import threading
 import time
+from collections.abc import Callable
 
 # Same logger object as the pre-split facade (see streaming_assembler).
 log = logging.getLogger("voice_typer.server.streaming")
@@ -53,8 +54,13 @@ class PartialTranscriptionBroadcaster:
         cycle_id: str = "",
         min_interval_seconds: float = 0.25,
         clock=time.monotonic,
+        on_partial: Callable[[str], None] | None = None,
     ):
         self._cycle_id = cycle_id
+        # Consumer of every processed window, independent of the throttle.
+        # The incremental-translation engine needs each snapshot (and its
+        # arrival time), not the coalesced preview stream.
+        self._on_partial = on_partial
         self._min_interval_seconds = min_interval_seconds
         self._clock = clock
         self._lock = threading.Lock()
@@ -83,8 +89,19 @@ class PartialTranscriptionBroadcaster:
             if self._stopped:
                 return
             self._pending_text = stripped
+        self._notify_partial(stripped)
         self._ensure_worker_running()
         self._wake_event.set()
+
+    def _notify_partial(self, text: str) -> None:
+        """Hand the raw snapshot to the optional consumer; never break push."""
+        callback = self._on_partial
+        if callback is None:
+            return
+        try:
+            callback(text)
+        except Exception:
+            log.debug("[STREAMING] partial consumer failed", exc_info=True)
 
     def flush(self) -> None:
         """Synchronously publish any pending text, bypassing the throttle.
