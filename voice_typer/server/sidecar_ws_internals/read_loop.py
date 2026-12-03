@@ -107,6 +107,30 @@ async def _read_loop(websocket, server: IPCServer, dispatch) -> None:
         if msg.get("type") == _worker_relay_mod.WORKER_STARTED_EVENT:
             _worker_relay_mod.handle_host_frame(msg)
             continue
+        # A replacement request is an internal host→sidecar control frame,
+        # not a renderer event or dispatch command. Acknowledge only after
+        # the lifecycle marker is installed, so the host can stop safely.
+        if msg.get("type") == _worker_relay_mod.WORKER_REPLACEMENT_REQUESTED:
+            if _worker_relay_mod.handle_worker_replacement_requested(msg):
+                try:
+                    await websocket.send(
+                        json.dumps(
+                            {
+                                "type": "worker_replacement_ack",
+                                "id": request_id,
+                            }
+                        )
+                    )
+                except Exception:
+                    from voice_typer.server.model_lifecycle import worker_lifecycle
+
+                    worker_lifecycle.cancel_replace_requested()
+                    log.warning(
+                        "[SIDECAR-WS] worker replacement acknowledgement failed",
+                        exc_info=True,
+                    )
+                    break
+            continue
         # Host relay: outdated pack signal, not a dispatch command.
         if msg.get("type") == "offline_pack_outdated":  # PACK_OUTDATED_EVENT
             from voice_typer.server.service.offline_pack import outdated as _outdated_mod

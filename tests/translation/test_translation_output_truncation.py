@@ -103,7 +103,7 @@ def test_output_budget_splits_complete_sentences_before_the_first_request(
 ) -> None:
     source = "This is a complete sentence with enough words for safe translation. " * 110
     protected, _spans = protect_spans(source)
-    budget = min(svc.SAFE_INPUT_TOKENS, chunking.SAFE_OUTPUT_INPUT_TOKENS)
+    budget = chunking.output_input_token_budget(protected, "ar")
     groups = chunking.sentence_chunks_for_output_budget(protected, budget)
     assert len(groups) > 1
     assert "".join(groups) == protected
@@ -112,10 +112,48 @@ def test_output_budget_splits_complete_sentences_before_the_first_request(
     calls, _payloads = _patch(monkeypatch, tmp_path, responses)
     caplog.set_level("DEBUG", logger=svc.log.name)
 
-    svc.translate_text(source, _config(), "en", "ar")
+    svc.translate_text(source, _config(), "ar", "en")
 
     assert len(calls) == len(groups)
     assert "output cap hit" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "spoken"),
+    [
+        ("Audio capture stores words in a ring buffer and drains it every half second.", "ar", "en"),
+        ("يخزن تسجيل الصوت الكلمات في مخزن دائري ويفرغه كل نصف ثانية.", "en", "ar"),
+    ],
+)
+def test_target_density_preflight_avoids_discarded_output_cap_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    source: str,
+    target: str,
+    spoken: str,
+) -> None:
+    source = f"{source} " * 360
+    protected, _spans = protect_spans(source)
+    budget = chunking.output_input_token_budget(protected, target)
+    groups = chunking.sentence_chunks_for_output_budget(protected, budget)
+    assert len(groups) > 1
+
+    output_bounds = [chunking.estimate_output_token_upper_bound(group, target) for group in groups]
+    assert max(output_bounds) < chunking.MAX_OUTPUT_TOKENS
+    responses = [
+        _answer(f"PART{index + 1}", usage={"prompt_tokens": 24, "completion_tokens": output_tokens})
+        for index, output_tokens in enumerate(output_bounds)
+    ]
+    calls, _payloads = _patch(monkeypatch, tmp_path, responses)
+    caplog.set_level("DEBUG", logger=svc.log.name)
+
+    result = svc.translate_text(source, _config(), target, spoken)
+
+    assert result.startswith("PART1")
+    assert len(calls) == len(groups)
+    assert "output cap hit" not in caplog.text
+    assert "retries=0" in caplog.text
 
 
 def test_translation_metrics_log_counts_only_and_http_token_usage(
@@ -138,6 +176,10 @@ def test_translation_metrics_log_counts_only_and_http_token_usage(
     assert "groups=1 retries=0" in caplog.text
     assert "[TRANSLATE] group=1/1" in caplog.text
     assert "prompt_tokens=23 generated_tokens=4" in caplog.text
+    assert "configured_backend=" in caplog.text
+    assert "configured_gpu_layers=0" in caplog.text
+    assert " backend=" not in caplog.text
+    assert " gpu_layers=" not in caplog.text
     assert "PRIVATE_SOURCE_SENTINEL" not in caplog.text
     assert "PRIVATE_TRANSLATION_SENTINEL" not in caplog.text
 

@@ -4,10 +4,87 @@
 //! it, not here.
 
 use super::worker_supervisor::{
-    respawn_worker, should_keep_worker_running, spawn_worker_exit_watcher, worker_backoff_delay_ms,
-    worker_generation_is_stale,
+    clear_intentional_worker_stop_on_spawn, mark_intentional_worker_stop, respawn_worker,
+    should_keep_worker_running, spawn_worker_exit_watcher, take_worker_exit_receiver,
+    try_start_worker_exit_watcher, worker_backoff_delay_ms, worker_generation_is_stale,
+    worker_probe_exit_code,
 };
+use crate::state::WorkerState;
 use crate::util::SUPERVISOR_BACKOFF_MS;
+use tauri_plugin_shell::process::{CommandEvent, TerminatedPayload};
+
+#[test]
+fn test_unobserved_intentional_stop_is_cleared_before_next_spawn() {
+    mark_intentional_worker_stop();
+    assert!(clear_intentional_worker_stop_on_spawn());
+    assert!(!clear_intentional_worker_stop_on_spawn());
+}
+
+#[test]
+fn test_only_one_worker_exit_watcher_can_start() {
+    let state = WorkerState::new();
+    assert!(try_start_worker_exit_watcher(&state));
+    assert!(!try_start_worker_exit_watcher(&state));
+}
+
+#[tokio::test]
+async fn test_exit_receiver_is_consumed_and_later_spawn_receiver_is_observed() {
+    let state = WorkerState::new();
+    let (old_tx, old_rx) = tokio::sync::mpsc::channel(1);
+    *state.child_exit_rx.lock().await = Some(old_rx);
+    let mut old_rx = take_worker_exit_receiver(&state)
+        .await
+        .expect("first spawn receiver is present");
+    drop(old_tx);
+    assert!(old_rx.recv().await.is_none());
+    assert!(take_worker_exit_receiver(&state).await.is_none());
+
+    let (new_tx, new_rx) = tokio::sync::mpsc::channel(1);
+    *state.child_exit_rx.lock().await = Some(new_rx);
+    let mut new_rx = take_worker_exit_receiver(&state)
+        .await
+        .expect("later spawn replaces the consumed receiver");
+    new_tx
+        .send(CommandEvent::Terminated(TerminatedPayload {
+            code: Some(0),
+            signal: None,
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(
+        new_rx.recv().await,
+        Some(CommandEvent::Terminated(_))
+    ));
+    assert!(take_worker_exit_receiver(&state).await.is_none());
+}
+
+#[tokio::test]
+async fn test_dev_worker_exit_probe_reports_code_and_consumes_dead_child() {
+    let executable = std::env::current_exe().expect("test executable path");
+    let child = tokio::process::Command::new(executable)
+        .arg("--list")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn isolated test-list child");
+    let state = std::sync::Arc::new(WorkerState::new());
+    *crate::state::lock(&state.child) = Some(crate::sidecar::handle::SidecarHandle::DevMode(child));
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(exit_code) = worker_probe_exit_code(&state) {
+            assert_eq!(exit_code, Some(0));
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "child did not exit in time"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(crate::state::lock(&state.child).is_none());
+    assert_eq!(worker_probe_exit_code(&state), None);
+}
 
 #[test]
 fn test_worker_backoff_pins_shared_doubling_schedule() {
@@ -102,6 +179,29 @@ fn test_should_keep_worker_running_is_passthrough() {
 fn test_worker_supervisor_entry_points_exist() {
     let _respawn_fn = respawn_worker;
     let _watch_fn = spawn_worker_exit_watcher;
+}
+
+#[test]
+fn test_every_worker_spawn_clears_unobserved_intentional_stop() {
+    let source = include_str!("spawn.rs");
+    let entry = source
+        .split("pub(crate) async fn spawn_worker_and_get_port_with_shutdown")
+        .nth(1)
+        .expect("shared worker spawn entry must exist");
+    let clear = entry
+        .find("clear_intentional_worker_stop_on_spawn()")
+        .expect("every worker spawn must clear an unobserved stop marker");
+    let clear_stderr = entry
+        .find("clear_worker_stderr_tail()")
+        .expect("every worker spawn must clear the prior worker stderr tail");
+    let dev_spawn = entry
+        .find("spawn_worker_dev_mode(")
+        .expect("dev worker spawn must use the shared entry");
+    let release_spawn = entry
+        .find("spawn_worker_release(")
+        .expect("release worker spawn must use the shared entry");
+    assert!(clear < dev_spawn && clear < release_spawn);
+    assert!(clear_stderr < dev_spawn && clear_stderr < release_spawn);
 }
 
 #[test]

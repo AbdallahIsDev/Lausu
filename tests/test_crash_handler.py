@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from voice_typer.server import crash_handler
+from voice_typer.server.crash_handler import _diagnostics_archive
 
 
 @pytest.fixture(autouse=True)
@@ -187,9 +188,10 @@ class TestCrashHandlerReportPending:
         result = crash_handler.report_pending_crash(missing)
         assert result is None
 
-    def test_reads_file_and_returns_summary(self, tmp_path):
+    def test_reads_file_and_returns_summary(self, tmp_path, monkeypatch):
         """A crash file with STATUS_HEAP_CORRUPTION returns the heap summary."""
-        crash_file = tmp_path / f"crash_diagnostics.{os.getpid()}.txt"
+        crash_file = tmp_path / "crash_diagnostics.43215.txt"
+        monkeypatch.setattr(_diagnostics_archive, "_diagnostic_pid_is_live", lambda _pid: False)
         crash_file.write_text(
             textwrap.dedent(
                 """\
@@ -1147,3 +1149,120 @@ class TestCrashBufferUsesSecureRotatingFileHandler:
             "handler import fails, no insecure stock RotatingFileHandler "
             "fallback is permitted"
         )
+
+
+class TestEmptyDiagnosticsSweep:
+    def test_startup_preserves_nonempty_same_pid_crash_file_before_veh_preopen(self, tmp_path, monkeypatch):
+        archive_dir = tmp_path / "crash_diagnostics"
+        archive_dir.mkdir()
+        previous = archive_dir / f"crash_diagnostics.{os.getpid()}.txt"
+        previous.write_text("STATUS_ACCESS_VIOLATION\n", encoding="utf-8")
+        marker = previous.with_name(previous.name + ".reported")
+        marker.touch()
+        from voice_typer.server.crash_handler import _veh_callback
+
+        monkeypatch.setattr(_veh_callback, "prepare_veh_file", lambda: True)
+
+        _diagnostics_archive.set_crash_handler_config_dir(tmp_path)
+
+        preserved = list(archive_dir.glob("crash_diagnostics.previous-*.txt"))
+        assert len(preserved) == 1
+        assert preserved[0].read_text(encoding="utf-8") == "STATUS_ACCESS_VIOLATION\n"
+        assert preserved[0].with_name(preserved[0].name + ".reported").exists()
+        assert crash_handler.report_pending_crash(tmp_path) is None
+
+    def test_startup_skips_veh_preopen_if_existing_file_cannot_be_preserved(self, tmp_path, monkeypatch):
+        archive_dir = tmp_path / "crash_diagnostics"
+        archive_dir.mkdir()
+        previous = archive_dir / f"crash_diagnostics.{os.getpid()}.txt"
+        previous.write_text("STATUS_ACCESS_VIOLATION\n", encoding="utf-8")
+        from voice_typer.server.crash_handler import _veh_callback
+
+        original_rename = Path.rename
+        prepare_calls = []
+
+        def fail_preserve(source, target):
+            if source == previous:
+                raise PermissionError("locked")
+            return original_rename(source, target)
+
+        monkeypatch.setattr(Path, "rename", fail_preserve)
+        monkeypatch.setattr(_veh_callback, "prepare_veh_file", lambda: prepare_calls.append(True))
+
+        _diagnostics_archive.set_crash_handler_config_dir(tmp_path)
+
+        assert prepare_calls == []
+        assert previous.read_text(encoding="utf-8") == "STATUS_ACCESS_VIOLATION\n"
+
+    def test_sweep_keeps_own_and_other_live_empty_files(self, tmp_path, monkeypatch):
+        own = tmp_path / f"crash_diagnostics.{os.getpid()}.txt"
+        running = tmp_path / "python_crash.43210.txt"
+        own.touch()
+        running.touch()
+        monkeypatch.setattr(
+            _diagnostics_archive,
+            "_diagnostic_pid_is_live",
+            lambda pid: pid in {os.getpid(), 43210},
+        )
+
+        _diagnostics_archive._sweep_empty_diagnostics(tmp_path)
+
+        assert own.exists()
+        assert running.exists()
+
+    def test_cleanup_keeps_current_process_empty_diagnostics(self, tmp_path):
+        own = tmp_path / f"crash_diagnostics.{os.getpid()}.txt"
+        marker = own.with_name(own.name + ".reported")
+        own.touch()
+        marker.touch()
+
+        assert _diagnostics_archive.cleanup_empty_diagnostics_file(own) is False
+        assert own.exists()
+        assert marker.exists()
+
+    def test_sweep_removes_dead_empty_pair_and_preserves_nonempty_files(self, tmp_path, monkeypatch):
+        dead = tmp_path / "crash_diagnostics.43211.txt"
+        dead.touch()
+        reported = dead.with_name(dead.name + ".reported")
+        reported.touch()
+        nonempty = tmp_path / "python_crash.43212.txt"
+        nonempty.write_text("exc_type=RuntimeError\n", encoding="utf-8")
+        nonempty_marker = nonempty.with_name(nonempty.name + ".reported")
+        nonempty_marker.touch()
+        monkeypatch.setattr(_diagnostics_archive, "_diagnostic_pid_is_live", lambda _pid: False)
+
+        _diagnostics_archive._sweep_empty_diagnostics(tmp_path)
+
+        assert not dead.exists()
+        assert not reported.exists()
+        assert nonempty.read_text(encoding="utf-8") == "exc_type=RuntimeError\n"
+        assert nonempty_marker.exists()
+
+    def test_reported_nonempty_diagnostics_are_not_reported_again(self, tmp_path, monkeypatch):
+        archive_dir = tmp_path / "crash_diagnostics"
+        archive_dir.mkdir()
+        diagnostics = archive_dir / "crash_diagnostics.43213.txt"
+        diagnostics.write_text("STATUS_ACCESS_VIOLATION\n", encoding="utf-8")
+        diagnostics.with_name(diagnostics.name + ".reported").touch()
+        monkeypatch.setattr(_diagnostics_archive, "_diagnostic_pid_is_live", lambda _pid: False)
+
+        assert crash_handler.report_pending_crash(tmp_path) is None
+        assert diagnostics.exists()
+
+    def test_report_does_not_delete_empty_files_owned_by_live_processes(self, tmp_path, monkeypatch):
+        archive_dir = tmp_path / "crash_diagnostics"
+        archive_dir.mkdir()
+        own = archive_dir / f"crash_diagnostics.{os.getpid()}.txt"
+        other = archive_dir / "python_crash.43214.txt"
+        own.touch()
+        other.touch()
+        monkeypatch.setattr(
+            _diagnostics_archive,
+            "_diagnostic_pid_is_live",
+            lambda pid: pid in {os.getpid(), 43214},
+        )
+
+        assert crash_handler.report_pending_crash(tmp_path) is None
+
+        assert own.exists()
+        assert other.exists()

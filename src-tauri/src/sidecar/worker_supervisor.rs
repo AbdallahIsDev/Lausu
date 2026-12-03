@@ -3,31 +3,48 @@
 
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Listener};
 use tauri_plugin_shell::process::CommandEvent;
 
+use super::handle::ChildExitProbe;
 use super::lifecycle::format_duration_suffix;
 use super::spawn::event_drain::spawn_child_event_drain;
 use super::spawn::spawn_worker_and_get_port_with_shutdown;
 use super::spawn::worker::{stop_worker_child, try_claim_restart_slot};
-use crate::state::{lock as mutex_lock, WorkerState};
+use crate::state::{WorkerState, lock as mutex_lock};
 use crate::util::SUPERVISOR_BACKOFF_MS;
 
 /// Poll interval for the liveness probe (dev-mode path; release mode
 /// wakes on the drained exit channel instead).
 const WORKER_WATCH_POLL_MS: u64 = 1000;
 
-/// Set when the sidecar published `worker_unloaded` for an idle stop. The
-/// exit watcher must not turn that deliberate exit into a crash respawn;
-/// the next user start re-publishes `offline_pack_verified` to clear it.
+/// Set only for a host-confirmed stop of the current worker. Reset before
+/// every new child spawn so a missing terminal event cannot poison its successor.
 static INTENTIONAL_STOP: AtomicBool = AtomicBool::new(false);
 
 /// Mark the current child exit as host-requested (idle unload or replacement).
 pub(crate) fn mark_intentional_worker_stop() {
     INTENTIONAL_STOP.store(true, Ordering::SeqCst);
+}
+
+/// Clear any unconsumed stop marker immediately before spawning a new child.
+pub(crate) fn clear_intentional_worker_stop_on_spawn() -> bool {
+    INTENTIONAL_STOP.swap(false, Ordering::SeqCst)
+}
+
+pub(crate) fn try_start_worker_exit_watcher(state: &WorkerState) -> bool {
+    !state
+        .worker_exit_watcher_started
+        .swap(true, Ordering::SeqCst)
+}
+
+pub(crate) async fn take_worker_exit_receiver(
+    state: &WorkerState,
+) -> Option<tokio::sync::mpsc::Receiver<CommandEvent>> {
+    state.child_exit_rx.lock().await.take()
 }
 
 /// Backoff delay before respawn attempt `attempt` (0-based). `None`
@@ -51,10 +68,13 @@ pub(crate) fn should_keep_worker_running(keep_running_setting: bool) -> bool {
     keep_running_setting
 }
 
-/// Watch the worker child and respawn on exit. Spawned once per
-/// successful `initialize_worker`; racers serialize on the restart
-/// slot, so at most one respawn runs at a time.
+/// Watch the worker child and respawn on exit. One watcher owns the
+/// replaceable exit receiver across initial starts and respawns.
 pub(crate) fn spawn_worker_exit_watcher(app: &tauri::AppHandle, state: Arc<WorkerState>) {
+    if !try_start_worker_exit_watcher(&state) {
+        log::debug!("[WORKER] exit watcher already running");
+        return;
+    }
     install_lifecycle_listeners(app, state.clone());
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -90,7 +110,7 @@ async fn worker_exit_watch_loop(app: &tauri::AppHandle, state: &Arc<WorkerState>
         if state.shutting_down.load(Ordering::SeqCst) {
             break;
         }
-        let rx_opt = state.child_exit_rx.lock().await.take();
+        let rx_opt = take_worker_exit_receiver(state).await;
         if let Some(mut rx) = rx_opt {
             match rx.recv().await {
                 Some(CommandEvent::Terminated(payload)) => {
@@ -134,14 +154,20 @@ async fn worker_exit_watch_loop(app: &tauri::AppHandle, state: &Arc<WorkerState>
                 }
             }
         }
-        if worker_probe_exited(state) {
+        if let Some(exit_code) = worker_probe_exit_code(state) {
             state
                 .worker_handshake_complete
                 .store(false, Ordering::SeqCst);
+            log::info!(
+                "[WORKER] connection ended (exit_code={:?}, stderr_tail={:?})",
+                exit_code,
+                super::child_log::worker_stderr_tail()
+            );
             if INTENTIONAL_STOP.swap(false, Ordering::SeqCst) {
                 log::info!(
-                    "[WORKER] child exit classified: initiator=host-stop exit_code=unknown \
-                     startup_phase=post-handshake; staying stopped"
+                    "[WORKER] child exit classified: initiator=host-stop exit_code={:?} \
+                     startup_phase=post-handshake; staying stopped",
+                    exit_code
                 );
                 continue;
             }
@@ -155,26 +181,26 @@ async fn worker_exit_watch_loop(app: &tauri::AppHandle, state: &Arc<WorkerState>
 }
 
 /// Non-blocking liveness probe for the dev-mode child (release mode
-/// reports through the exit channel above). True only on observed
-/// death; unknown states stay false so a healthy worker is never
-/// reaped by a misfiring probe.
-fn worker_probe_exited(state: &Arc<WorkerState>) -> bool {
+/// reports through the exit channel above). Returns the exit code only
+/// after observing process death; unknown states remain unclassified.
+pub(crate) fn worker_probe_exit_code(state: &Arc<WorkerState>) -> Option<Option<i32>> {
     let mut guard = mutex_lock(&state.child);
     match guard.as_mut() {
-        Some(handle) => match handle.try_wait() {
-            Ok(Some(exited)) => {
-                if exited {
-                    log::warn!("[WORKER] liveness probe observed dead worker: respawning");
-                }
-                exited
+        Some(handle) => match handle.try_wait_exit_status() {
+            Ok(ChildExitProbe::Exited(exit_code)) => {
+                // The process status is re-reported by `try_wait` until the
+                // handle is dropped. Remove it now so an intentional exit
+                // cannot make the watcher spin on the same closed process.
+                guard.take();
+                Some(exit_code)
             }
-            Ok(None) => false,
+            Ok(ChildExitProbe::Running | ChildExitProbe::Unsupported) => None,
             Err(e) => {
                 log::debug!("[WORKER] liveness probe failed (best-effort): {}", e);
-                false
+                None
             }
         },
-        None => false,
+        None => None,
     }
 }
 

@@ -28,6 +28,7 @@ _STOP_WAIT_SECONDS = 5.0
 _CRASH_WINDOW_SECONDS = 60.0
 _CRASH_NOTICE_THRESHOLD = 3
 _NOTICE_WINDOW_SECONDS = 5.0
+_REPLACE_REQUEST_TTL_SECONDS = 10.0
 
 _lock = threading.RLock()
 _stopping = False
@@ -37,6 +38,7 @@ _intentional_stop = False
 _last_pid: int | None = None
 _last_started_monotonic: float | None = None
 _replace_requested = False
+_replace_requested_at: float | None = None
 _restarted = threading.Event()
 _start_inflight = threading.Event()
 _crash_times: list[float] = []
@@ -57,6 +59,7 @@ def _client() -> Any | None:
 def note_worker_started(payload: object) -> None:
     """A fresh bind heals a crash episode or an intentional stop."""
     global _intentional_stop, _last_pid, _last_started_monotonic, _replace_requested
+    global _replace_requested_at
     global _crash_times, _crash_notified
     data = payload if isinstance(payload, dict) else {}
     pid = data.get("pid")
@@ -66,6 +69,7 @@ def note_worker_started(payload: object) -> None:
         _last_started_monotonic = time.monotonic()
         _intentional_stop = False
         _replace_requested = False
+        _replace_requested_at = None
         _crash_notified = False
         _crash_times.clear()
         _restarted.set()
@@ -74,11 +78,22 @@ def note_worker_started(payload: object) -> None:
 
 def note_replace_requested(reason: str) -> None:
     """A host stop-first + spawn is about to end this worker session."""
-    global _intentional_stop, _replace_requested
+    global _intentional_stop, _replace_requested, _replace_requested_at
     with _lock:
         _intentional_stop = True
         _replace_requested = True
+        _replace_requested_at = time.monotonic()
     log.info("[WORKER-LIFE] replacement requested (%s): connection loss expected", reason)
+
+
+def cancel_replace_requested() -> None:
+    """Clear a replacement marker if its host acknowledgement could not send."""
+    global _intentional_stop, _replace_requested, _replace_requested_at
+    with _lock:
+        if _replace_requested:
+            _intentional_stop = False
+            _replace_requested = False
+            _replace_requested_at = None
 
 
 def is_worker_ready() -> bool:
@@ -181,8 +196,8 @@ def request_start(reason: str = "idle_reload") -> bool:
         _restarted.clear()
     try:
         # ``offline_pack_verified`` is the existing host trigger for
-        # ``start_worker_if_ready`` (stop-first + spawn + port relay).
-        note_replace_requested(reason)
+        # ``start_worker_if_ready`` (stop-first + spawn + port relay). The
+        # host marks replacement only after it chooses to stop this child.
         event_bus.publish({"type": "offline_pack_verified", "data": {"reason": reason}})
         ok = _restarted.wait(_RESTART_WAIT_SECONDS)
         if not ok:
@@ -239,7 +254,8 @@ def _notify_once(key: str, message_key: str, state_key: str, *, click_path: str 
 
 def note_connection_lost(*, generation: int | None = None) -> None:
     """The worker WS session died. Publish ONE crash event, never respawn here."""
-    global _crash_times, _crash_notified
+    global _crash_times, _crash_notified, _intentional_stop, _replace_requested
+    global _replace_requested_at
     if generation is not None:
         client = _client()
         if client is not None:
@@ -248,6 +264,16 @@ def note_connection_lost(*, generation: int | None = None) -> None:
                     log.info("[WORKER-LIFE] stale worker generation ended: ignoring")
                     return
     with _lock:
+        now = time.monotonic()
+        if (
+            _replace_requested
+            and _replace_requested_at is not None
+            and now - _replace_requested_at > _REPLACE_REQUEST_TTL_SECONDS
+        ):
+            _intentional_stop = False
+            _replace_requested = False
+            _replace_requested_at = None
+            log.info("[WORKER-LIFE] stale replacement marker expired; treating connection loss as unexpected")
         initiator = (
             "replace" if _replace_requested else ("idle-stop" if _intentional_stop or _stopping else "unexpected")
         )
@@ -263,10 +289,14 @@ def note_connection_lost(*, generation: int | None = None) -> None:
     )
     with _lock:
         if _intentional_stop or _stopping:
+            _intentional_stop = False
+            _replace_requested = False
+            _replace_requested_at = None
             log.info("[WORKER-LIFE] connection loss during intentional stop: no crash notice")
             return
         now = time.monotonic()
         _crash_times = [stamp for stamp in _crash_times if now - stamp < _CRASH_WINDOW_SECONDS]
+        _replace_requested_at = None
         _crash_times.append(now)
         count = len(_crash_times)
         pid = _last_pid if _last_pid is not None else -1
@@ -300,7 +330,7 @@ def note_connection_lost(*, generation: int | None = None) -> None:
 
 def reset_for_tests() -> None:
     global _intentional_stop, _stopping, _last_pid, _crash_times, _crash_notified
-    global _last_started_monotonic, _replace_requested
+    global _last_started_monotonic, _replace_requested, _replace_requested_at
     with _lock:
         _stopping = False
         _intentional_stop = False
@@ -308,6 +338,7 @@ def reset_for_tests() -> None:
         _last_pid = None
         _last_started_monotonic = None
         _replace_requested = False
+        _replace_requested_at = None
         _crash_times = []
         _stop_done.set()
         _last_notice.clear()

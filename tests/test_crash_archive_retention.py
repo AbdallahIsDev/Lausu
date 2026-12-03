@@ -124,7 +124,7 @@ class TestCrashArchiveRetention:
             "AP-39: first-run with no crash files must not create the archive subdir"
         )
 
-    def test_sweep_stale_diagnostics_walks_archive_subdir(self, tmp_path):
+    def test_sweep_stale_diagnostics_walks_archive_subdir(self, tmp_path, monkeypatch):
         """``_sweep_stale_diagnostics`` now globs the archive"""
         archive_dir = tmp_path / _CRASH_DIAGNOSTICS_DIR
         archive_dir.mkdir()
@@ -136,6 +136,14 @@ class TestCrashArchiveRetention:
         # Create a fresh file (mtime = now), must survive the sweep.
         fresh_file = archive_dir / "crash_diagnostics.3001.txt"
         fresh_file.write_text("fresh crash\r\n", encoding="utf-8")
+        live_file = archive_dir / "crash_diagnostics.3002.txt"
+        live_file.write_text("active crash\r\n", encoding="utf-8")
+        os.utime(live_file, (stale_mtime, stale_mtime))
+        monkeypatch.setattr(
+            _diagnostics_archive,
+            "_diagnostic_pid_is_live",
+            lambda pid: pid == 3002,
+        )
 
         _diagnostics_archive._sweep_stale_diagnostics(tmp_path)
 
@@ -143,6 +151,7 @@ class TestCrashArchiveRetention:
             "AP-39: _sweep_stale_diagnostics must delete stale (>30 day) files in the archive subdir"
         )
         assert fresh_file.exists(), "AP-39: _sweep_stale_diagnostics must NOT delete fresh files in the archive subdir"
+        assert live_file.exists(), "stale age must not delete diagnostics owned by a live process"
 
     def test_sweep_stale_diagnostics_bounds_archive_to_max_active(self, tmp_path):
         """the 30-day mtime cutoff). If more than ``_MAX_ACTIVE_FILES``"""

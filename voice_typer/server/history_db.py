@@ -222,7 +222,13 @@ class HistoryDB(HistoryDBInternals):
             relocate_legacy_backups,
         )
 
-        relocate_legacy_backups(db_path)
+        try:
+            relocate_legacy_backups(db_path)
+        except Exception:
+            log.warning(
+                "[HISTORY_DB] Legacy backup relocation failed; opening database without relocating backups",
+                exc_info=True,
+            )
         # Stateful attribute setup (lifecycle.initialize_state reads
         lifecycle.initialize_state(self)
         # Start the writer thread last, it signals _writer_ready once

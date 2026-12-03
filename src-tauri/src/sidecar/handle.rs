@@ -3,6 +3,12 @@
 
 use tauri_plugin_shell::process::CommandChild;
 
+pub(crate) enum ChildExitProbe {
+    Unsupported,
+    Running,
+    Exited(Option<i32>),
+}
+
 /// Sidecar child: Tauri shell-plugin `CommandChild` (release/externalBin)
 /// or `tokio::process::Child` (dev mode). Both support `kill()`.
 #[allow(clippy::large_enum_variant)] // both variants embed full child-process handles by design
@@ -65,6 +71,18 @@ impl SidecarHandle {
                 Ok(Some(status.is_some()))
             }
             SidecarHandle::ShellPlugin(_) => Ok(None),
+        }
+    }
+
+    /// Poll for an exit status when the underlying process API exposes it.
+    /// `Exited(None)` means the process ended without a normal exit code.
+    pub(crate) fn try_wait_exit_status(&mut self) -> std::io::Result<ChildExitProbe> {
+        match self {
+            SidecarHandle::DevMode(child) => match child.try_wait()? {
+                Some(status) => Ok(ChildExitProbe::Exited(status.code())),
+                None => Ok(ChildExitProbe::Running),
+            },
+            SidecarHandle::ShellPlugin(_) => Ok(ChildExitProbe::Unsupported),
         }
     }
 }

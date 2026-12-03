@@ -6,6 +6,7 @@ import contextlib
 import logging
 import os
 import platform
+import re
 import sys
 import time
 from pathlib import Path
@@ -23,6 +24,7 @@ from voice_typer.server.crash_handler._constants import (
 )
 
 log = logging.getLogger(__name__)
+_DIAGNOSTIC_PID_PATTERN = re.compile(r"(?:crash_diagnostics|python_crash)\.(\d+)(?:\.[A-Za-z0-9_-]+)?\.txt\Z")
 
 
 def _compute_crash_header() -> bytes:
@@ -127,12 +129,15 @@ def set_crash_handler_config_dir(config_dir: Path) -> None:
         # Pre-compute the header once at config-dir cache time so the
         with contextlib.suppress(Exception):
             _ch._crash_header_bytes = _compute_crash_header()
+        veh_path = Path(_ch._crash_file_path.rstrip("\0"))
+        may_preopen = _preserve_existing_current_pid_diagnostics(veh_path)
         # Open the crash file BEFORE any fault. The VEH callback then only
         # fills fixed slots and writes through this handle.
-        with contextlib.suppress(Exception):
-            from voice_typer.server.crash_handler._veh_callback import prepare_veh_file
+        if may_preopen:
+            with contextlib.suppress(Exception):
+                from voice_typer.server.crash_handler._veh_callback import prepare_veh_file
 
-            prepare_veh_file()
+                prepare_veh_file()
         # refresh the cached ASR backend at config-dir cache
         with contextlib.suppress(Exception):
             from voice_typer.server.crash_handler._python_excepthook import (
@@ -153,6 +158,48 @@ def set_crash_handler_config_dir(config_dir: Path) -> None:
         _ch._python_crash_dir = None
         _ch._crash_written = False
         _ch._crash_header_bytes = b""
+
+
+def _preserve_existing_current_pid_diagnostics(path: Path) -> bool:
+    """Keep prior crash data before the VEH's CREATE_ALWAYS open can truncate it."""
+    try:
+        size = path.stat().st_size
+    except FileNotFoundError:
+        return True
+    except Exception as exc:
+        log.warning("[CRASH] Could not inspect existing diagnostics before preopen: %s", exc)
+        return False
+    if size == 0:
+        return True
+
+    pid_match = _DIAGNOSTIC_PID_PATTERN.fullmatch(path.name)
+    pid = pid_match.group(1) if pid_match else str(os.getpid())
+    stamp = time.time_ns()
+    preserved = path.with_name(f"crash_diagnostics.previous-{pid}-{stamp}.txt")
+    collision = 0
+    while preserved.exists():
+        collision += 1
+        preserved = path.with_name(f"crash_diagnostics.previous-{pid}-{stamp}-{collision}.txt")
+    marker = path.with_name(path.name + _REPORTED_SIDECAR_SUFFIX)
+    preserved_marker = preserved.with_name(preserved.name + _REPORTED_SIDECAR_SUFFIX)
+    marker_moved = False
+    try:
+        if marker.exists():
+            marker.rename(preserved_marker)
+            marker_moved = True
+    except Exception as exc:
+        log.warning("[CRASH] Could not preserve diagnostics marker before preopen: %s", exc)
+        return False
+
+    try:
+        path.rename(preserved)
+    except Exception as exc:
+        if marker_moved:
+            with contextlib.suppress(Exception):
+                preserved_marker.rename(marker)
+        log.warning("[CRASH] Could not preserve existing diagnostics before preopen: %s", exc)
+        return False
+    return True
 
 
 def _migrate_legacy_archive_dir(config_dir: Path) -> None:
@@ -242,6 +289,26 @@ def _delete_empty_diagnostics(file_path: Path) -> None:
         sidecar.unlink()
 
 
+def _diagnostic_pid_is_live(pid: int) -> bool:
+    """Fail closed when process liveness cannot be checked safely."""
+    if pid == os.getpid():
+        return True
+    if pid <= 0:
+        return False
+    try:
+        import psutil
+
+        return psutil.pid_exists(pid)
+    except Exception:
+        log.debug("[CRASH] could not check diagnostics owner pid=%d; preserving file", pid)
+        return True
+
+
+def _diagnostic_process_is_live(path: Path) -> bool:
+    match = _DIAGNOSTIC_PID_PATTERN.fullmatch(path.name)
+    return match is not None and _diagnostic_pid_is_live(int(match.group(1)))
+
+
 def cleanup_empty_diagnostics_file(path: str | Path) -> bool:
     """Remove an owned empty diagnostics file + marker. Returns True if removed."""
     candidate = Path(str(path).rstrip("\0"))
@@ -250,12 +317,14 @@ def cleanup_empty_diagnostics_file(path: str | Path) -> bool:
             return False
     except OSError:
         return False
+    if _diagnostic_process_is_live(candidate):
+        return False
     _delete_empty_diagnostics(candidate)
     return True
 
 
 def _sweep_empty_diagnostics(config_dir: Path) -> None:
-    """Delete 0-byte diagnostics (and markers) in root and archive dirs."""
+    """Delete only dead-process 0-byte diagnostics in root and archive dirs."""
     try:
         root = Path(config_dir).resolve()
         dirs = [root, root / _CRASH_DIAGNOSTICS_DIR]
@@ -269,6 +338,8 @@ def _sweep_empty_diagnostics(config_dir: Path) -> None:
                             continue
                     except OSError:
                         continue
+                    if _diagnostic_process_is_live(candidate):
+                        continue
                     _delete_empty_diagnostics(candidate)
     except Exception as exc:
         log.debug("[CRASH] empty diagnostics sweep failed: %s", exc)
@@ -280,14 +351,22 @@ def _sweep_stale_diagnostics(config_dir: Path) -> None:
         diagnostics_dir = Path(config_dir).resolve()
         if not diagnostics_dir.is_dir():
             return
-        files = list(diagnostics_dir.glob("crash_diagnostics.*.txt"))
-        files.extend(diagnostics_dir.glob("python_crash.*.txt"))
+        files = [
+            f
+            for pattern in ("crash_diagnostics.*.txt", "python_crash.*.txt")
+            for f in diagnostics_dir.glob(pattern)
+            if not _diagnostic_process_is_live(f)
+        ]
         # Also walk the archive subdir. VEH writes crash files DIRECTLY
         archive_dir = diagnostics_dir / _CRASH_DIAGNOSTICS_DIR
         _migrate_legacy_archive_dir(diagnostics_dir)
         if archive_dir.is_dir():
-            files.extend(archive_dir.glob("crash_diagnostics.*.txt"))
-            files.extend(archive_dir.glob("python_crash.*.txt"))
+            files.extend(
+                f
+                for pattern in ("crash_diagnostics.*.txt", "python_crash.*.txt")
+                for f in archive_dir.glob(pattern)
+                if not _diagnostic_process_is_live(f)
+            )
         if not files:
             return
         now = time.time()
@@ -326,18 +405,26 @@ def report_pending_crash(config_dir: Path) -> str | None:
             return None
         _sweep_empty_diagnostics(diagnostics_dir)
         # Collect all crash diagnostics files matching the pattern.
-        crash_files = sorted(diagnostics_dir.glob("crash_diagnostics.*.txt"))
-        python_crash_files = sorted(diagnostics_dir.glob("python_crash.*.txt"))
+        crash_files = sorted(
+            f for f in diagnostics_dir.glob("crash_diagnostics.*.txt") if not _diagnostic_process_is_live(f)
+        )
+        python_crash_files = sorted(
+            f for f in diagnostics_dir.glob("python_crash.*.txt") if not _diagnostic_process_is_live(f)
+        )
         # also scan the archive subdir. VEH now writes directly
         archive_dir = diagnostics_dir / _CRASH_DIAGNOSTICS_DIR
         _migrate_legacy_archive_dir(diagnostics_dir)
         if archive_dir.is_dir():
             # Sort archive files FIRST (root files have priority for the
             archived_crash_files = [
-                f for f in sorted(archive_dir.glob("crash_diagnostics.*.txt")) if not _is_file_reported(f)
+                f
+                for f in sorted(archive_dir.glob("crash_diagnostics.*.txt"))
+                if not _is_file_reported(f) and not _diagnostic_process_is_live(f)
             ]
             archived_python_crash_files = [
-                f for f in sorted(archive_dir.glob("python_crash.*.txt")) if not _is_file_reported(f)
+                f
+                for f in sorted(archive_dir.glob("python_crash.*.txt"))
+                if not _is_file_reported(f) and not _diagnostic_process_is_live(f)
             ]
         else:
             archived_crash_files = []

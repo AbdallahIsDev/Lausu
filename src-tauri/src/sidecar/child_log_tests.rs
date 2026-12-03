@@ -13,8 +13,12 @@
     clippy::unreachable
 )]
 
-use super::{cap_line, format_tee_line, should_tee, tee_line_to, ChildStream, MAX_TEE_LINE_BYTES};
+use super::{
+    ChildStream, MAX_TEE_LINE_BYTES, WORKER_STDERR_TAIL_LINES, append_redacted_worker_stderr,
+    cap_line, format_tee_line, should_tee, tee_line_to,
+};
 use crate::platform::logging::RotatingFileWriter;
+use std::collections::VecDeque;
 
 /// The rendered line carries the canonical timestamp, a stream label
 /// (NOT a log level), and the message.
@@ -86,8 +90,8 @@ fn test_cap_line() {
     assert!(capped_mb.len() <= MAX_TEE_LINE_BYTES);
 }
 
-/// Only the release sidecar's tag is teed: the worker keeps its own log
-/// and the dev child inherits stderr to the terminal.
+/// Only the release sidecar's tag is teed; worker stderr uses the
+/// bounded redacted tail instead.
 #[test]
 fn test_should_tee_only_release_sidecar_tag() {
     assert!(should_tee("[SIDECAR]"));
@@ -95,6 +99,30 @@ fn test_should_tee_only_release_sidecar_tag() {
     assert!(!should_tee("[SIDECAR-DEV]"));
     assert!(!should_tee("[WORKER-DEV]"));
     assert!(!should_tee(""));
+}
+
+#[test]
+fn test_worker_stderr_tail_is_bounded_and_redacts_message_text() {
+    let mut tail = VecDeque::new();
+    append_redacted_worker_stderr(
+        &mut tail,
+        b"Traceback (most recent call last):\n  File \"C:\\private\\worker.py\", line 8, in run\nRuntimeError: dictated words here\n",
+    );
+    assert_eq!(
+        tail.iter().cloned().collect::<Vec<_>>(),
+        [
+            "Traceback (most recent call last):",
+            "File <redacted>",
+            "RuntimeError: <redacted>"
+        ]
+    );
+    assert!(!tail.iter().any(|line| line.contains("dictated words")));
+
+    for index in 0..WORKER_STDERR_TAIL_LINES + 2 {
+        append_redacted_worker_stderr(&mut tail, format!("line {index}\n").as_bytes());
+    }
+    assert_eq!(tail.len(), WORKER_STDERR_TAIL_LINES);
+    assert!(tail.iter().all(|line| line == "[redacted stderr line]"));
 }
 
 /// End-to-end: a tee'd line lands in `<dir>/sidecar.log` in the canonical

@@ -40,10 +40,10 @@ from voice_typer.server.translation.chunking import (
     CONTEXT_TOKENS,
     MAX_OUTPUT_TOKENS,
     SAFE_INPUT_TOKENS,
-    SAFE_OUTPUT_INPUT_TOKENS,
     estimate_tokens,
     group_chunks,
     join_translations,
+    output_input_token_budget,
     sentence_chunks_for_output_budget,
 )
 from voice_typer.server.translation.preservation import protect_spans, restore_spans
@@ -134,7 +134,7 @@ class _TranslationMetrics:
     generated_tokens: int = 0
     request_ms: float = 0.0
     queue_wait_ms: float = 0.0
-    backend: str = "unknown"
+    configured_backend: str = "unknown"
     attempts_by_group: dict[str, int] = field(default_factory=dict)
 
     def next_attempt(self, group: str) -> int:
@@ -373,12 +373,12 @@ class TranslationService:
         metrics.generated_tokens += generated_tokens
         metrics.queue_wait_ms += queue_wait_ms
         metrics.request_ms += request_ms
-        metrics.backend = self.runtime_variant if self.runtime_variant in {"cpu", "vulkan"} else "unknown"
+        metrics.configured_backend = self.runtime_variant if self.runtime_variant in {"cpu", "vulkan"} else "unknown"
         attempt = metrics.next_attempt(group)
         token_rate = generated_tokens / (request_ms / 1000) if request_ms > 0 else 0.0
         log.debug(
             "[TRANSLATE] group=%s/%d attempt=%d queue_wait_ms=%.0f prompt_tokens=%d "
-            "generated_tokens=%d request_ms=%.0f tok/s=%.1f backend=%s gpu_layers=%s "
+            "generated_tokens=%d request_ms=%.0f tok/s=%.1f configured_backend=%s configured_gpu_layers=%s "
             "token_source=%s outcome=%s",
             group,
             metrics.groups,
@@ -388,7 +388,7 @@ class TranslationService:
             generated_tokens,
             request_ms,
             token_rate,
-            metrics.backend,
+            metrics.configured_backend,
             "99" if self.gpu_enabled else "0",
             token_source,
             outcome,
@@ -690,13 +690,13 @@ class TranslationService:
         token_rate = metrics.generated_tokens / total_seconds if total_seconds > 0 else 0.0
         log.info(
             "[TRANSLATE] done: in=%d out=%d chars, groups=%d retries=%d total=%.1fs "
-            "backend=%s gpu_layers=%s prompt_tokens=%d generated_tokens=%d tok/s=%.1f outcome=%s",
+            "configured_backend=%s configured_gpu_layers=%s prompt_tokens=%d generated_tokens=%d tok/s=%.1f outcome=%s",
             input_chars,
             output_chars,
             metrics.groups,
             metrics.retries,
             total_seconds,
-            metrics.backend,
+            metrics.configured_backend,
             "99" if self.gpu_enabled else "0",
             metrics.prompt_tokens,
             metrics.generated_tokens,
@@ -729,7 +729,7 @@ class TranslationService:
         protected, spans = protect_spans(text)
         budget = SAFE_INPUT_TOKENS
         try:
-            output_budget = min(budget, SAFE_OUTPUT_INPUT_TOKENS)
+            output_budget = output_input_token_budget(protected, target)
             groups = sentence_chunks_for_output_budget(protected, output_budget)
             bounded_groups: list[str] = []
             for group in groups:

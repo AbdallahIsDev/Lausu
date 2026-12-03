@@ -40,8 +40,8 @@ pub(crate) use worker::{should_start_worker, worker_shared_env, worker_started_r
 
 use crate::state::SidecarHandle;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
 use tauri_plugin_shell::process::CommandEvent;
 use tokio::sync::mpsc;
@@ -228,6 +228,9 @@ pub(crate) async fn spawn_worker_and_get_port_with_shutdown(
         .auth_token
         .get()
         .ok_or_else(|| "worker auth token not set: call initialize_worker first".to_string())?;
+
+    super::worker_supervisor::clear_intentional_worker_stop_on_spawn();
+    super::child_log::clear_worker_stderr_tail();
 
     if dev_mode::is_dev_mode() {
         let (port, child) = worker::spawn_worker_dev_mode(token, Some(shutting_down)).await?;

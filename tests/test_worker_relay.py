@@ -208,3 +208,23 @@ async def test_read_loop_routes_relay_around_dispatch() -> None:
     assert worker_relay.get_worker_port() == 54321
     assert dispatch_calls == [], "relay must not reach the dispatch closure"
     assert ws.sent == [], "relay is fire-and-forget, no response frame"
+
+
+@pytest.mark.asyncio
+async def test_read_loop_acknowledges_host_confirmed_worker_replacement(monkeypatch) -> None:
+    from voice_typer.server.model_lifecycle import worker_lifecycle
+
+    reasons: list[str] = []
+    monkeypatch.setattr(worker_lifecycle, "note_replace_requested", reasons.append)
+    dispatch_calls: list[dict] = []
+
+    async def dispatch(msg, websocket):
+        dispatch_calls.append(msg)
+        return None
+
+    ws = _FrameIterableWebsocket({"type": "worker_replacement_requested", "data": {}, "id": 31})
+    await asyncio.wait_for(_read_loop(ws, SimpleNamespace(), dispatch), timeout=3.0)
+
+    assert reasons == ["host_confirmed"]
+    assert dispatch_calls == []
+    assert ws.sent == [json.dumps({"type": "worker_replacement_ack", "id": 31})]

@@ -1,7 +1,7 @@
 use tauri_plugin_shell::process::CommandEvent;
 use tokio::sync::mpsc;
 
-use crate::sidecar::child_log::{should_tee, tee_child_output, ChildStream};
+use crate::sidecar::child_log::{ChildStream, should_tee, tee_child_output};
 
 fn tee(log_tag: &'static str, stream: ChildStream, bytes: &[u8]) {
     if should_tee(log_tag) {
@@ -29,30 +29,61 @@ pub(crate) async fn drain_child_events(
         match event {
             CommandEvent::Stdout(bytes) => {
                 tee(log_tag, ChildStream::Stdout, &bytes);
-                log::debug!(
-                    "{} stdout: {}",
-                    log_tag,
-                    String::from_utf8_lossy(&bytes).trim()
-                );
+                if log_tag == "[WORKER]" {
+                    log::debug!(
+                        "{} stdout bytes={} (content redacted)",
+                        log_tag,
+                        bytes.len()
+                    );
+                } else {
+                    log::debug!(
+                        "{} stdout: {}",
+                        log_tag,
+                        String::from_utf8_lossy(&bytes).trim()
+                    );
+                }
             }
             CommandEvent::Stderr(bytes) => {
                 tee(log_tag, ChildStream::Stderr, &bytes);
-                log::debug!(
-                    "{} stderr: {}",
-                    log_tag,
-                    String::from_utf8_lossy(&bytes).trim()
-                );
+                if log_tag == "[WORKER]" {
+                    crate::sidecar::child_log::record_worker_stderr(&bytes);
+                    log::debug!(
+                        "{} stderr bytes={} (content redacted)",
+                        log_tag,
+                        bytes.len()
+                    );
+                } else {
+                    log::debug!(
+                        "{} stderr: {}",
+                        log_tag,
+                        String::from_utf8_lossy(&bytes).trim()
+                    );
+                }
             }
             CommandEvent::Error(err) => {
-                log::warn!("{} event stream error: {}", log_tag, err);
+                if log_tag == "[WORKER]" {
+                    log::warn!("{} event stream error (details redacted)", log_tag);
+                } else {
+                    log::warn!("{} event stream error: {}", log_tag, err);
+                }
             }
             CommandEvent::Terminated(payload) => {
-                log::info!(
-                    "{} process terminated (code={:?}, signal={:?})",
-                    log_tag,
-                    payload.code,
-                    payload.signal
-                );
+                if log_tag == "[WORKER]" {
+                    log::info!(
+                        "{} connection ended (exit_code={:?}, signal={:?}, stderr_tail={:?})",
+                        log_tag,
+                        payload.code,
+                        payload.signal,
+                        crate::sidecar::child_log::worker_stderr_tail()
+                    );
+                } else {
+                    log::info!(
+                        "{} process terminated (code={:?}, signal={:?})",
+                        log_tag,
+                        payload.code,
+                        payload.signal
+                    );
+                }
                 if let Err(send_err) = exit_tx.try_send(CommandEvent::Terminated(payload)) {
                     log::debug!(
                         "{} exit-event forward dropped (no active waiter): {}",

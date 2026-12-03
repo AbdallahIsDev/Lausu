@@ -1,7 +1,8 @@
-use crate::platform::logging::redact_pii;
 use crate::platform::logging::RotatingFileWriter;
+use crate::platform::logging::redact_pii;
 use crate::util::now_timestamps;
-use std::sync::OnceLock;
+use std::collections::VecDeque;
+use std::sync::{Mutex, OnceLock};
 
 /// Which of the child's two streams a tee'd line came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,8 +38,76 @@ const TRUNCATION_MARKER: &str = " ...[truncated]";
 /// the validation runbooks reference).
 const TEE_BASE_NAME: &str = "sidecar";
 
+const WORKER_STDERR_TAIL_LINES: usize = 6;
+
+static WORKER_STDERR_TAIL: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
+
 /// Process-wide tee writer, created on first use.
 static TEE_WRITER: OnceLock<RotatingFileWriter> = OnceLock::new();
+
+fn worker_stderr_tail_store() -> &'static Mutex<VecDeque<String>> {
+    WORKER_STDERR_TAIL.get_or_init(|| Mutex::new(VecDeque::with_capacity(WORKER_STDERR_TAIL_LINES)))
+}
+
+pub(crate) fn clear_worker_stderr_tail() {
+    worker_stderr_tail_store()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clear();
+}
+
+pub(crate) fn record_worker_stderr(bytes: &[u8]) {
+    let mut tail = worker_stderr_tail_store()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    append_redacted_worker_stderr(&mut tail, bytes);
+}
+
+fn append_redacted_worker_stderr(tail: &mut VecDeque<String>, bytes: &[u8]) {
+    let text = String::from_utf8_lossy(bytes);
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        if tail.len() == WORKER_STDERR_TAIL_LINES {
+            tail.pop_front();
+        }
+        tail.push_back(redact_worker_stderr_line(line));
+    }
+}
+
+pub(crate) fn worker_stderr_tail() -> Vec<String> {
+    worker_stderr_tail_store()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .cloned()
+        .collect()
+}
+
+fn redact_worker_stderr_line(line: &str) -> String {
+    let line = line.trim();
+    if line.starts_with("Traceback (most recent call last):") {
+        return "Traceback (most recent call last):".to_string();
+    }
+    if line.starts_with("File ") || line.starts_with("File\t") {
+        return "File <redacted>".to_string();
+    }
+    if line.starts_with("Fatal Python error:") {
+        return "Fatal Python error: <redacted>".to_string();
+    }
+    if let Some((class, _)) = line.split_once(':') {
+        let is_safe_class = !class.is_empty()
+            && class.len() <= 64
+            && class
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.');
+        if is_safe_class && (class.ends_with("Error") || class.ends_with("Exception")) {
+            return format!("{class}: <redacted>");
+        }
+    }
+    if matches!(line, "KeyboardInterrupt" | "SystemExit" | "MemoryError") {
+        return format!("{line}: <redacted>");
+    }
+    "[redacted stderr line]".to_string()
+}
 
 pub(crate) fn should_tee(log_tag: &str) -> bool {
     log_tag == "[SIDECAR]"

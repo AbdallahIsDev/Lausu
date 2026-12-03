@@ -131,28 +131,16 @@ def relocate_legacy_backups(db_path: Path) -> list[Path]:
             destination = directory / source.name
             if destination.exists():
                 continue
+            # `rename` replaces an existing file on Unix. `link` is an
+            # atomic create-only operation on the same filesystem, and
+            # this destination is a child of the source directory.
             try:
-                # `rename` replaces an existing file on Unix. `link` is an
-                # atomic create-only operation on the same filesystem, and
-                # this destination is a child of the source directory.
                 os.link(source, destination, follow_symlinks=False)
-                source.unlink()
-                moved.append(destination)
-            except OSError as exc:
-                log.warning("[HISTORY_DB] Could not move legacy backup %s: %s", source.name, exc)
+            except FileExistsError:
+                continue
+            source.unlink()
+            moved.append(destination)
     return moved
-
-
-def find_backups(db_path: Path) -> list[Path]:
-    """Backup candidates, newest first; callers must verify before restoring."""
-    directory = backup_dir_for(db_path)
-    if not directory.is_dir():
-        return []
-    return sorted(
-        directory.glob(f"{Path(db_path).name}.pre-migration-v*.bak"),
-        key=lambda p: (p.stat().st_mtime_ns, p.name),
-        reverse=True,
-    )
 
 
 __all__ = [
@@ -160,7 +148,6 @@ __all__ = [
     "backup_dir_for",
     "create_verified_backup",
     "ensure_backup_dir",
-    "find_backups",
     "prune_verified_backups",
     "relocate_legacy_backups",
 ]

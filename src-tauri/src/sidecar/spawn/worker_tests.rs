@@ -19,6 +19,32 @@
 
 use super::*;
 
+#[tokio::test]
+async fn test_worker_replacement_requires_sidecar_ack() {
+    let sidecar = std::sync::Arc::new(SidecarState::new());
+    let (ws_tx, mut ws_rx) = tokio::sync::mpsc::channel::<Message>(1);
+    *state_lock(&sidecar.ws_tx) = Some(ws_tx);
+
+    let request_state = sidecar.clone();
+    let request = tokio::spawn(async move { request_worker_replacement_ack(&request_state).await });
+    let Some(Message::Text(text)) = ws_rx.recv().await else {
+        panic!("replacement request must be sent as a text frame");
+    };
+    let frame: Value = serde_json::from_str(text.as_ref()).unwrap();
+    assert_eq!(
+        frame.get("type").and_then(Value::as_str),
+        Some("worker_replacement_requested")
+    );
+    assert_eq!(frame.get("data"), Some(&json!({})));
+    let id = frame.get("id").and_then(Value::as_u64).unwrap();
+
+    let pending = sidecar.pending.lock().await.remove(&id).unwrap();
+    pending
+        .send(json!({"type": "worker_replacement_ack", "id": id}))
+        .unwrap();
+    assert!(request.await.unwrap());
+}
+
 // ── live pack discovery (no restart after install) ───────────────────
 
 static PACK_DISCOVERY_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

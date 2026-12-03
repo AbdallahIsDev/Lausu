@@ -27,7 +27,6 @@ SAFE_INPUT_TOKENS = CONTEXT_TOKENS - MAX_OUTPUT_TOKENS - SHELL_RESERVE_TOKENS - 
 # and an initial expansion factor so long input is grouped before the first POST.
 OUTPUT_SAFETY_MARGIN_TOKENS = 192
 OUTPUT_ESTIMATE_EXPANSION = 1.25
-SAFE_OUTPUT_INPUT_TOKENS = math.floor((MAX_OUTPUT_TOKENS - OUTPUT_SAFETY_MARGIN_TOKENS) / OUTPUT_ESTIMATE_EXPANSION)
 
 # Tokens per character measured on the installed model (build b12521-6f311d7ad):
 # English max 0.1924, Arabic max 0.2983, rounded up. Unmeasured scripts get
@@ -39,6 +38,16 @@ _DEVANAGARI_PER_CHAR = 0.80
 _HAN_PER_CHAR = 1.00
 _SPACE_PER_CHAR = 0.20
 _OTHER_PER_CHAR = 0.50
+_TARGET_TOKENS_PER_CHAR = {
+    "en": 0.1924,
+    "ar": 0.2983,
+    "es": _LATIN_PER_CHAR,
+    "fr": _LATIN_PER_CHAR,
+    "de": _LATIN_PER_CHAR,
+    "ru": _CYRILLIC_PER_CHAR,
+    "hi": _DEVANAGARI_PER_CHAR,
+    "zh": _HAN_PER_CHAR,
+}
 
 DEFAULT_MAX_CHARS = 1600
 _SENTENCE_SPLIT = re.compile(r"((?<=[.!?。！？؟])\s+|\n+)")
@@ -46,25 +55,53 @@ _PARAGRAPH_SPLIT = re.compile(r"(\n+)")
 _WORD_WITH_TAIL = re.compile(r"\s+|\S+\s*")
 
 
+def _char_token_density(char: str) -> float:
+    if char.isspace():
+        return _SPACE_PER_CHAR
+    if _SCRIPTS["han"].match(char):
+        return _HAN_PER_CHAR
+    if _SCRIPTS["devanagari"].match(char):
+        return _DEVANAGARI_PER_CHAR
+    if _SCRIPTS["cyrillic"].match(char):
+        return _CYRILLIC_PER_CHAR
+    if _SCRIPTS["arabic"].match(char):
+        return _ARABIC_PER_CHAR
+    if _SCRIPTS["latin"].match(char):
+        return _LATIN_PER_CHAR
+    return _OTHER_PER_CHAR
+
+
+def estimate_token_density(text: str) -> float:
+    """Estimate source tokens per character using the existing script table."""
+    if not text:
+        return 0.0
+    return sum(_char_token_density(char) for char in text) / len(text)
+
+
 def estimate_tokens(text: str) -> int:
     """Conservative token estimate from measured per-script densities."""
-    total = 0.0
-    for char in text:
-        if char.isspace():
-            total += _SPACE_PER_CHAR
-        elif _SCRIPTS["han"].match(char):
-            total += _HAN_PER_CHAR
-        elif _SCRIPTS["devanagari"].match(char):
-            total += _DEVANAGARI_PER_CHAR
-        elif _SCRIPTS["cyrillic"].match(char):
-            total += _CYRILLIC_PER_CHAR
-        elif _SCRIPTS["arabic"].match(char):
-            total += _ARABIC_PER_CHAR
-        elif _SCRIPTS["latin"].match(char):
-            total += _LATIN_PER_CHAR
-        else:
-            total += _OTHER_PER_CHAR
-    return math.ceil(total)
+    return math.ceil(sum(_char_token_density(char) for char in text))
+
+
+def output_input_token_budget(text: str, target_code: str) -> int:
+    """Estimate safe source tokens from the source and target script densities."""
+    source_density = estimate_token_density(text)
+    target_density = _TARGET_TOKENS_PER_CHAR.get(target_code, _OTHER_PER_CHAR)
+    if source_density <= 0:
+        return min(SAFE_INPUT_TOKENS, MAX_OUTPUT_TOKENS - OUTPUT_SAFETY_MARGIN_TOKENS)
+    output_expansion = OUTPUT_ESTIMATE_EXPANSION * target_density / source_density
+    output_budget = math.floor((MAX_OUTPUT_TOKENS - OUTPUT_SAFETY_MARGIN_TOKENS) / output_expansion)
+    return min(SAFE_INPUT_TOKENS, output_budget)
+
+
+def estimate_output_token_upper_bound(text: str, target_code: str) -> int:
+    """Estimate output tokens using the configured expansion and target density."""
+    source_density = estimate_token_density(text)
+    if source_density <= 0:
+        return 0
+    target_density = _TARGET_TOKENS_PER_CHAR.get(target_code, _OTHER_PER_CHAR)
+    expansion = OUTPUT_ESTIMATE_EXPANSION * target_density / source_density
+    return math.ceil(estimate_tokens(text) * expansion)
 
 
 def _paragraph_units(text: str) -> Iterable[str]:

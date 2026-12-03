@@ -1,18 +1,18 @@
 use crate::platform::worker_path::{
-    check_pack_manifest_for_exe, check_pack_proto, pack_dir_from_env, pack_version,
-    parse_pack_min_proto_version, worker_exe_path_from_env, PackProtoStatus, WorkerPathEnv,
-    HOST_MIN_PROTO_VERSION, HOST_PROTO_VERSION, PACK_MANIFEST_FILE_NAME, WORKER_BIN_BASE_NAME,
+    HOST_MIN_PROTO_VERSION, HOST_PROTO_VERSION, PACK_MANIFEST_FILE_NAME, PackProtoStatus,
+    WORKER_BIN_BASE_NAME, WorkerPathEnv, check_pack_manifest_for_exe, check_pack_proto,
+    pack_dir_from_env, pack_version, parse_pack_min_proto_version, worker_exe_path_from_env,
 };
 use crate::state::SidecarHandle;
 use crate::state::WorkerState;
-use crate::state::{lock as state_lock, SidecarState};
+use crate::state::{SidecarState, lock as state_lock};
 use crate::util::{DEV_SERVER_STARTED_TIMEOUT_MS, SERVER_STARTED_TIMEOUT_MS};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
-use tauri_plugin_shell::process::{Command, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+use tauri_plugin_shell::process::{Command, CommandEvent};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -20,11 +20,52 @@ use super::dev_mode::is_dev_mode;
 use super::env_allowlist::passthrough_env_allowlist;
 use super::handshake::parse_worker_started;
 use super::handshake_loop::{
-    read_handshake_from_command_events, read_handshake_from_stdout_lines,
-    register_kill_on_parent_exit_best_effort, HandshakeLabels,
+    HandshakeLabels, read_handshake_from_command_events, read_handshake_from_stdout_lines,
+    register_kill_on_parent_exit_best_effort,
 };
 use super::initialize_worker;
-use super::worker_restart_policy::{should_skip_verified_pack_restart, PackIdentity};
+use super::worker_restart_policy::{PackIdentity, should_skip_verified_pack_restart};
+
+const WORKER_REPLACEMENT_ACK_TIMEOUT_MS: u64 = 2000;
+
+fn worker_replacement_request_frame(id: u64) -> Value {
+    json!({"type": "worker_replacement_requested", "data": {}, "id": id})
+}
+
+fn worker_replacement_ack_matches(response: &Value, id: u64) -> bool {
+    response.get("type").and_then(Value::as_str) == Some("worker_replacement_ack")
+        && response.get("id").and_then(Value::as_u64) == Some(id)
+}
+
+async fn request_worker_replacement_ack(state: &SidecarState) -> bool {
+    let Some(ws_tx) = state_lock(&state.ws_tx).clone() else {
+        return false;
+    };
+    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
+    let (response_tx, response_rx) = tokio::sync::oneshot::channel();
+    state.pending.lock().await.insert(id, response_tx);
+    let frame = worker_replacement_request_frame(id);
+    if ws_tx
+        .try_send(Message::Text(frame.to_string().into()))
+        .is_err()
+    {
+        state.pending.lock().await.remove(&id);
+        return false;
+    }
+
+    match tokio::time::timeout(
+        std::time::Duration::from_millis(WORKER_REPLACEMENT_ACK_TIMEOUT_MS),
+        response_rx,
+    )
+    .await
+    {
+        Ok(Ok(response)) => worker_replacement_ack_matches(&response, id),
+        _ => {
+            state.pending.lock().await.remove(&id);
+            false
+        }
+    }
+}
 
 /// Exit code the worker (`python -m voice_typer.worker` in dev, the
 /// frozen `lausu-worker` binary in release) uses when another worker
@@ -365,15 +406,31 @@ pub(crate) async fn spawn_worker_dev_mode(
         .env("KMP_DUPLICATE_LIB_OK", "TRUE")
         .env("VOICE_TYPER_DEBUG", "1")
         .stdout(std::process::Stdio::piped())
-        // Dev mode: inherit stderr so the developer sees Python
-        // tracebacks in the `cargo tauri dev` console.
-        .stderr(std::process::Stdio::inherit())
+        // Keep worker stderr out of logs verbatim; the drain retains only
+        // a bounded, structurally redacted tail for the exit diagnostic.
+        .stderr(std::process::Stdio::piped())
         // Ensure the dev worker dies with the host (no zombie python).
         .kill_on_drop(true);
 
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to spawn dev worker ({}): {e}", python_bin))?;
+
+    let mut stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "dev worker stderr not captured".to_string())?;
+    tauri::async_runtime::spawn(async move {
+        use tokio::io::AsyncReadExt;
+
+        let mut buffer = [0u8; 4096];
+        loop {
+            match stderr.read(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(read) => crate::sidecar::child_log::record_worker_stderr(&buffer[..read]),
+            }
+        }
+    });
 
     // Defense in depth beside the worker's own parent-PID watch: dev only had
     // `kill_on_drop(true)`, which does nothing on an abnormal host death.
@@ -476,6 +533,12 @@ async fn start_worker_if_ready_with_verified_pack(
         return;
     }
     if crate::state::lock(&state.child).is_some() {
+        let sidecar_state = app_handle.state::<Arc<SidecarState>>();
+        if !request_worker_replacement_ack(sidecar_state.inner()).await {
+            log::warn!("[WORKER-INIT] replacement skipped: sidecar did not confirm the stop");
+            state.respawn_in_progress.store(false, Ordering::SeqCst);
+            return;
+        }
         super::super::worker_supervisor::mark_intentional_worker_stop();
     }
     stop_worker_child(&state).await;

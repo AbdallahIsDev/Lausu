@@ -25,6 +25,7 @@ log = logging.getLogger("voice_typer.server.worker_relay")
 # ``worker_started_relay_frame``) and the WS reader intercept in
 # ``sidecar_ws_internals/read_loop.py``. Renaming needs all three.
 WORKER_STARTED_EVENT = "worker_started"
+WORKER_REPLACEMENT_REQUESTED = "worker_replacement_requested"
 
 # E9: u16 both sides (Rust `u16`, validated here, never `as` casts).
 _MIN_PORT = 1
@@ -104,6 +105,28 @@ def handle_host_frame(msg: object) -> bool:
 
     _pack_ready_mod.note_worker_started(pid, version, _event_bus_mod)
     log.info("[WORKER] host relayed worker port=%d (pid=%d)", port, pid)
+    return True
+
+
+def handle_worker_replacement_requested(msg: object) -> bool:
+    """Mark a replacement only after the host has chosen that path.
+
+    The caller acknowledges the frame after this marker is set, so the host
+    cannot stop the old child before the sidecar can classify its disconnect.
+    """
+    if not isinstance(msg, dict):
+        log.warning("[WORKER] ignoring replacement request: frame is not an object")
+        return False
+    request_id = msg.get("id")
+    if type(request_id) is not int or request_id < 0:
+        log.warning("[WORKER] ignoring replacement request: invalid request id")
+        return False
+    if not isinstance(msg.get("data"), dict):
+        log.warning("[WORKER] ignoring replacement request: data is not an object")
+        return False
+    from voice_typer.server.model_lifecycle.worker_lifecycle import note_replace_requested
+
+    note_replace_requested("host_confirmed")
     return True
 
 

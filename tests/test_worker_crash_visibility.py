@@ -76,9 +76,13 @@ def test_pack_verified_replacement_is_not_a_crash(monkeypatch, _reset, caplog) -
     monkeypatch.setattr(worker_lifecycle, "_client", lambda: None)
     worker_lifecycle.note_worker_started({"pid": 3100, "port": 7100})
     caplog.set_level("INFO", logger=worker_lifecycle.log.name)
-    # The real path: background pack checksum publishes this event, the
-    # host stop-first kills this worker, then the WS session ends.
-    pack_events._publish_event(event_bus, "offline_pack_verified", {"version": "1", "sha256": "x"})
+    # A reason-only start request always takes the host replacement path.
+    pack_events._publish_event(event_bus, "offline_pack_verified", {"reason": "idle_reload"})
+    from voice_typer.server import worker_relay
+
+    assert worker_relay.handle_worker_replacement_requested(
+        {"type": "worker_replacement_requested", "data": {}, "id": 31}
+    )
     worker_lifecycle.note_connection_lost()
     assert "worker_crashed" not in _types(events)
     assert not app.tray.safety
@@ -86,6 +90,75 @@ def test_pack_verified_replacement_is_not_a_crash(monkeypatch, _reset, caplog) -
     assert "initiator=replace" in caplog.text
     assert "exit_code=unknown" in caplog.text
     assert "startup_phase=worker_ws_session" in caplog.text
+
+
+def test_matching_pack_verification_keeps_ready_worker_and_later_crash_visible(monkeypatch, _reset) -> None:
+    from voice_typer.server.service.offline_pack import events as pack_events
+
+    events, app = _reset
+    monkeypatch.setattr(worker_lifecycle, "t", lambda key, **kw: f"[{key}]")
+    client = SimpleNamespace(port=7100)
+    monkeypatch.setattr(worker_lifecycle, "_client", lambda: client)
+    worker_lifecycle.note_worker_started({"pid": 3100, "port": 7100, "version": "1"})
+
+    pack_events._publish_event(
+        event_bus,
+        "offline_pack_verified",
+        {"version": "1", "sha256": "a" * 64},
+    )
+
+    assert worker_lifecycle.is_worker_ready()
+    assert worker_lifecycle.request_start("local_use") is True
+    assert _types(events).count("offline_pack_verified") == 1
+
+    worker_lifecycle.note_connection_lost()
+
+    assert _types(events).count("worker_crashed") == 1
+    notification = next(event for event in events if event["type"] == "notification")
+    assert notification["data"]["critical"] is True
+    assert app.tray.safety
+
+
+def test_changed_pack_verification_does_not_mask_loss_before_host_confirms_replace(monkeypatch, _reset) -> None:
+    from voice_typer.server.service.offline_pack import events as pack_events
+
+    events, app = _reset
+    monkeypatch.setattr(worker_lifecycle, "t", lambda key, **kw: f"[{key}]")
+    monkeypatch.setattr(worker_lifecycle, "_client", lambda: SimpleNamespace(port=7100))
+    worker_lifecycle.note_worker_started({"pid": 3100, "port": 7100, "version": "1"})
+
+    pack_events._publish_event(
+        event_bus,
+        "offline_pack_verified",
+        {"version": "2", "sha256": "b" * 64},
+    )
+    worker_lifecycle.note_connection_lost()
+
+    assert _types(events).count("worker_crashed") == 1
+    notification = next(event for event in events if event["type"] == "notification")
+    assert notification["data"]["critical"] is True
+    assert app.tray.safety
+
+
+def test_expired_replacement_marker_does_not_hide_later_connection_loss(monkeypatch, _reset) -> None:
+    events, app = _reset
+    now = [100.0]
+    monkeypatch.setattr(worker_lifecycle.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(
+        worker_lifecycle,
+        "_client",
+        lambda: SimpleNamespace(port=7100, abort_all_outstanding=lambda: 0),
+    )
+    worker_lifecycle.note_worker_started({"pid": 3100, "port": 7100})
+    worker_lifecycle.note_replace_requested("host_confirmed")
+    now[0] += worker_lifecycle._REPLACE_REQUEST_TTL_SECONDS + 0.1
+
+    worker_lifecycle.note_connection_lost()
+
+    assert _types(events).count("worker_crashed") == 1
+    notification = next(event for event in events if event["type"] == "notification")
+    assert notification["data"]["critical"] is True
+    assert app.tray.safety
 
 
 def test_intentional_stop_is_not_a_crash(monkeypatch, _reset) -> None:

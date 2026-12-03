@@ -126,7 +126,7 @@ def test_legacy_move_does_not_overwrite_a_destination_created_after_check(tmp_pa
     assert destination.read_bytes() == b"concurrent"
 
 
-def test_find_backups_and_gdpr_inventory_use_new_location(tmp_path: Path) -> None:
+def test_gdpr_inventory_uses_new_backup_location(tmp_path: Path) -> None:
     from voice_typer.server._user_data_files import _GDPR_PERSONAL_GLOBS
 
     path, conn = _db(tmp_path)
@@ -135,7 +135,7 @@ def test_find_backups_and_gdpr_inventory_use_new_location(tmp_path: Path) -> Non
     finally:
         conn.close()
     assert backup is not None
-    assert db_backups.find_backups(path) == [backup]
+    assert backup.parent == path.parent / "backup"
     assert "db/backup/history.db.pre-migration-v*.bak" in _GDPR_PERSONAL_GLOBS
 
 
@@ -148,3 +148,48 @@ def test_live_db_files_are_untouched(tmp_path: Path) -> None:
     finally:
         conn.close()
     assert path.read_bytes() == before
+
+
+def test_history_db_opens_when_legacy_backup_directory_creation_fails(tmp_path: Path, monkeypatch, caplog) -> None:
+    from voice_typer.server.history_db import HistoryDB
+
+    path = tmp_path / "history.db"
+
+    def fail_directory(_path: Path) -> Path:
+        raise PermissionError("backup directory denied")
+
+    monkeypatch.setattr(db_backups, "ensure_backup_dir", fail_directory)
+    with caplog.at_level("WARNING", logger="voice_typer.server.history_db"):
+        db = HistoryDB(db_path=path)
+    try:
+        assert db.db_path == path
+        assert path.is_file()
+    finally:
+        db.close()
+
+    warnings = [record for record in caplog.records if "Legacy backup relocation failed" in record.getMessage()]
+    assert len(warnings) == 1
+
+
+def test_history_db_opens_when_legacy_backup_link_fails(tmp_path: Path, monkeypatch, caplog) -> None:
+    from voice_typer.server.history_db import HistoryDB
+
+    path = tmp_path / "history.db"
+    source = path.with_name(f"{path.name}.pre-migration-v5.bak")
+    source.write_bytes(b"legacy backup")
+
+    def fail_link(*_args, **_kwargs) -> None:
+        raise NotImplementedError("hard links unavailable")
+
+    monkeypatch.setattr(db_backups.os, "link", fail_link)
+    with caplog.at_level("WARNING", logger="voice_typer.server.history_db"):
+        db = HistoryDB(db_path=path)
+    try:
+        assert db.db_path == path
+        assert path.is_file()
+        assert source.read_bytes() == b"legacy backup"
+    finally:
+        db.close()
+
+    warnings = [record for record in caplog.records if "Legacy backup relocation failed" in record.getMessage()]
+    assert len(warnings) == 1
