@@ -140,10 +140,12 @@ def fetch_remote_manifest(
     except (OSError, RuntimeError) as exc:
         # Strip the scheme so the line stays short; host + path are the
         if _is_missing_manifest_404(exc):
-            # INFO, not DEBUG: with no pack published the 404 is the ONLY
-            # evidence a release build has for "nothing to download", and the
-            # owner needs it in the log without an env flag (round 12i).
-            log.info(
+            # DEBUG: a 404 on one candidate is expected whenever a later
+            # candidate exists (the rolling tag carries the manifest while
+            # `latest` does not). The caller decides whether the 404s are
+            # news: it logs ONE INFO line when a candidate wins and the
+            # per-candidate detail only when every candidate failed.
+            log.debug(
                 "[UPDATE] remote pack manifest not published yet (%s): %s",
                 exc,
                 url.rsplit("/", 1)[-1],
@@ -193,8 +195,11 @@ def fetch_remote_manifest_first_success(
     """
     candidates = urls if urls is not None else pack_manifest_url_candidates()
     not_found_flags: list[bool] = []
+    failures: list[str] = []
     for index, url in enumerate(candidates, start=1):
-        # The outcome line below remains INFO; the attempt itself is detail.
+        # The attempt itself is detail; the OUTCOME is the news. One INFO line
+        # reports the winner, and the per-candidate detail is promoted back to
+        # INFO only when every candidate failed (see the tail of this loop).
         log.debug("[UPDATE] manifest candidate %d/%d: %s", index, len(candidates), url)
         try:
             info: dict = {}
@@ -204,25 +209,27 @@ def fetch_remote_manifest_first_success(
         except Exception:  # defensive: one bad candidate must not abort the list
             log.debug("[UPDATE] candidate %s raised", url, exc_info=True)
             not_found_flags.append(False)
-            log.info("[UPDATE] manifest candidate %d/%d failed: %s", index, len(candidates), url)
+            failures.append(f"{url} (error)")
             continue
         if manifest is not None:
+            if failures:
+                # Earlier 404s are expected when a later candidate wins.
+                log.debug("[UPDATE] earlier manifest candidate(s) failed: %s", "; ".join(failures))
             log.info(
-                "[UPDATE] manifest candidate %d/%d succeeded: %s",
+                "[UPDATE] manifest resolved from %s (candidate %d/%d)",
+                url,
                 index,
                 len(candidates),
-                url,
             )
             return manifest, url
         not_found_flags.append(bool(info.get("not_found", False)))
         outcome = "404" if info.get("not_found") else (info.get("error") or "invalid")
-        log.info(
-            "[UPDATE] manifest candidate %d/%d failed: %s (%s)",
-            index,
-            len(candidates),
-            url,
-            outcome,
-        )
+        log.debug("[UPDATE] manifest candidate %d/%d failed: %s (%s)", index, len(candidates), url, outcome)
+        failures.append(f"{url} ({outcome})")
     if failure_info is not None:
         failure_info["all_not_found"] = bool(not_found_flags) and all(not_found_flags)
+    # Nothing resolved: NOW the per-candidate detail is the only evidence, so
+    # it is worth an INFO line each (a release build has no DEBUG).
+    for failure in failures:
+        log.info("[UPDATE] manifest candidate failed: %s", failure)
     return None, None

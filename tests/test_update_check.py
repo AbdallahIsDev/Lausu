@@ -164,11 +164,13 @@ class TestFetchRemoteManifest:
         result = fetch_remote_manifest(fake_manifest_url, http_get=fake_http_get)
         assert result is None
 
-    def test_http_404_is_info_not_warning(self, fake_manifest_url: str, caplog):
-        """A 404 (no pack release published yet) is INFO, never WARNING.
+    def test_http_404_is_debug_detail_not_warning(self, fake_manifest_url: str, caplog):
+        """A 404 is per-candidate DETAIL (DEBUG), never WARNING.
 
-        Round 12i: a release build writes INFO and up, so a DEBUG-only 404
-        left the owner with no evidence at all for "nothing to download".
+        Round 12p: the 404 fires on every start for the `latest` candidate
+        while the rolling tag serves the manifest, so an INFO line here was
+        pure noise. The caller reports the winner at INFO and re-promotes the
+        detail only when every candidate fails.
         """
 
         def fake_http_get(url, *, max_bytes=MAX_MANIFEST_BYTES):
@@ -184,14 +186,14 @@ class TestFetchRemoteManifest:
             f"404 must not warn; got: {[(r.levelname, r.message) for r in caplog.records]!r}"
         )
         assert any(
-            "[UPDATE]" in r.message and r.levelname == "INFO" for r in caplog.records
+            "[UPDATE]" in r.message and r.levelname == "DEBUG" for r in caplog.records
         ), (
-            f"expected INFO-level UPDATE record; got: {[(r.levelname, r.message) for r in caplog.records]!r}"
+            f"expected DEBUG-level UPDATE record; got: {[(r.levelname, r.message) for r in caplog.records]!r}"
         )
         assert "Traceback" not in caplog.text
 
-    def test_http_error_404_object_is_info(self, fake_manifest_url: str, caplog):
-        """The real ``urllib.error.HTTPError`` (``.code == 404``) also maps to INFO."""
+    def test_http_error_404_object_is_debug(self, fake_manifest_url: str, caplog):
+        """The real ``urllib.error.HTTPError`` (``.code == 404``) also maps to DEBUG."""
         import urllib.error
 
         def fake_http_get(url, *, max_bytes=MAX_MANIFEST_BYTES):
