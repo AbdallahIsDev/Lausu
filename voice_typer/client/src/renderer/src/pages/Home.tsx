@@ -53,6 +53,7 @@ import { t } from "@/i18n/i18n";
 import { useThemePalette } from "@/lib/theme-palette";
 import { formatDevice, formatModel } from "@/lib/utils/configDisplay";
 import { isNoModelSelected } from "@/lib/utils/models";
+import { useHistoryTextFetcher } from "@/pages/history/hooks/useHistoryTextFetcher";
 import { HOTKEY_DEFAULT } from "@/pages/onboarding/lib/constants";
 import { useAppStore } from "@/stores/appStore";
 import type { LausuConfig } from "@/types/config";
@@ -83,6 +84,11 @@ export default function Home() {
 	// instead of receiving it as an `onNavigate` prop from App.tsx.
 	const { navigate } = useNavigation();
 	const { call } = usePython();
+	// Same modal, same data as the History page: without these the
+	// viewer only has the truncated list text and the
+	// Final/Original/Compare control never renders.
+	const { handleFetchFullText, handleFetchFullRecord } =
+		useHistoryTextFetcher(call);
 
 	// Ref mirrors of `call` / `markUpdated` so the mount-load effect
 	// keeps `[]` deps. Both are useCallback-stable in production, but
@@ -677,6 +683,8 @@ export default function Home() {
 						title={t("home.recentActivity")}
 						showViewAll
 						onViewAll={handleViewAllHistory}
+						onFetchFullText={handleFetchFullText}
+						onFetchFullRecord={handleFetchFullRecord}
 					/>
 				)}
 			</Skeleton>

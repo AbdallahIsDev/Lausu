@@ -15,11 +15,8 @@ import { showUndoableToast } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
 import type { HistoryRecord, TranscriptionTextData } from "@/types/ipc";
 
-import {
-	forgetHistoryText,
-	peekHistoryText,
-	writeHistoryText,
-} from "./useHistoryCache";
+import { forgetHistoryText } from "./useHistoryCache";
+import { useHistoryTextFetcher } from "./useHistoryTextFetcher";
 
 export interface UseHistoryRecordActionsOptions {
 	/** The Python bridge call (from usePython). */
@@ -119,50 +116,9 @@ export function useHistoryRecordActions({
 		[call, setRecords],
 	);
 
-	// Full-record fetch for the transcript modal. Cache-first: the hover
-	// prefetch already stores BOTH versions (see `prefetchHistoryTexts`),
-	// so opening a row normally resolves without any IPC round-trip. A
-	// miss (direct navigation, prefetch still in flight, evicted entry)
-	// falls back to the single-row call and writes through.
-	const handleFetchFullRecord = useCallback(
-		async (id: number) => {
-			const cached = peekHistoryText(id);
-			if (cached) {
-				return {
-					id,
-					text: cached.text,
-					original_text: cached.original_text,
-				} satisfies TranscriptionTextData;
-			}
-			try {
-				const full = await call<TranscriptionTextData>(
-					"get_transcription_text",
-					{
-						id,
-					},
-				);
-				if (full) {
-					writeHistoryText(id, {
-						text: typeof full.text === "string" ? full.text : "",
-						original_text:
-							typeof full.original_text === "string"
-								? full.original_text
-								: undefined,
-					});
-				}
-				return full;
-			} catch {
-				return null;
-			}
-		},
-		[call],
-	);
-
-	const handleFetchFullText = useCallback(
-		async (id: number): Promise<string | null> =>
-			(await handleFetchFullRecord(id))?.text ?? null,
-		[handleFetchFullRecord],
-	);
+	// Shared with the Home page so both entry points load the same payload.
+	const { handleFetchFullText, handleFetchFullRecord } =
+		useHistoryTextFetcher(call);
 
 	return {
 		handleDelete,
