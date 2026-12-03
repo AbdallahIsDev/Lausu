@@ -1300,3 +1300,93 @@ fn test_is_worker_duplicate_exit_matches_both_spellings() {
         "shutdown sentinel must NOT classify as duplicate"
     );
 }
+
+/// The allowlist is a whitelist, not a copy of the host environment.
+///
+/// 12o added APPDATA / LOCALAPPDATA / HF_HOME so the child resolves the same
+/// user-data and model-cache roots as the host. That is exactly the kind of
+/// edit that can quietly turn into "forward everything", so this pins the
+/// negative: credentials and unrelated host variables must NOT cross
+/// `env_clear()`.
+#[test]
+fn test_passthrough_env_allowlist_does_not_leak_other_host_vars() {
+    let canaries = [
+        "VOICE_TYPER_TEST_SECRET_TOKEN",
+        "OPENAI_API_KEY",
+        "AWS_SECRET_ACCESS_KEY",
+        "GITHUB_TOKEN",
+        "DEEPGRAM_API_KEY",
+        "ANTHROPIC_API_KEY",
+    ];
+    let previous: Vec<_> = canaries
+        .iter()
+        .map(|name| (*name, std::env::var_os(name)))
+        .collect();
+    for name in canaries {
+        std::env::set_var(name, "canary-value");
+    }
+
+    let envs = passthrough_env_allowlist();
+
+    for name in canaries {
+        assert!(
+            !envs.iter().any(|(key, _)| key == name),
+            "{name} leaked across the env_clear boundary"
+        );
+    }
+
+    for (name, value) in previous {
+        if let Some(value) = value {
+            std::env::set_var(name, value);
+        } else {
+            std::env::remove_var(name);
+        }
+    }
+}
+
+/// Every forwarded name must come from the documented set (or the `LC_*`
+/// locale family). A new name here is a deliberate decision, not an accident.
+#[test]
+fn test_passthrough_env_allowlist_only_forwards_documented_names() {
+    const DOCUMENTED: &[&str] = &[
+        "PATH",
+        "USER",
+        "LANG",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "HF_HOME",
+        "FORCE_COLOR",
+        "NO_COLOR",
+        "VOICE_TYPER_LOG_JSON",
+        "HOME",
+        "USERPROFILE",
+        "USERNAME",
+        "SYSTEMROOT",
+        "XPC_SERVICE_NAME",
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR",
+        "XDG_DATA_HOME",
+        "XDG_CONFIG_HOME",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "XDG_SESSION_TYPE",
+        "XDG_CURRENT_DESKTOP",
+    ];
+
+    let envs = passthrough_env_allowlist();
+    let unexpected: Vec<String> = envs
+        .iter()
+        .filter_map(|(key, _)| key.to_str())
+        .filter(|key| !key.starts_with("LC_"))
+        .filter(|key| !DOCUMENTED.contains(key))
+        .map(str::to_string)
+        .collect();
+
+    assert!(
+        unexpected.is_empty(),
+        "undocumented variables crossed the env boundary: {unexpected:?}"
+    );
+}

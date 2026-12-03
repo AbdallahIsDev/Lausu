@@ -90,15 +90,10 @@ pub(crate) fn worker_handshake_is_current(state: &WorkerState) -> bool {
 }
 
 pub(crate) fn clear_worker_handshake_for_generation(state: &WorkerState, generation: u64) -> bool {
-    if state
+    state
         .worker_handshake_generation
         .compare_exchange(generation, 0, Ordering::SeqCst, Ordering::SeqCst)
         .is_ok()
-    {
-        true
-    } else {
-        false
-    }
 }
 
 pub(crate) fn try_start_worker_exit_watcher(state: &WorkerState) -> bool {
