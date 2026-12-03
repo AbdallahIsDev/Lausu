@@ -44,6 +44,28 @@ behavior unchanged.
   Older backups are pruned only after the newest snapshot verifies and the
   migration commits. Legacy root-level `.bak*` files move into `db/backup`
   without overwriting; live `history.db`, `-wal`, and `-shm` stay in place.
+- Files in `db/backup` are complete history snapshots made before a schema
+  migration, plus any older legacy `.bak` files and matching SQLite sidecars.
+  A verified pre-migration snapshot contains the full history, not just rows
+  changed by that migration.
+
+### How to restore a pre-migration history backup by hand
+
+1. Close Lausu before touching the database files.
+2. Pick the `.bak` snapshot and copy it to a staging location. Keep the
+   original in `db/backup` unchanged. First copy the current `history.db` and
+   any `history.db-wal` / `history.db-shm` files to a separate safety folder.
+3. A matching `-wal` file contains persistent database changes: copy it only
+   with the exact snapshot it belongs to, never with another database. The
+   `-shm` file is a temporary WAL index; keep any original in the safety
+   folder, but let SQLite recreate the active one. Move any live
+   `history.db-wal` and `history.db-shm` out of `db` into the safety folder
+   before installing the staged snapshot; do not delete them. Verified
+   pre-migration snapshots made by SQLite's online backup normally stand
+   alone.
+4. Replace the active `db/history.db` with the staged copy. Keep both the
+   source backup and the safety copies; do not delete them.
+
 - **Writer connection**: WAL + NORMAL + busy_timeout 5000 + secure_delete
   ON + SEC-007 0o600/0o700 on POSIX. `foreign_keys=ON` is per-connection
   best-effort. WAL PRAGMA may create `-wal`/`-shm` after the first chmod
