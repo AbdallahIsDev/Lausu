@@ -406,10 +406,13 @@ def download_parakeet_weights(
             return (True, "", None)
         else:
             # Log the integrity-check details at WARNING before
+            # ``pattern_ok`` is short on purpose: the log redactor masks any
+            # bare 20+ char ``word=`` key, and the old 20-char name printed as
+            # ``***`` so the field name vanished from the diagnostic.
             log.warning(
                 "[ASR_SETUP] Cached model failed integrity check, re-downloading "
                 "(details: failed_file=%s expected_hash=%s actual_hash=%s "
-                "allow_pattern_matched=%s)",
+                "pattern_ok=%s)",
                 cached_details.get("failed_file"),
                 (cached_details.get("expected_hash") or "")[:16],
                 (cached_details.get("actual_hash") or "")[:16],
@@ -528,7 +531,7 @@ def download_parakeet_weights(
         log.error(
             "[ASR_SETUP] Model integrity check failed after download "
             "(details: failed_file=%s expected_hash=%s actual_hash=%s "
-            "allow_pattern_matched=%s)",
+            "pattern_ok=%s)",
             post_details.get("failed_file"),
             (post_details.get("expected_hash") or "")[:16],
             (post_details.get("actual_hash") or "")[:16],

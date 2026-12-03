@@ -36,6 +36,62 @@ def test_startup_summary_keeps_only_allowlisted_device_backend_and_timings() -> 
     assert "private test fixture content" not in summary
 
 
+def test_current_build_startup_lines_are_recognised() -> None:
+    """Real shapes from the shipped runtime (2026-12-03 log), text stripped.
+
+    This build prints NO ``ggml_vulkan: Using device:`` and NO
+    ``load_tensors: offloaded`` line at its default verbosity, so the old
+    allowlist produced "no allowlisted fields" on every start.
+    """
+    output = "\n".join(
+        [
+            "0.00.465.468 I cmn  common_param: common_params_print_info: verbosity = 3",
+            "0.00.484.893 I srv    load_model: loading model 'X.gguf'",
+            "0.03.437.722 W resolve_fused_ops: layer 3 is assigned to device Vulkan0 "
+            "but Flash Attention over K/V rows is assigned to device CPU (usually due to missing support)",
+            "0.03.437.728 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled",
+            "0.03.616.596 I srv  server_run_i: model loaded",
+            "6.16.201.358 I slot print_timing: id  0 | task 0 | n_gen =    597, tg = 198.46 t/s, tg_3s = 198.79 t/s",
+            "6.17.091.471 I slot print_timing: id  0 | task 0 | prompt eval time =     204.91 ms /  1063 tokens "
+            "(    0.19 ms per token,  5187.74 tokens per second)",
+            "6.17.091.478 I slot print_timing: id  0 | task 0 |        eval time =    3893.28 ms /   774 tokens "
+            "(    5.04 ms per token,   198.55 tokens per second)",
+        ]
+    )
+
+    summary = summarize_llama_startup_output(output)
+
+    assert "device=Vulkan0" in summary
+    assert "backend=vulkan" in summary
+    assert "gpu_layer_refs=1" in summary
+    assert "fa=disabled" in summary
+    assert "prompt_eval_tok_s=5187.74" in summary
+    assert "eval_tok_s=198.55" in summary
+    assert "no allowlisted fields" not in summary
+
+
+def test_current_build_cpu_only_run_is_reported_as_cpu() -> None:
+    output = "0.03.437.722 W resolve_fused_ops: layer 0 is assigned to device CPU"
+    assert summarize_llama_startup_output(output) == "device=CPU"
+
+
+def test_current_build_summary_never_carries_line_text() -> None:
+    output = "\n".join(
+        [
+            "0.03.437.722 W resolve_fused_ops: layer 3 is assigned to device Vulkan0 but Flash Attention "
+            "over K/V rows is assigned to device CPU (usually due to missing support)",
+            '0.04.000.000 I slot update: "prompt": "private test fixture content"',
+            '0.04.100.000 I srv  log: model answered "private completion content"',
+        ]
+    )
+
+    summary = summarize_llama_startup_output(output)
+
+    assert "private test fixture content" not in summary
+    assert "private completion content" not in summary
+    assert summary.startswith("device=Vulkan0")
+
+
 def test_service_logs_one_safe_startup_summary_per_runtime_start(
     monkeypatch: Any,
     tmp_path: Path,

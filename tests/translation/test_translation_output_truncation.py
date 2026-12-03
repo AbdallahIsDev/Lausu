@@ -87,6 +87,7 @@ def _answer(
     *,
     truncated: bool = False,
     usage: dict[str, int] | None = None,
+    timings: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "choices": [{"message": {"content": content}, "finish_reason": "length" if truncated else "stop"}]
@@ -95,6 +96,8 @@ def _answer(
         payload["usage"] = {"output_tokens": chunking.MAX_OUTPUT_TOKENS}
     if usage is not None:
         payload["usage"] = usage
+    if timings is not None:
+        payload["timings"] = timings
     return payload
 
 
@@ -177,7 +180,9 @@ def test_translation_metrics_log_counts_only_and_http_token_usage(
     assert "[TRANSLATE] group=1/1" in caplog.text
     assert "prompt_tokens=23 generated_tokens=4" in caplog.text
     assert "configured_backend=" in caplog.text
-    assert "configured_gpu_layers=0" in caplog.text
+    assert "gpu_layers_cfg=0" in caplog.text
+    # The redactor must never eat a field name on this line.
+    assert "***" not in caplog.text
     assert " backend=" not in caplog.text
     assert " gpu_layers=" not in caplog.text
     assert "PRIVATE_SOURCE_SENTINEL" not in caplog.text
@@ -313,3 +318,76 @@ def test_short_legitimate_translation_is_not_rejected(monkeypatch: pytest.Monkey
     calls, _payloads = _patch(monkeypatch, tmp_path, [_answer("OK")])
     assert svc.translate_text("نص قصير.", _config(), "en", "ar") == "OK"
     assert len(calls) == 1
+
+
+def test_server_timings_split_generation_from_prompt_speed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """``timings.predicted_per_second`` reaches BOTH the per-group and summary lines.
+
+    Round 12p: our blended ``tok/s`` divides by total request time, so a fast
+    prompt pass flatters the generation number. The server's own split is the
+    honest source, and it must be visible without DEBUG.
+    """
+    translated = "TRANSLATED_OK."
+    _patch(
+        monkeypatch,
+        tmp_path,
+        [
+            _answer(
+                translated,
+                usage={"prompt_tokens": 1063, "completion_tokens": 774},
+                timings={"prompt_per_second": 5187.74, "predicted_per_second": 198.55},
+            )
+        ],
+    )
+    caplog.set_level("DEBUG", logger=svc.log.name)
+
+    assert svc.translate_text("PRIVATE_SOURCE_SENTINEL.", _config(), "en", "ar") == translated
+
+    debug_lines = [line for line in caplog.text.splitlines() if "[TRANSLATE] group=" in line]
+    assert debug_lines
+    assert "gen_tok_s=198.6" in debug_lines[0] or "gen_tok_s=198.5" in debug_lines[0]
+    assert "prompt_tok_s=5187.7" in debug_lines[0]
+
+    info_lines = [line for line in caplog.text.splitlines() if "[TRANSLATE] done:" in line]
+    assert info_lines
+    assert "gen_tok_s=198.5" in info_lines[0] or "gen_tok_s=198.6" in info_lines[0]
+    assert "prompt_tok_s=5187.7" in info_lines[0]
+    assert "***" not in caplog.text
+    assert "PRIVATE_SOURCE_SENTINEL" not in caplog.text
+
+
+def test_absent_server_timings_log_none_not_a_guess(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _patch(monkeypatch, tmp_path, [_answer("TRANSLATED_OK.", usage={"prompt_tokens": 10, "completion_tokens": 3})])
+    caplog.set_level("DEBUG", logger=svc.log.name)
+
+    svc.translate_text("PRIVATE_SOURCE_SENTINEL.", _config(), "en", "ar")
+
+    assert "gen_tok_s=none" in caplog.text
+    assert "prompt_tok_s=none" in caplog.text
+
+
+def test_bogus_server_timings_are_ignored(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A boolean or negative rate must never be printed as a number."""
+    _patch(
+        monkeypatch,
+        tmp_path,
+        [
+            _answer(
+                "TRANSLATED_OK.",
+                usage={"prompt_tokens": 10, "completion_tokens": 3},
+                timings={"prompt_per_second": True, "predicted_per_second": -5.0},
+            )
+        ],
+    )
+    caplog.set_level("DEBUG", logger=svc.log.name)
+
+    svc.translate_text("PRIVATE_SOURCE_SENTINEL.", _config(), "en", "ar")
+
+    assert "gen_tok_s=none" in caplog.text
+    assert "prompt_tok_s=none" in caplog.text

@@ -92,6 +92,26 @@ def _nonnegative_token_count(value: object) -> int | None:
     return value
 
 
+def _nonnegative_rate(value: object) -> float | None:
+    """Accept a real non-negative per-second rate from the server ``timings``.
+
+    llama.cpp reports ``prompt_per_second`` / ``predicted_per_second`` there;
+    a missing object (older builds) or a malformed value answers ``None`` so
+    the log prints ``none`` instead of a fabricated number.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    rate = float(value)
+    if rate < 0 or rate != rate:  # NaN-safe
+        return None
+    return rate
+
+
+def _fmt_rate(value: float | None) -> str:
+    """Format an optional rate for a log line without inventing a number."""
+    return "none" if value is None else f"{value:.1f}"
+
+
 class TranslationError(RuntimeError):
     """Raised when the translation runtime or model cannot be used."""
 
@@ -124,6 +144,11 @@ class _CompletionResult:
     prompt_tokens: int
     generated_tokens: int
     token_source: str
+    # The server's own split rates, when the build reports them. Kept apart
+    # from our blended ``tok/s`` so a fast prompt pass cannot flatter the
+    # generation speed.
+    prompt_tok_s: float | None = None
+    gen_tok_s: float | None = None
 
 
 @dataclass
@@ -136,6 +161,9 @@ class _TranslationMetrics:
     request_ms: float = 0.0
     queue_wait_ms: float = 0.0
     configured_backend: str = "unknown"
+    # Last server-reported split rates (None when the build omits ``timings``).
+    prompt_tok_s: float | None = None
+    gen_tok_s: float | None = None
     attempts_by_group: dict[str, int] = field(default_factory=dict)
 
     def next_attempt(self, group: str) -> int:
@@ -373,19 +401,29 @@ class TranslationService:
         queue_wait_ms: float,
         request_ms: float,
         outcome: str,
+        *,
+        prompt_tok_s: float | None = None,
+        gen_tok_s: float | None = None,
     ) -> None:
         metrics.requests += 1
         metrics.prompt_tokens += prompt_tokens
+        if prompt_tok_s is not None:
+            metrics.prompt_tok_s = prompt_tok_s
+        if gen_tok_s is not None:
+            metrics.gen_tok_s = gen_tok_s
         metrics.generated_tokens += generated_tokens
         metrics.queue_wait_ms += queue_wait_ms
         metrics.request_ms += request_ms
         metrics.configured_backend = self.runtime_variant if self.runtime_variant in {"cpu", "vulkan"} else "unknown"
         attempt = metrics.next_attempt(group)
         token_rate = generated_tokens / (request_ms / 1000) if request_ms > 0 else 0.0
+        # ``gpu_layers_cfg`` is deliberately short: the log redactor masks any
+        # bare 20+ char ``word=`` key as a secret, so the longer name printed
+        # as ``***=99`` and the field name disappeared from the line.
         log.debug(
             "[TRANSLATE] group=%s/%d attempt=%d queue_wait_ms=%.0f prompt_tokens=%d "
-            "generated_tokens=%d request_ms=%.0f tok/s=%.1f configured_backend=%s configured_gpu_layers=%s "
-            "token_source=%s outcome=%s",
+            "generated_tokens=%d request_ms=%.0f tok/s=%.1f configured_backend=%s gpu_layers_cfg=%s "
+            "gen_tok_s=%s prompt_tok_s=%s token_source=%s outcome=%s",
             group,
             metrics.groups,
             attempt,
@@ -396,6 +434,8 @@ class TranslationService:
             token_rate,
             metrics.configured_backend,
             "99" if self.gpu_enabled else "0",
+            _fmt_rate(gen_tok_s),
+            _fmt_rate(prompt_tok_s),
             token_source,
             outcome,
         )
@@ -467,6 +507,8 @@ class TranslationService:
                 queue_wait_ms,
                 request_ms,
                 "answered",
+                prompt_tok_s=result.prompt_tok_s,
+                gen_tok_s=result.gen_tok_s,
             )
             return result.text
 
@@ -521,6 +563,12 @@ class TranslationService:
         generated_tokens = None
         if isinstance(usage, dict):
             generated_tokens = usage.get("completion_tokens", usage.get("output_tokens"))
+        # llama.cpp reports its own split of prompt vs generation speed in
+        # ``timings``. Reading it keeps the generation rate honest: our blended
+        # ``tok/s`` divides by total request time, which includes the prompt.
+        timings = body.get("timings")
+        prompt_tok_s = _nonnegative_rate(timings.get("prompt_per_second")) if isinstance(timings, dict) else None
+        gen_tok_s = _nonnegative_rate(timings.get("predicted_per_second")) if isinstance(timings, dict) else None
         http_prompt_tokens = _nonnegative_token_count(prompt_tokens)
         http_generated_tokens = _nonnegative_token_count(generated_tokens)
         prompt_from_http = http_prompt_tokens is not None
@@ -547,7 +595,14 @@ class TranslationService:
                 token_source=token_source,
             )
         note_use()
-        return _CompletionResult(content.strip(), resolved_prompt_tokens, resolved_generated_tokens, token_source)
+        return _CompletionResult(
+            content.strip(),
+            resolved_prompt_tokens,
+            resolved_generated_tokens,
+            token_source,
+            prompt_tok_s=prompt_tok_s,
+            gen_tok_s=gen_tok_s,
+        )
 
     def ensure_runtime(self) -> None:
         """Start (or reuse) the single model process without translating."""
@@ -696,7 +751,8 @@ class TranslationService:
         token_rate = metrics.generated_tokens / total_seconds if total_seconds > 0 else 0.0
         log.info(
             "[TRANSLATE] done: in=%d out=%d chars, groups=%d retries=%d total=%.1fs "
-            "configured_backend=%s configured_gpu_layers=%s prompt_tokens=%d generated_tokens=%d tok/s=%.1f outcome=%s",
+            "configured_backend=%s gpu_layers_cfg=%s gen_tok_s=%s prompt_tok_s=%s "
+            "prompt_tokens=%d generated_tokens=%d tok/s=%.1f outcome=%s",
             input_chars,
             output_chars,
             metrics.groups,
@@ -704,6 +760,8 @@ class TranslationService:
             total_seconds,
             metrics.configured_backend,
             "99" if self.gpu_enabled else "0",
+            _fmt_rate(metrics.gen_tok_s),
+            _fmt_rate(metrics.prompt_tok_s),
             metrics.prompt_tokens,
             metrics.generated_tokens,
             token_rate,
