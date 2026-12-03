@@ -57,6 +57,8 @@ export const PostProcessingSettingsSection = memo(
 			updateConfig({ translation_target_language: v === "same" ? "" : v });
 		const handleTranslationGpuChange = (checked: boolean) =>
 			updateConfig({ translation_gpu_enabled: checked });
+		const handleIncrementalTranslationChange = (checked: boolean) =>
+			updateConfig({ incremental_translation_enabled: checked });
 
 		//section-level visibility check for the Post-Processing section.
 		// The title constant feeds BOTH the `<SettingsSection title>` prop
@@ -210,6 +212,23 @@ export const PostProcessingSettingsSection = memo(
 									checked={cfg.translation_gpu_enabled ?? true}
 									onCheckedChange={handleTranslationGpuChange}
 									aria-label={t("settings.translationGpu")}
+								/>
+							</SettingRow>
+						)}
+
+						{isVisible(
+							t("settings.incrementalTranslation"),
+							t("settings.incrementalTranslationInfo"),
+							postProcessingTitle,
+						) && (
+							<SettingRow
+								label={t("settings.incrementalTranslation")}
+								info={t("settings.incrementalTranslationInfo")}
+							>
+								<Switch
+									checked={cfg.incremental_translation_enabled ?? false}
+									onCheckedChange={handleIncrementalTranslationChange}
+									aria-label={t("settings.incrementalTranslation")}
 								/>
 							</SettingRow>
 						)}

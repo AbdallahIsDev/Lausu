@@ -1342,7 +1342,9 @@
 		"privacyConsentTitle": "الخصوصية والموافقة",
 		"privacyConsentDescription": "معالجة البيانات والموافقة السحابية والاستعادة.",
 		"bubbleSettings": "الفقاعة",
-		"bubbleSettingsDescription": "اختر متى تظهر الفقاعة العائمة."
+		"bubbleSettingsDescription": "اختر متى تظهر الفقاعة العائمة.",
+		"incrementalTranslation": "الترجمة المباشرة",
+		"incrementalTranslationInfo": "يترجم النص في الخلفية أثناء تحدثك، ليصل الناتج النهائي أسرع. ميزة تجريبية."
 	},
 	"plugins": {
 		"title": "الإضافات",

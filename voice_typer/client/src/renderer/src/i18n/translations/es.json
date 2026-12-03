@@ -1342,7 +1342,9 @@
 		"privacyConsentTitle": "Privacidad y consentimiento",
 		"privacyConsentDescription": "Gestión de datos, consentimiento en la nube y recuperación.",
 		"bubbleSettings": "Burbuja",
-		"bubbleSettingsDescription": "Elige cuándo aparece la burbuja flotante."
+		"bubbleSettingsDescription": "Elige cuándo aparece la burbuja flotante.",
+		"incrementalTranslation": "Traducción en vivo",
+		"incrementalTranslationInfo": "Traduce tu texto en segundo plano mientras hablas, para que el resultado final llegue antes. Experimental."
 	},
 	"plugins": {
 		"title": "Plugins",

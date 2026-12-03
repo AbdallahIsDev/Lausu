@@ -70,6 +70,11 @@ class _ConfigSchema:
     # The bundled llama.cpp Vulkan runtime needs no CUDA bundle. Off means
     # explicit CPU inference on the same GGUF.
     translation_gpu_enabled: bool = True
+    # Incremental ("live") translation: translate stable sentences in the
+    # background WHILE the user speaks, then reuse them at stop. Nothing is
+    # shown or delivered before the stop trigger (C-TRANS-1). Default OFF and
+    # experimental: the owner evaluates it before deciding a default.
+    incremental_translation_enabled: bool = False
     # Advanced overrides for a locally installed runtime/model. Empty means
     # resolve from the app data dir or the LAUSU_TRANSLATION_* env vars.
     translation_model_path: str = ""

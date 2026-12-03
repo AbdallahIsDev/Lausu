@@ -162,6 +162,9 @@ IPC_CONFIG_ALLOWLIST: dict[str, FieldSpec] = {
     "translation_target_language": (str, _make_enum_validator(_ALLOWED_TRANSLATION_TARGETS)),
     "translation_glossary": (str, _make_str_validator(max_len=4000)),
     "translation_gpu_enabled": (bool, _bool_validator),
+    # Experimental background translation; rides on set_config like its
+    # neighbours (no new IPC command).
+    "incremental_translation_enabled": (bool, _bool_validator),
     "translation_model_path": (str, _VALIDATOR_LOCAL_DIR),
     "translation_runtime_path": (str, _VALIDATOR_LOCAL_DIR),
     # ADR-0031: the native runner advertises cpu/vulkan/cuda; `cuda` is

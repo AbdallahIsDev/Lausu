@@ -832,7 +832,9 @@
 		"privacyConsentTitle": "Confidentialité et consentement",
 		"privacyConsentDescription": "Gestion des données, consentement cloud et récupération.",
 		"bubbleSettings": "Bulle",
-		"bubbleSettingsDescription": "Choisissez quand la bulle flottante apparaît."
+		"bubbleSettingsDescription": "Choisissez quand la bulle flottante apparaît.",
+		"incrementalTranslation": "Traduction en direct",
+		"incrementalTranslationInfo": "Traduit votre texte en arrière-plan pendant que vous parlez, pour que le résultat final arrive plus vite. Expérimental."
 	},
 	"plugins": {
 		"title": "Plugins",

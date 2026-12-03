@@ -1342,7 +1342,9 @@
 		"privacyConsentTitle": "Datenschutz & Einwilligung",
 		"privacyConsentDescription": "Datenverarbeitung, Cloud-Einwilligung und Wiederherstellung.",
 		"bubbleSettings": "Blase",
-		"bubbleSettingsDescription": "Wählen Sie, wann die schwebende Blase erscheint."
+		"bubbleSettingsDescription": "Wählen Sie, wann die schwebende Blase erscheint.",
+		"incrementalTranslation": "Live-Übersetzung",
+		"incrementalTranslationInfo": "Übersetzt deinen Text im Hintergrund, während du sprichst, damit das Endergebnis schneller ankommt. Experimentell."
 	},
 	"plugins": {
 		"title": "Plugins",

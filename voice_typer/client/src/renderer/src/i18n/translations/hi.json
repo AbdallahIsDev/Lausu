@@ -1342,7 +1342,9 @@
 		"privacyConsentTitle": "गोपनीयता और सहमति",
 		"privacyConsentDescription": "डेटा हैंडलिंग, क्लाउड सहमति और रिकवरी।",
 		"bubbleSettings": "बबल",
-		"bubbleSettingsDescription": "चुनें कि फ़्लोटिंग बबल कब दिखे।"
+		"bubbleSettingsDescription": "चुनें कि फ़्लोटिंग बबल कब दिखे।",
+		"incrementalTranslation": "लाइव अनुवाद",
+		"incrementalTranslationInfo": "आपके बोलते समय पृष्ठभूमि में पाठ का अनुवाद करता है, ताकि अंतिम परिणाम जल्दी मिले। प्रयोगात्मक।"
 	},
 	"plugins": {
 		"title": "प्लगइन",

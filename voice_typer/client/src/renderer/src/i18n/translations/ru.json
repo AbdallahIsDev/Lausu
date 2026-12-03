@@ -1342,7 +1342,9 @@
 		"privacyConsentTitle": "Конфиденциальность и согласие",
 		"privacyConsentDescription": "Обработка данных, облачное согласие и восстановление.",
 		"bubbleSettings": "Панель",
-		"bubbleSettingsDescription": "Выберите, когда появляется плавающая панель."
+		"bubbleSettingsDescription": "Выберите, когда появляется плавающая панель.",
+		"incrementalTranslation": "Перевод на лету",
+		"incrementalTranslationInfo": "Переводит текст в фоне, пока вы говорите, чтобы итог приходил быстрее. Экспериментально."
 	},
 	"plugins": {
 		"title": "Плагины",

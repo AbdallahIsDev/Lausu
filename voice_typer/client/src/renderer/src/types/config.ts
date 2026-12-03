@@ -167,6 +167,9 @@ export interface LausuConfig {
 	translation_target_language?: string;
 	translation_glossary?: string;
 	translation_gpu_enabled?: boolean;
+	/** Experimental: translate stable sentences in the background while the
+	 *  user speaks and reuse them at stop. Never shows text before stop. */
+	incremental_translation_enabled?: boolean;
 	translation_model_path?: string;
 	translation_runtime_path?: string;
 	device: "cpu" | "vulkan" | "cuda";

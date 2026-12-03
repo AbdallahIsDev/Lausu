@@ -1347,7 +1347,9 @@
 		"privacyConsentTitle": "Privacy & Consent",
 		"privacyConsentDescription": "Data handling, cloud consent and recovery.",
 		"bubbleSettings": "Bubble",
-		"bubbleSettingsDescription": "Choose when the floating bubble appears."
+		"bubbleSettingsDescription": "Choose when the floating bubble appears.",
+		"incrementalTranslation": "Live translation",
+		"incrementalTranslationInfo": "Translates your text in the background while you speak, so the final result arrives faster. Experimental."
 	},
 	"plugins": {
 		"title": "Plugins",

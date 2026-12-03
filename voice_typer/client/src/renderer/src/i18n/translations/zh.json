@@ -1342,7 +1342,9 @@
 		"privacyConsentTitle": "隐私与同意",
 		"privacyConsentDescription": "数据处理、云端同意与恢复。",
 		"bubbleSettings": "气泡",
-		"bubbleSettingsDescription": "选择浮动气泡何时出现。"
+		"bubbleSettingsDescription": "选择浮动气泡何时出现。",
+		"incrementalTranslation": "实时翻译",
+		"incrementalTranslationInfo": "在你说话时于后台翻译文本，让最终结果更快送达。实验性功能。"
 	},
 	"plugins": {
 		"title": "插件",
