@@ -48,6 +48,7 @@ from voice_typer.server.translation.chunking import (
 )
 from voice_typer.server.translation.preservation import protect_spans, restore_spans
 from voice_typer.server.translation.prompt import build_user_prompt, needs_translation
+from voice_typer.server.translation.runtime_diagnostics import summarize_llama_startup_log
 from voice_typer.server.tts.runtime_server import RuntimeServer, RuntimeSpec
 
 log = logging.getLogger(__name__)
@@ -342,7 +343,12 @@ class TranslationService:
                 # A CPU build must never receive GPU-only flags.
                 self.gpu_enabled = self._gpu_requested and candidate.variant != "cpu"
                 try:
-                    runtime = RuntimeServer.start(self._spec(), timeout_s=180.0)
+                    spec = self._spec()
+                    runtime = RuntimeServer.start(spec, timeout_s=180.0)
+                    log.info(
+                        "[TRANSLATE] server startup: %s",
+                        summarize_llama_startup_log(spec.log_path),
+                    )
                     self._runtime = runtime
                     return runtime
                 except Exception as exc:
