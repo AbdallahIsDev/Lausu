@@ -296,6 +296,11 @@ def test_no_legacy_freeze_flags_or_shim_strip() -> None:
     assert not failures, "retired freeze flag still present:\n" + "\n".join(failures)
 
 
+# The scan walks every text file in the repo (6.5k files, ~40 s warm on
+# this machine) and the global 60 s cap kills an xdist worker under
+# parallel load, which the gate then reports as a crash. Raising the cap
+# for THIS test only keeps the same assertion and the same coverage.
+@pytest.mark.timeout(300)
 def test_no_legacy_terms_outside_allowlist() -> None:
     """Strict: a term outside the four allowed places fails the gate."""
     failures: list[str] = []

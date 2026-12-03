@@ -186,9 +186,11 @@ recording start only — never at app start — and never triggers a model
 download. Browser plugins stay lazy-load; they were deliberately not given a
 second warm-up hook.
 
-**(c) Live per-chunk translation DURING recording is NOT shipped.** It remains a
-proposal pending an owner decision. Nothing in this note authorizes live
-partial text or a second translator runtime.
+**(c) Live per-chunk translation DURING recording is approved as an opt-in
+setting, default OFF (owner decision 2026-12-04).** The feature translates
+stable sentences in the background and reuses them at stop; it NEVER shows or
+delivers text before the stop trigger, and it still uses ONE translator
+runtime, serially. Design: `docs/design/incremental-translation.md`.
 
 ## 11. Dated implementation note (2026-11-27) — Round 5 lifecycle unification
 

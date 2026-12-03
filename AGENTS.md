@@ -1750,6 +1750,8 @@ Rationale: Live text distracts while dictating; end-only delivery keeps backends
 Applies to: All agents, all modes, all sub-agents.
 ```
 
+Hidden background translation that is never shown or delivered before stop is allowed (opt-in `incremental_translation_enabled`, default OFF): C-TRANS-1 forbids surfacing and delivering, not translating.
+
 ```
 C-TRANS-2
 Rule: Do NOT persist a delivery-only formatting difference. Separators, casing or spacing that exist so the pasted text reads correctly in the focused field are computed at paste time and applied ONLY to the clipboard copy + paste keystroke; the history row, crash-recovery entry, `_last_transcription` and the `transcription_final` payload keep the decoded text byte-identical.
