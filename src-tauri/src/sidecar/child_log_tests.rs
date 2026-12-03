@@ -14,8 +14,8 @@
 )]
 
 use super::{
-    ChildStream, MAX_TEE_LINE_BYTES, WORKER_STDERR_TAIL_LINES, append_redacted_worker_stderr,
-    cap_line, format_tee_line, should_tee, tee_line_to,
+    append_redacted_worker_stderr, cap_line, format_tee_line, should_tee, tee_line_to, ChildStream,
+    MAX_TEE_LINE_BYTES, WORKER_STDERR_TAIL_LINES,
 };
 use crate::platform::logging::RotatingFileWriter;
 use std::collections::VecDeque;

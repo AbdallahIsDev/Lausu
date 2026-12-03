@@ -1,30 +1,34 @@
 use crate::platform::worker_path::{
-    HOST_MIN_PROTO_VERSION, HOST_PROTO_VERSION, PACK_MANIFEST_FILE_NAME, PackProtoStatus,
-    WORKER_BIN_BASE_NAME, WorkerPathEnv, check_pack_manifest_for_exe, check_pack_proto,
-    pack_dir_from_env, pack_version, parse_pack_min_proto_version, worker_exe_path_from_env,
+    check_pack_manifest_for_exe, check_pack_proto, pack_dir_from_env, pack_version,
+    parse_pack_min_proto_version, worker_exe_path_from_env, PackProtoStatus, WorkerPathEnv,
+    HOST_MIN_PROTO_VERSION, HOST_PROTO_VERSION, PACK_MANIFEST_FILE_NAME, WORKER_BIN_BASE_NAME,
 };
 use crate::state::SidecarHandle;
 use crate::state::WorkerState;
-use crate::state::{SidecarState, lock as state_lock};
+use crate::state::{lock as state_lock, SidecarState};
 use crate::util::{DEV_SERVER_STARTED_TIMEOUT_MS, SERVER_STARTED_TIMEOUT_MS};
-use serde_json::{Value, json};
-use std::sync::Arc;
+use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tauri::{Emitter, Manager};
-use tauri_plugin_shell::ShellExt;
 use tauri_plugin_shell::process::{Command, CommandEvent};
+use tauri_plugin_shell::ShellExt;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
+use super::super::handle::ChildExitProbe;
 use super::dev_mode::is_dev_mode;
 use super::env_allowlist::passthrough_env_allowlist;
 use super::handshake::parse_worker_started;
 use super::handshake_loop::{
-    HandshakeLabels, read_handshake_from_command_events, read_handshake_from_stdout_lines,
-    register_kill_on_parent_exit_best_effort,
+    read_handshake_from_command_events, read_handshake_from_stdout_lines,
+    register_kill_on_parent_exit_best_effort, HandshakeLabels,
 };
 use super::initialize_worker;
-use super::worker_restart_policy::{PackIdentity, should_skip_verified_pack_restart};
+use super::worker_restart_policy::{
+    decide_worker_restart, should_request_worker_replacement_ack,
+    should_skip_verified_pack_restart, PackIdentity, WorkerRestartDecision,
+};
 
 const WORKER_REPLACEMENT_ACK_TIMEOUT_MS: u64 = 2000;
 
@@ -65,6 +69,55 @@ async fn request_worker_replacement_ack(state: &SidecarState) -> bool {
             false
         }
     }
+}
+
+async fn request_worker_replacement_ack_if_needed(
+    state: &SidecarState,
+    child_present: bool,
+    child_ready: bool,
+    identity_matches: bool,
+) -> Option<bool> {
+    if !should_request_worker_replacement_ack(child_present, child_ready, identity_matches) {
+        return None;
+    }
+    Some(request_worker_replacement_ack(state).await)
+}
+
+fn worker_child_ready_for_replacement_ack(state: &WorkerState) -> bool {
+    if !super::super::worker_supervisor::worker_handshake_is_current(state) {
+        return false;
+    }
+    let mut child_guard = state_lock(&state.child);
+    match child_guard.as_mut() {
+        None => false,
+        Some(child) => match child.try_wait_exit_status() {
+            Ok(ChildExitProbe::Exited(_)) => false,
+            Ok(ChildExitProbe::Running | ChildExitProbe::Unsupported) => true,
+            Err(error) => {
+                log::debug!(
+                    "[WORKER-INIT] child liveness probe failed before ACK: {}",
+                    error
+                );
+                true
+            }
+        },
+    }
+}
+
+async fn worker_restart_decision(
+    sidecar_state: &SidecarState,
+    child_present: bool,
+    child_ready: bool,
+    identity_matches: bool,
+) -> WorkerRestartDecision {
+    let ack_succeeded = request_worker_replacement_ack_if_needed(
+        sidecar_state,
+        child_present,
+        child_ready,
+        identity_matches,
+    )
+    .await;
+    decide_worker_restart(child_present, child_ready, identity_matches, ack_succeeded)
 }
 
 /// Exit code the worker (`python -m voice_typer.worker` in dev, the
@@ -478,9 +531,8 @@ fn worker_binary_present() -> bool {
 }
 
 pub(crate) async fn stop_worker_child(state: &Arc<WorkerState>) {
-    state
-        .worker_handshake_complete
-        .store(false, Ordering::SeqCst);
+    let generation = state.worker_spawn_generation.load(Ordering::SeqCst);
+    super::super::worker_supervisor::clear_worker_handshake_for_generation(state, generation);
     let taken = crate::state::lock(&state.child).take();
     if let Some(child) = taken {
         if let Err(e) = child.kill_tree().await {
@@ -519,27 +571,42 @@ async fn start_worker_if_ready_with_verified_pack(
         log::info!("[WORKER-INIT] worker (re)start already in flight: skipping duplicate");
         return;
     }
-    if verified_identity_present
+    let child_present = crate::state::lock(&state.child).is_some();
+    let child_ready = worker_child_ready_for_replacement_ack(&state);
+    let identity_matches = verified_identity_present
         && should_skip_verified_pack_restart(
-            state.worker_handshake_complete.load(Ordering::SeqCst),
+            child_ready,
             true,
-            is_dev_mode(),
             state.active_pack_identity().as_ref(),
             selected_pack_identity().as_ref(),
-        )
+        );
+    let sidecar_state = app_handle.state::<Arc<SidecarState>>();
+    match worker_restart_decision(
+        sidecar_state.inner(),
+        child_present,
+        child_ready,
+        identity_matches,
+    )
+    .await
     {
-        log::info!("[WORKER-INIT] verified pack already active: skipping replacement");
-        state.respawn_in_progress.store(false, Ordering::SeqCst);
-        return;
-    }
-    if crate::state::lock(&state.child).is_some() {
-        let sidecar_state = app_handle.state::<Arc<SidecarState>>();
-        if !request_worker_replacement_ack(sidecar_state.inner()).await {
-            log::warn!("[WORKER-INIT] replacement skipped: sidecar did not confirm the stop");
+        WorkerRestartDecision::SkipMatchingPack => {
+            log::info!("[WORKER-INIT] verified pack already active: skipping replacement");
             state.respawn_in_progress.store(false, Ordering::SeqCst);
             return;
         }
-        super::super::worker_supervisor::mark_intentional_worker_stop();
+        WorkerRestartDecision::StartCold => {
+            log::info!("[WORKER-INIT] no current worker child: starting worker without ACK");
+        }
+        WorkerRestartDecision::ReplaceBeforeHandshake => {
+            log::info!("[WORKER-INIT] replacing worker before handshake: proceeding without ACK");
+        }
+        WorkerRestartDecision::ReplaceAfterAck => {}
+        WorkerRestartDecision::ReplaceAfterAckFailure => {
+            log::warn!("[WORKER-INIT] replacement ACK failed: continuing with worker replacement");
+        }
+    }
+    if child_present {
+        super::super::worker_supervisor::mark_intentional_worker_stop(&state);
     }
     stop_worker_child(&state).await;
     if !should_start_worker(

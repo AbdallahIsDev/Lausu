@@ -50,6 +50,37 @@ fn test_passthrough_env_allowlist_includes_json_logging_opt_in() {
     std::env::remove_var("VOICE_TYPER_LOG_JSON");
 }
 
+#[test]
+fn test_passthrough_env_allowlist_preserves_temp_profile_and_cache_roots() {
+    let vars = [
+        ("APPDATA", "C:\\temp\\roaming"),
+        ("LOCALAPPDATA", "C:\\temp\\local"),
+        ("HF_HOME", "C:\\temp\\hf"),
+    ];
+    let previous: Vec<_> = vars
+        .iter()
+        .map(|(name, _)| (*name, std::env::var_os(name)))
+        .collect();
+    for (name, value) in vars {
+        std::env::set_var(name, value);
+    }
+
+    let envs = passthrough_env_allowlist();
+    for (name, expected) in vars {
+        let found = envs.iter().find(|(key, _)| key == name);
+        assert!(found.is_some(), "{name} must cross the env_clear boundary");
+        assert_eq!(found.unwrap().1.to_str(), Some(expected));
+    }
+
+    for (name, value) in previous {
+        if let Some(value) = value {
+            std::env::set_var(name, value);
+        } else {
+            std::env::remove_var(name);
+        }
+    }
+}
+
 /// The LINUX_GUI env-var allowlist must include `XDG_SESSION_TYPE`.
 /// Pre-fix: this var was missing, so the sidecar couldn't tell
 /// whether to use the X11 or Wayland platform plugin (Qt) under a
@@ -1031,7 +1062,7 @@ fn test_worker_state_new_child_is_none() {
         "WorkerState::new() must initialize child to None"
     );
     assert!(
-        !state.worker_handshake_complete.load(Ordering::SeqCst),
+        !crate::sidecar::worker_supervisor::worker_handshake_is_current(&state),
         "WorkerState::new() must not report a completed worker handshake"
     );
 }

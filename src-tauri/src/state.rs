@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Mutex, OnceLock};
 use tauri_plugin_shell::process::CommandEvent;
-use tokio::sync::{Mutex as AsyncMutex, Notify, mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex, Notify};
 use tokio_tungstenite::tungstenite::Message;
 
 // Re-exports so historical `crate::state::*` imports keep resolving
@@ -184,12 +184,16 @@ pub(crate) struct WorkerState {
     pub(crate) shutting_down: AtomicBool,
     /// Worker respawn serialization (same contract as sidecar).
     pub(crate) respawn_in_progress: AtomicBool,
-    /// Set after the child completes its startup handshake; cleared on stop/exit.
-    pub(crate) worker_handshake_complete: AtomicBool,
+    /// A worker is ready only when this equals `worker_spawn_generation`; zero means no completed handshake.
+    pub(crate) worker_handshake_generation: AtomicU64,
     /// Only one task may consume the replaceable worker exit receiver.
     pub(crate) worker_exit_watcher_started: AtomicBool,
-    /// Worker `CommandEvent` stream for terminate-polling.
-    pub(crate) child_exit_rx: AsyncMutex<Option<mpsc::Receiver<CommandEvent>>>,
+    /// Worker spawn generation carried by each replaceable exit stream.
+    pub(crate) worker_spawn_generation: AtomicU64,
+    /// Generation whose stop was explicitly requested by the host; zero means none.
+    pub(crate) intentional_stop_generation: AtomicU64,
+    /// Worker `CommandEvent` stream for terminate-polling, tagged with its child generation.
+    pub(crate) child_exit_rx: AsyncMutex<Option<(u64, mpsc::Receiver<CommandEvent>)>>,
     /// Latest worker heartbeat handle (abort to avoid leak on reconnect).
     #[allow(dead_code)] // wired when the worker supervisor is managed (pending)
     pub(crate) heartbeat_handle: AsyncMutex<Option<tauri::async_runtime::JoinHandle<()>>>,
@@ -208,7 +212,7 @@ pub(crate) struct WorkerState {
     /// newer one lands while the handshake is in flight.
     pub(crate) active_pack_version: Mutex<Option<String>>,
     /// Manifest identity selected for the current worker start; meaningful
-    /// for restart deduplication only while `worker_handshake_complete` is true.
+    /// for restart deduplication only while the handshake generation is current.
     pub(crate) active_pack_identity: Mutex<Option<PackIdentity>>,
 }
 
@@ -222,8 +226,10 @@ impl WorkerState {
             next_id: AtomicU64::new(1),
             shutting_down: AtomicBool::new(false),
             respawn_in_progress: AtomicBool::new(false),
-            worker_handshake_complete: AtomicBool::new(false),
+            worker_handshake_generation: AtomicU64::new(0),
             worker_exit_watcher_started: AtomicBool::new(false),
+            worker_spawn_generation: AtomicU64::new(0),
+            intentional_stop_generation: AtomicU64::new(0),
             child_exit_rx: AsyncMutex::new(None),
             heartbeat_handle: AsyncMutex::new(None),
             ws_generation: AtomicU64::new(0),

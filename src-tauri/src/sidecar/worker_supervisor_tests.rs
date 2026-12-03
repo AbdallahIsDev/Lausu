@@ -4,10 +4,11 @@
 //! it, not here.
 
 use super::worker_supervisor::{
-    clear_intentional_worker_stop_on_spawn, mark_intentional_worker_stop, respawn_worker,
+    begin_worker_spawn, classify_worker_exit, clear_worker_handshake_for_generation,
+    mark_intentional_worker_stop, mark_worker_handshake_complete, respawn_worker,
     should_keep_worker_running, spawn_worker_exit_watcher, take_worker_exit_receiver,
     try_start_worker_exit_watcher, worker_backoff_delay_ms, worker_generation_is_stale,
-    worker_probe_exit_code,
+    worker_handshake_is_current, worker_probe_exit_code, WorkerExitDisposition,
 };
 use crate::state::WorkerState;
 use crate::util::SUPERVISOR_BACKOFF_MS;
@@ -15,9 +16,23 @@ use tauri_plugin_shell::process::{CommandEvent, TerminatedPayload};
 
 #[test]
 fn test_unobserved_intentional_stop_is_cleared_before_next_spawn() {
-    mark_intentional_worker_stop();
-    assert!(clear_intentional_worker_stop_on_spawn());
-    assert!(!clear_intentional_worker_stop_on_spawn());
+    let state = WorkerState::new();
+    let stopped_generation = begin_worker_spawn(&state);
+    mark_intentional_worker_stop(&state);
+
+    assert_eq!(
+        state
+            .intentional_stop_generation
+            .load(std::sync::atomic::Ordering::SeqCst),
+        stopped_generation
+    );
+    assert_eq!(begin_worker_spawn(&state), stopped_generation + 1);
+    assert_eq!(
+        state
+            .intentional_stop_generation
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
 }
 
 #[test]
@@ -30,20 +45,24 @@ fn test_only_one_worker_exit_watcher_can_start() {
 #[tokio::test]
 async fn test_exit_receiver_is_consumed_and_later_spawn_receiver_is_observed() {
     let state = WorkerState::new();
+    let old_generation = begin_worker_spawn(&state);
     let (old_tx, old_rx) = tokio::sync::mpsc::channel(1);
-    *state.child_exit_rx.lock().await = Some(old_rx);
-    let mut old_rx = take_worker_exit_receiver(&state)
+    *state.child_exit_rx.lock().await = Some((old_generation, old_rx));
+    let (received_generation, mut old_rx) = take_worker_exit_receiver(&state)
         .await
         .expect("first spawn receiver is present");
+    assert_eq!(received_generation, old_generation);
     drop(old_tx);
     assert!(old_rx.recv().await.is_none());
     assert!(take_worker_exit_receiver(&state).await.is_none());
 
+    let new_generation = begin_worker_spawn(&state);
     let (new_tx, new_rx) = tokio::sync::mpsc::channel(1);
-    *state.child_exit_rx.lock().await = Some(new_rx);
-    let mut new_rx = take_worker_exit_receiver(&state)
+    *state.child_exit_rx.lock().await = Some((new_generation, new_rx));
+    let (received_generation, mut new_rx) = take_worker_exit_receiver(&state)
         .await
         .expect("later spawn replaces the consumed receiver");
+    assert_eq!(received_generation, new_generation);
     new_tx
         .send(CommandEvent::Terminated(TerminatedPayload {
             code: Some(0),
@@ -56,6 +75,86 @@ async fn test_exit_receiver_is_consumed_and_later_spawn_receiver_is_observed() {
         Some(CommandEvent::Terminated(_))
     ));
     assert!(take_worker_exit_receiver(&state).await.is_none());
+}
+
+#[tokio::test]
+async fn delayed_old_terminated_after_respawn_is_ignored_as_superseded() {
+    let state = WorkerState::new();
+    let old_generation = begin_worker_spawn(&state);
+    let (old_tx, old_rx) = tokio::sync::mpsc::channel(1);
+    *state.child_exit_rx.lock().await = Some((old_generation, old_rx));
+    let (receiver_generation, mut old_rx) = take_worker_exit_receiver(&state)
+        .await
+        .expect("old watcher already owns the old child's receiver");
+    mark_intentional_worker_stop(&state);
+
+    let new_generation = begin_worker_spawn(&state);
+    mark_worker_handshake_complete(&state, new_generation);
+    let (_new_tx, new_rx) = tokio::sync::mpsc::channel(1);
+    *state.child_exit_rx.lock().await = Some((new_generation, new_rx));
+
+    old_tx
+        .send(CommandEvent::Terminated(TerminatedPayload {
+            code: Some(0),
+            signal: None,
+        }))
+        .await
+        .unwrap();
+    let Some(CommandEvent::Terminated(_)) = old_rx.recv().await else {
+        panic!("old child must deliver its delayed termination event");
+    };
+
+    assert_eq!(
+        classify_worker_exit(&state, receiver_generation),
+        WorkerExitDisposition::SupersededChild
+    );
+    assert!(worker_handshake_is_current(&state));
+    assert_eq!(
+        state
+            .worker_handshake_generation
+            .load(std::sync::atomic::Ordering::SeqCst),
+        new_generation
+    );
+    assert_eq!(
+        take_worker_exit_receiver(&state)
+            .await
+            .map(|(generation, _)| generation),
+        Some(new_generation),
+        "the successor receiver remains installed for its own exit"
+    );
+}
+
+#[test]
+fn genuine_current_generation_exit_still_requests_crash_handling() {
+    let state = WorkerState::new();
+    let generation = begin_worker_spawn(&state);
+    mark_worker_handshake_complete(&state, generation);
+
+    assert_eq!(
+        classify_worker_exit(&state, generation),
+        WorkerExitDisposition::UnexpectedExit
+    );
+    assert!(clear_worker_handshake_for_generation(&state, generation));
+    assert!(!worker_handshake_is_current(&state));
+}
+
+#[test]
+fn handshake_readiness_follows_only_the_current_spawn_generation() {
+    let state = WorkerState::new();
+    let old_generation = begin_worker_spawn(&state);
+    mark_worker_handshake_complete(&state, old_generation);
+    assert!(worker_handshake_is_current(&state));
+
+    let current_generation = begin_worker_spawn(&state);
+    assert!(!worker_handshake_is_current(&state));
+    mark_worker_handshake_complete(&state, current_generation);
+    assert!(worker_handshake_is_current(&state));
+
+    assert!(!clear_worker_handshake_for_generation(
+        &state,
+        old_generation
+    ));
+    assert!(worker_handshake_is_current(&state));
 }
 
 #[tokio::test]
@@ -189,8 +288,8 @@ fn test_every_worker_spawn_clears_unobserved_intentional_stop() {
         .nth(1)
         .expect("shared worker spawn entry must exist");
     let clear = entry
-        .find("clear_intentional_worker_stop_on_spawn()")
-        .expect("every worker spawn must clear an unobserved stop marker");
+        .find("begin_worker_spawn(&state)")
+        .expect("every worker spawn must advance and retire prior stop generation");
     let clear_stderr = entry
         .find("clear_worker_stderr_tail()")
         .expect("every worker spawn must clear the prior worker stderr tail");

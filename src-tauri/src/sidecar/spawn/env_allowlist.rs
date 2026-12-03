@@ -9,6 +9,17 @@ pub(crate) fn passthrough_env_allowlist() -> Vec<(std::ffi::OsString, std::ffi::
         }
     }
 
+    // Keep child user-data and model-cache roots aligned with the host.
+    // Python resolves the offline pack through LOCALAPPDATA, legacy
+    // config migration through APPDATA, and shared model caches through
+    // HF_HOME. These are filesystem paths, not credentials.
+    const USER_DATA_ROOTS: &[&str] = &["APPDATA", "LOCALAPPDATA", "HF_HOME"];
+    for name in USER_DATA_ROOTS {
+        if let Some(val) = std::env::var_os(name) {
+            out.push((std::ffi::OsString::from(name), val));
+        }
+    }
+
     // ── Colour decision (ANSI palette) ────────────────────────────────
     //
     // `tauri dev` spawns the app with a PIPED stderr

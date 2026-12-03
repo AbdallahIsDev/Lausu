@@ -45,6 +45,67 @@ async fn test_worker_replacement_requires_sidecar_ack() {
     assert!(request.await.unwrap());
 }
 
+#[tokio::test]
+async fn test_cold_worker_start_does_not_wait_for_replacement_ack() {
+    let sidecar = SidecarState::new();
+    let started = tokio::time::Instant::now();
+    let decision = tokio::time::timeout(
+        std::time::Duration::from_millis(100),
+        worker_restart_decision(&sidecar, false, false, false),
+    )
+    .await
+    .expect("cold start must not wait for the two-second ACK timeout");
+
+    assert_eq!(decision, WorkerRestartDecision::StartCold);
+    assert!(sidecar.pending.lock().await.is_empty());
+    assert!(started.elapsed() < std::time::Duration::from_millis(100));
+}
+
+#[tokio::test]
+async fn test_missing_sidecar_link_fails_ack_but_keeps_replacement_decision() {
+    let sidecar = SidecarState::new();
+    let decision = worker_restart_decision(&sidecar, true, true, false).await;
+
+    assert_eq!(decision, WorkerRestartDecision::ReplaceAfterAckFailure);
+}
+
+#[tokio::test]
+async fn test_matching_pack_skips_without_requesting_ack() {
+    let sidecar = SidecarState::new();
+    let decision = worker_restart_decision(&sidecar, true, true, true).await;
+
+    assert_eq!(decision, WorkerRestartDecision::SkipMatchingPack);
+    assert!(sidecar.pending.lock().await.is_empty());
+}
+
+#[test]
+fn worker_child_without_a_handle_is_not_ready_even_if_handshake_flag_is_stale() {
+    let state = WorkerState::new();
+    let generation = crate::sidecar::worker_supervisor::begin_worker_spawn(&state);
+    crate::sidecar::worker_supervisor::mark_worker_handshake_complete(&state, generation);
+
+    assert!(!worker_child_ready_for_replacement_ack(&state));
+}
+
+#[tokio::test]
+async fn exited_dev_child_is_not_ready_for_replacement_ack() {
+    let executable = std::env::current_exe().expect("test executable path");
+    let mut child = tokio::process::Command::new(executable)
+        .arg("--list")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn isolated test-list child");
+    child.wait().await.expect("test-list child exits");
+
+    let state = WorkerState::new();
+    let generation = crate::sidecar::worker_supervisor::begin_worker_spawn(&state);
+    crate::sidecar::worker_supervisor::mark_worker_handshake_complete(&state, generation);
+    *crate::state::lock(&state.child) = Some(crate::state::SidecarHandle::DevMode(child));
+
+    assert!(!worker_child_ready_for_replacement_ack(&state));
+}
+
 // ── live pack discovery (no restart after install) ───────────────────
 
 static PACK_DISCOVERY_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

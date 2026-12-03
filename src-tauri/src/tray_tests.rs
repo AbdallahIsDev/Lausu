@@ -45,7 +45,10 @@ fn test_tray_apply_skips_unchanged_icon() {
     let payload: TrayStatePayload =
         serde_json::from_str(r#"{"icon":"recording","tooltip":"00:08"}"#).expect("parse");
     let plan = apply::plan_tray_apply(&applied, &payload);
-    assert_eq!(plan.set_icon, None, "elapsed ticks must not re-apply the icon");
+    assert_eq!(
+        plan.set_icon, None,
+        "elapsed ticks must not re-apply the icon"
+    );
     assert_eq!(plan.set_tooltip.as_deref(), Some("00:08"));
     assert_eq!(plan.applied.icon.as_deref(), Some("recording"));
     assert_eq!(plan.applied.tooltip.as_deref(), Some("00:08"));
@@ -89,9 +92,11 @@ fn test_tray_apply_runtime_is_single_flight_latest_wins() {
     assert_eq!(newest.tooltip.as_deref(), Some("00:16"));
     assert!(runtime.take_pending().is_none());
     runtime.release_worker();
-    let payload: TrayStatePayload =
-        serde_json::from_str(r#"{"tooltip":"00:17"}"#).expect("parse");
-    assert!(runtime.enqueue(payload), "new worker after the queue drained");
+    let payload: TrayStatePayload = serde_json::from_str(r#"{"tooltip":"00:17"}"#).expect("parse");
+    assert!(
+        runtime.enqueue(payload),
+        "new worker after the queue drained"
+    );
 }
 
 #[test]

@@ -22,7 +22,10 @@ pub(crate) struct TrayApplyPlan {
     pub(crate) applied: TrayApplyState,
 }
 
-pub(crate) fn plan_tray_apply(applied: &TrayApplyState, payload: &TrayStatePayload) -> TrayApplyPlan {
+pub(crate) fn plan_tray_apply(
+    applied: &TrayApplyState,
+    payload: &TrayStatePayload,
+) -> TrayApplyPlan {
     let set_icon = payload
         .icon
         .clone()

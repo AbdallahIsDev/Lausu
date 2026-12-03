@@ -1,7 +1,7 @@
 use tauri_plugin_shell::process::CommandEvent;
 use tokio::sync::mpsc;
 
-use crate::sidecar::child_log::{ChildStream, should_tee, tee_child_output};
+use crate::sidecar::child_log::{should_tee, tee_child_output, ChildStream};
 
 fn tee(log_tag: &'static str, stream: ChildStream, bytes: &[u8]) {
     if should_tee(log_tag) {

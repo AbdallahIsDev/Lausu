@@ -24,20 +24,36 @@ fn pack_identity_normalizes_digest_case() {
 }
 
 #[test]
-fn ready_dev_worker_ignores_pack_verification() {
+fn ready_dev_worker_skips_only_when_verified_identity_matches() {
+    let active = identity("v1", 'a');
+    let same = identity("v1", 'a');
+    let changed = identity("v1", 'b');
+
     assert!(should_skip_verified_pack_restart(
-        true, true, true, None, None
+        true,
+        true,
+        Some(&active),
+        Some(&same)
     ));
+    assert!(!should_skip_verified_pack_restart(
+        true,
+        true,
+        Some(&active),
+        Some(&changed)
+    ));
+    assert!(!should_skip_verified_pack_restart(true, true, None, None));
 }
 
 #[test]
 fn not_ready_worker_never_skips_verification() {
+    let current = identity("v1", 'a');
     assert!(!should_skip_verified_pack_restart(
-        false, true, true, None, None
+        false,
+        true,
+        Some(&current),
+        Some(&current)
     ));
-    assert!(!should_skip_verified_pack_restart(
-        false, true, false, None, None
-    ));
+    assert!(!should_skip_verified_pack_restart(false, true, None, None));
 }
 
 #[test]
@@ -48,27 +64,23 @@ fn release_worker_skips_only_when_pack_identity_matches() {
     assert!(should_skip_verified_pack_restart(
         true,
         true,
-        false,
         Some(&current),
         Some(&current)
     ));
     assert!(!should_skip_verified_pack_restart(
         true,
         true,
-        false,
         Some(&current),
         Some(&changed_digest)
     ));
     assert!(!should_skip_verified_pack_restart(
         true,
         true,
-        false,
         Some(&current),
         Some(&changed_version)
     ));
     assert!(!should_skip_verified_pack_restart(
         true,
-        false,
         false,
         Some(&current),
         None
@@ -76,7 +88,6 @@ fn release_worker_skips_only_when_pack_identity_matches() {
     assert!(!should_skip_verified_pack_restart(
         true,
         true,
-        false,
         None,
         Some(&current)
     ));
@@ -84,7 +95,30 @@ fn release_worker_skips_only_when_pack_identity_matches() {
 
 #[test]
 fn intent_to_restart_without_a_verified_pack_identity_is_not_skipped() {
-    assert!(!should_skip_verified_pack_restart(
-        true, false, false, None, None
-    ));
+    assert!(!should_skip_verified_pack_restart(true, false, None, None));
+}
+
+#[test]
+fn replacement_decision_covers_ack_and_identity_outcomes() {
+    assert_eq!(
+        decide_worker_restart(true, true, false, Some(true)),
+        WorkerRestartDecision::ReplaceAfterAck
+    );
+    assert_eq!(
+        decide_worker_restart(true, true, false, Some(false)),
+        WorkerRestartDecision::ReplaceAfterAckFailure
+    );
+    assert_eq!(
+        decide_worker_restart(false, false, false, None),
+        WorkerRestartDecision::StartCold
+    );
+    assert_eq!(
+        decide_worker_restart(false, false, false, Some(false)),
+        WorkerRestartDecision::StartCold,
+        "an ACK failure cannot delay cold start when no child exists"
+    );
+    assert_eq!(
+        decide_worker_restart(true, true, true, Some(false)),
+        WorkerRestartDecision::SkipMatchingPack
+    );
 }

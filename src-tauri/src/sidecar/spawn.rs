@@ -40,8 +40,8 @@ pub(crate) use worker::{should_start_worker, worker_shared_env, worker_started_r
 
 use crate::state::SidecarHandle;
 use std::panic::AssertUnwindSafe;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_shell::process::CommandEvent;
 use tokio::sync::mpsc;
@@ -222,22 +222,30 @@ pub(crate) async fn spawn_worker_and_get_port_with_shutdown(
     app: &tauri::AppHandle,
     state: Arc<crate::state::WorkerState>,
     shutting_down: &AtomicBool,
-) -> Result<(u16, SidecarHandle, Option<mpsc::Receiver<CommandEvent>>), String> {
+) -> Result<
+    (
+        u64,
+        u16,
+        SidecarHandle,
+        Option<mpsc::Receiver<CommandEvent>>,
+    ),
+    String,
+> {
     // Token set once by initialize_worker (OnceLock); respawn reuses it.
     let token = state
         .auth_token
         .get()
         .ok_or_else(|| "worker auth token not set: call initialize_worker first".to_string())?;
 
-    super::worker_supervisor::clear_intentional_worker_stop_on_spawn();
+    let spawn_generation = super::worker_supervisor::begin_worker_spawn(&state);
     super::child_log::clear_worker_stderr_tail();
 
     if dev_mode::is_dev_mode() {
         let (port, child) = worker::spawn_worker_dev_mode(token, Some(shutting_down)).await?;
-        return Ok((port, child, None));
+        return Ok((spawn_generation, port, child, None));
     }
     let (port, child, rx) = worker::spawn_worker_release(app, token, Some(shutting_down)).await?;
-    Ok((port, child, Some(rx)))
+    Ok((spawn_generation, port, child, Some(rx)))
 }
 
 /// Cold-start worker init: spawn + install WorkerState. No host WS client
@@ -282,7 +290,7 @@ pub(crate) async fn initialize_worker(
     match spawn_worker_and_get_port_with_shutdown(app_handle, state.clone(), &state.shutting_down)
         .await
     {
-        Ok((port, child, exit_rx)) => {
+        Ok((spawn_generation, port, child, exit_rx)) => {
             // Capture the pid before the move into state (kill path below
             // consumes the child; the relay needs the pid after it).
             let worker_pid = child.pid();
@@ -302,12 +310,15 @@ pub(crate) async fn initialize_worker(
                 return;
             }
             *crate::state::lock(&state.child) = Some(child);
-            state
-                .worker_handshake_complete
-                .store(true, Ordering::SeqCst);
+            super::worker_supervisor::mark_worker_handshake_complete(&state, spawn_generation);
             // Drain wraps the real event channel so worker stderr cannot
             // block its writers. Future worker-respawn path must do the same.
-            let exit_rx = exit_rx.map(|rx| event_drain::spawn_child_event_drain("[WORKER]", rx));
+            let exit_rx = exit_rx.map(|rx| {
+                (
+                    spawn_generation,
+                    event_drain::spawn_child_event_drain("[WORKER]", rx),
+                )
+            });
             *state.child_exit_rx.lock().await = exit_rx;
             // Crash→respawn supervisor owns the child from here on.
             // NOTE: see docs/code-notes/worker-lifecycle-policy.md

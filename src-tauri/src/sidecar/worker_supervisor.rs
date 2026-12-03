@@ -3,8 +3,8 @@
 
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Listener};
 use tauri_plugin_shell::process::CommandEvent;
@@ -14,25 +14,91 @@ use super::lifecycle::format_duration_suffix;
 use super::spawn::event_drain::spawn_child_event_drain;
 use super::spawn::spawn_worker_and_get_port_with_shutdown;
 use super::spawn::worker::{stop_worker_child, try_claim_restart_slot};
-use crate::state::{WorkerState, lock as mutex_lock};
+use crate::state::{lock as mutex_lock, WorkerState};
 use crate::util::SUPERVISOR_BACKOFF_MS;
 
 /// Poll interval for the liveness probe (dev-mode path; release mode
 /// wakes on the drained exit channel instead).
 const WORKER_WATCH_POLL_MS: u64 = 1000;
 
-/// Set only for a host-confirmed stop of the current worker. Reset before
-/// every new child spawn so a missing terminal event cannot poison its successor.
-static INTENTIONAL_STOP: AtomicBool = AtomicBool::new(false);
-
-/// Mark the current child exit as host-requested (idle unload or replacement).
-pub(crate) fn mark_intentional_worker_stop() {
-    INTENTIONAL_STOP.store(true, Ordering::SeqCst);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WorkerExitDisposition {
+    IntentionalStop,
+    SupersededChild,
+    UnexpectedExit,
 }
 
-/// Clear any unconsumed stop marker immediately before spawning a new child.
-pub(crate) fn clear_intentional_worker_stop_on_spawn() -> bool {
-    INTENTIONAL_STOP.swap(false, Ordering::SeqCst)
+/// Mark the current child exit as host-requested (idle unload or replacement).
+pub(crate) fn mark_intentional_worker_stop(state: &WorkerState) {
+    let generation = state.worker_spawn_generation.load(Ordering::SeqCst);
+    if generation != 0 {
+        state
+            .intentional_stop_generation
+            .store(generation, Ordering::SeqCst);
+    }
+}
+
+/// Begin a distinct child lifetime and retire any older, unobserved stop marker.
+pub(crate) fn begin_worker_spawn(state: &WorkerState) -> u64 {
+    let generation = state.worker_spawn_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let marked_generation = state.intentional_stop_generation.load(Ordering::SeqCst);
+    if marked_generation != 0 && marked_generation != generation {
+        let _ = state.intentional_stop_generation.compare_exchange(
+            marked_generation,
+            0,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+    }
+    generation
+}
+
+/// Classify a termination against the child generation that owned its receiver.
+pub(crate) fn classify_worker_exit(
+    state: &WorkerState,
+    exit_generation: u64,
+) -> WorkerExitDisposition {
+    if exit_generation != 0
+        && state
+            .intentional_stop_generation
+            .compare_exchange(exit_generation, 0, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    {
+        clear_worker_handshake_for_generation(state, exit_generation);
+        return WorkerExitDisposition::IntentionalStop;
+    }
+
+    let current_generation = state.worker_spawn_generation.load(Ordering::SeqCst);
+    if worker_generation_is_stale(Some(exit_generation), current_generation) {
+        return WorkerExitDisposition::SupersededChild;
+    }
+    WorkerExitDisposition::UnexpectedExit
+}
+
+pub(crate) fn mark_worker_handshake_complete(state: &WorkerState, generation: u64) {
+    if state.worker_spawn_generation.load(Ordering::SeqCst) == generation {
+        state
+            .worker_handshake_generation
+            .store(generation, Ordering::SeqCst);
+    }
+}
+
+pub(crate) fn worker_handshake_is_current(state: &WorkerState) -> bool {
+    let handshake_generation = state.worker_handshake_generation.load(Ordering::SeqCst);
+    handshake_generation != 0
+        && handshake_generation == state.worker_spawn_generation.load(Ordering::SeqCst)
+}
+
+pub(crate) fn clear_worker_handshake_for_generation(state: &WorkerState, generation: u64) -> bool {
+    if state
+        .worker_handshake_generation
+        .compare_exchange(generation, 0, Ordering::SeqCst, Ordering::SeqCst)
+        .is_ok()
+    {
+        true
+    } else {
+        false
+    }
 }
 
 pub(crate) fn try_start_worker_exit_watcher(state: &WorkerState) -> bool {
@@ -43,7 +109,7 @@ pub(crate) fn try_start_worker_exit_watcher(state: &WorkerState) -> bool {
 
 pub(crate) async fn take_worker_exit_receiver(
     state: &WorkerState,
-) -> Option<tokio::sync::mpsc::Receiver<CommandEvent>> {
+) -> Option<(u64, tokio::sync::mpsc::Receiver<CommandEvent>)> {
     state.child_exit_rx.lock().await.take()
 }
 
@@ -95,7 +161,7 @@ fn install_lifecycle_listeners(app: &tauri::AppHandle, state: Arc<WorkerState>) 
             log::debug!("[WORKER] idle unload received with no child: no stop marker needed");
             return;
         }
-        mark_intentional_worker_stop();
+        mark_intentional_worker_stop(&stop_state);
         log::info!("[WORKER] idle unload: intentional stop, exit will not respawn");
         let st = stop_state.clone();
         #[allow(clippy::let_underscore_future)] // fire-and-forget child teardown
@@ -111,19 +177,30 @@ async fn worker_exit_watch_loop(app: &tauri::AppHandle, state: &Arc<WorkerState>
             break;
         }
         let rx_opt = take_worker_exit_receiver(state).await;
-        if let Some(mut rx) = rx_opt {
+        if let Some((exit_generation, mut rx)) = rx_opt {
             match rx.recv().await {
                 Some(CommandEvent::Terminated(payload)) => {
-                    state
-                        .worker_handshake_complete
-                        .store(false, Ordering::SeqCst);
-                    if INTENTIONAL_STOP.swap(false, Ordering::SeqCst) {
-                        log::info!(
-                            "[WORKER] child exit classified: initiator=host-stop exit_code={:?} \
-                             startup_phase=post-handshake; staying stopped",
-                            payload.code
-                        );
-                        continue;
+                    match classify_worker_exit(state, exit_generation) {
+                        WorkerExitDisposition::IntentionalStop => {
+                            log::info!(
+                                "[WORKER] child exit classified: initiator=host-stop \
+                                 generation={} exit_code={:?}; staying stopped",
+                                exit_generation,
+                                payload.code
+                            );
+                            continue;
+                        }
+                        WorkerExitDisposition::SupersededChild => {
+                            log::info!(
+                                "[WORKER] stale child exit ignored: generation={} exit_code={:?}",
+                                exit_generation,
+                                payload.code
+                            );
+                            continue;
+                        }
+                        WorkerExitDisposition::UnexpectedExit => {
+                            clear_worker_handshake_for_generation(state, exit_generation);
+                        }
                     }
                     // Renderer does not subscribe to the sidecar event bus
                     // directly: emit the same envelope the WS reader uses,
@@ -154,22 +231,34 @@ async fn worker_exit_watch_loop(app: &tauri::AppHandle, state: &Arc<WorkerState>
                 }
             }
         }
+        let probed_generation = state.worker_spawn_generation.load(Ordering::SeqCst);
         if let Some(exit_code) = worker_probe_exit_code(state) {
-            state
-                .worker_handshake_complete
-                .store(false, Ordering::SeqCst);
             log::info!(
                 "[WORKER] connection ended (exit_code={:?}, stderr_tail={:?})",
                 exit_code,
                 super::child_log::worker_stderr_tail()
             );
-            if INTENTIONAL_STOP.swap(false, Ordering::SeqCst) {
-                log::info!(
-                    "[WORKER] child exit classified: initiator=host-stop exit_code={:?} \
-                     startup_phase=post-handshake; staying stopped",
-                    exit_code
-                );
-                continue;
+            match classify_worker_exit(state, probed_generation) {
+                WorkerExitDisposition::IntentionalStop => {
+                    log::info!(
+                        "[WORKER] child exit classified: initiator=host-stop \
+                         generation={} exit_code={:?}; staying stopped",
+                        probed_generation,
+                        exit_code
+                    );
+                    continue;
+                }
+                WorkerExitDisposition::SupersededChild => {
+                    log::info!(
+                        "[WORKER] stale child exit ignored: generation={} exit_code={:?}",
+                        probed_generation,
+                        exit_code
+                    );
+                    continue;
+                }
+                WorkerExitDisposition::UnexpectedExit => {
+                    clear_worker_handshake_for_generation(state, probed_generation);
+                }
             }
             let generation = state.ws_generation.load(Ordering::SeqCst);
             let _ = respawn_worker(app, state, Some(generation)).await;
@@ -290,7 +379,7 @@ async fn respawn_worker_inner(
         match spawn_worker_and_get_port_with_shutdown(app, state.clone(), &state.shutting_down)
             .await
         {
-            Ok((port, child, exit_rx)) => {
+            Ok((spawn_generation, port, child, exit_rx)) => {
                 // Capture the fresh pid BEFORE the child is moved into the
                 // state, so the respawn can relay the NEW bind to the
                 // sidecar. Without this the sidecar keeps the dead port
@@ -327,11 +416,9 @@ async fn respawn_worker_inner(
                     }
                 }
                 state.set_active_pack_identity(super::spawn::worker::selected_pack_identity());
-                state
-                    .worker_handshake_complete
-                    .store(true, Ordering::SeqCst);
+                mark_worker_handshake_complete(state, spawn_generation);
                 *state.child_exit_rx.lock().await =
-                    exit_rx.map(|rx| spawn_child_event_drain("[WORKER]", rx));
+                    exit_rx.map(|rx| (spawn_generation, spawn_child_event_drain("[WORKER]", rx)));
                 state.ws_generation.fetch_add(1, Ordering::SeqCst);
                 log::info!(
                     "[WORKER] respawn succeeded on attempt {} (port={}){}",
