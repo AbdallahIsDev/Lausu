@@ -5,7 +5,7 @@
 
 import { Cancel01Icon, Delete01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LevelBar } from "@/components/feedback/LevelBar";
 import { DownloadActionButton } from "@/components/models/ModelActionButtons";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,12 @@ export function TranslationModelDownloadRow({
 }: TranslationModelDownloadRowProps) {
 	const t = useT();
 	const { call } = usePython();
+	// Mirror the IPC caller into a ref: a `call` dependency on this status
+	// effect creates a render loop (pinned by useEffect-call-dep-guard).
+	const callRef = useRef(call);
+	useEffect(() => {
+		callRef.current = call;
+	}, [call]);
 	const [downloaded, setDownloaded] = useState<boolean | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [progress, setProgress] = useState(0);
@@ -50,7 +56,7 @@ export function TranslationModelDownloadRow({
 
 	useEffect(() => {
 		let live = true;
-		void fetchSharedModelStatus(call).then((status) => {
+		void fetchSharedModelStatus(callRef.current).then((status) => {
 			if (!live) return;
 			const entry = status?.[TRANSLATION_MODEL_ID];
 			setDownloaded(
@@ -60,7 +66,7 @@ export function TranslationModelDownloadRow({
 		return () => {
 			live = false;
 		};
-	}, [call]);
+	}, []);
 
 	usePythonEvent("download_progress", (data) => {
 		if (!data || data.model !== TRANSLATION_MODEL_ID) return undefined;
@@ -222,7 +228,7 @@ export function TranslationModelDownloadRow({
 				)}
 				<span
 					role="status"
-					className={`truncate text-right text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+					className={`truncate text-end text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
 				>
 					{caption}
 				</span>

@@ -1,44 +1,34 @@
 import { renderHook } from "@testing-library/react";
-import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	pythonMock,
+	resetStableMocks,
+	sonnerMock,
+	stableMocks,
+} from "@/__tests__/helpers/stableMocks";
 import {
 	PACK_DETAILS_ROUTE,
 	PACK_UPDATE_TOAST_ID,
 	usePackUpdateToast,
 } from "@/hooks/usePackUpdateToast";
 
-// Capture the handlers usePythonEvent registers so we can fire them.
-const registered = new Map<string, (data?: unknown) => unknown>();
+const { mockCall, pythonEventHandlers } = stableMocks;
 const mockT = vi.fn((key: string) => key);
 const onViewDetails = vi.fn();
-const { mockCall } = vi.hoisted(() => ({ mockCall: vi.fn() }));
 
-vi.mock("@/hooks/usePython", () => ({
-	usePython: () => ({ call: mockCall }),
-	usePythonEvent: (type: string, handler: (data?: unknown) => unknown) => {
-		registered.set(type, handler);
-	},
-}));
-
-vi.mock("sonner", () => ({
-	toast: {
-		error: vi.fn(),
-		warning: vi.fn(),
-		info: vi.fn(),
-		success: vi.fn(),
-		dismiss: vi.fn(),
-	},
-}));
+vi.mock("@/hooks/usePython", () =>
+	pythonMock({ captureEvents: stableMocks.pythonEventHandlers }),
+);
+vi.mock("sonner", () => sonnerMock());
 
 function fire(type: string, data?: unknown) {
-	const handler = registered.get(type);
+	const handler = pythonEventHandlers[type];
 	expect(handler, `no handler registered for ${type}`).toBeTruthy();
 	handler?.(data);
 }
 
 beforeEach(() => {
-	registered.clear();
-	vi.clearAllMocks();
+	resetStableMocks();
 });
 
 describe("usePackUpdateToast", () => {
@@ -55,8 +45,8 @@ describe("usePackUpdateToast", () => {
 			"worker_started",
 			"worker_unloaded",
 		]) {
-			expect(registered.has(type), `unexpected handler for ${type}`).toBe(
-				false,
+			expect(pythonEventHandlers[type], `unexpected handler for ${type}`).toBe(
+				undefined,
 			);
 		}
 	});
@@ -70,29 +60,33 @@ describe("usePackUpdateToast", () => {
 			"offline_pack_ready",
 			"worker_crashed",
 		]) {
-			expect(registered.has(type), `missing handler for ${type}`).toBe(true);
+			expect(
+				pythonEventHandlers[type],
+				`missing handler for ${type}`,
+			).toBeTruthy();
 		}
 	});
 
 	it("shows nothing at all on the success path", () => {
 		renderHook(() => usePackUpdateToast(mockT, onViewDetails));
 		fire("offline_pack_ready");
-		expect(toast.info).not.toHaveBeenCalled();
-		expect(toast.success).not.toHaveBeenCalled();
-		expect(toast.warning).not.toHaveBeenCalled();
-		expect(toast.error).not.toHaveBeenCalled();
+		expect(stableMocks.toastInfo).not.toHaveBeenCalled();
+		expect(stableMocks.toastSuccess).not.toHaveBeenCalled();
+		expect(stableMocks.toastWarning).not.toHaveBeenCalled();
+		expect(stableMocks.toastError).not.toHaveBeenCalled();
 	});
 
 	it("shows one error toast with Retry and Details when the download fails", () => {
 		renderHook(() => usePackUpdateToast(mockT, onViewDetails));
 		fire("offline_pack_download_failed", { reason: "manifest_unavailable" });
 
-		expect(toast.error).toHaveBeenCalledTimes(1);
-		expect(toast.error).toHaveBeenCalledWith(
+		expect(stableMocks.toastError).toHaveBeenCalledTimes(1);
+		expect(stableMocks.toastError).toHaveBeenCalledWith(
 			"pack.failReasonManifestUnavailable",
 			expect.objectContaining({ id: PACK_UPDATE_TOAST_ID }),
 		);
-		const opts = (toast.error as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as
+		const opts = (stableMocks.toastError as ReturnType<typeof vi.fn>).mock
+			.calls[0]?.[1] as
 			| {
 					action?: { label: string; onClick: () => void };
 					cancel?: { label: string; onClick: () => void };
@@ -107,7 +101,7 @@ describe("usePackUpdateToast", () => {
 	it("maps a cancellation to its specific localized failure copy", () => {
 		renderHook(() => usePackUpdateToast(mockT, onViewDetails));
 		fire("offline_pack_download_failed", { reason: "cancelled" });
-		expect(toast.error).toHaveBeenCalledWith(
+		expect(stableMocks.toastError).toHaveBeenCalledWith(
 			"pack.failReasonCancelled",
 			expect.anything(),
 		);
@@ -118,16 +112,16 @@ describe("usePackUpdateToast", () => {
 		fire("offline_pack_download_failed", { reason: "offline" });
 		fire("offline_pack_ready");
 
-		expect(toast.dismiss).toHaveBeenCalledWith(PACK_UPDATE_TOAST_ID);
-		expect(toast.success).not.toHaveBeenCalled();
+		expect(stableMocks.toastDismiss).toHaveBeenCalledWith(PACK_UPDATE_TOAST_ID);
+		expect(stableMocks.toastSuccess).not.toHaveBeenCalled();
 	});
 
 	it("shows a warning with Details when the installed pack is outdated", () => {
 		renderHook(() => usePackUpdateToast(mockT, onViewDetails));
 		fire("offline_pack_outdated", { version: "1.0.0", min_proto_version: 2 });
 
-		expect(toast.warning).toHaveBeenCalledTimes(1);
-		const opts = (toast.warning as ReturnType<typeof vi.fn>).mock
+		expect(stableMocks.toastWarning).toHaveBeenCalledTimes(1);
+		const opts = (stableMocks.toastWarning as ReturnType<typeof vi.fn>).mock
 			.calls[0]?.[1] as
 			| { cancel?: { label: string; onClick: () => void } }
 			| undefined;
@@ -140,7 +134,7 @@ describe("usePackUpdateToast", () => {
 		renderHook(() => usePackUpdateToast(mockT, onViewDetails));
 		fire("worker_crashed");
 
-		expect(toast.error).toHaveBeenCalledWith(
+		expect(stableMocks.toastError).toHaveBeenCalledWith(
 			"pack.packStateWorkerCrashed",
 			expect.objectContaining({ id: PACK_UPDATE_TOAST_ID }),
 		);
