@@ -69,11 +69,6 @@ def _provider_kind(app: Any) -> str:
         return "local"
 
 
-def _local_asr_active(app: Any) -> bool:
-    """True when this dictation's audio is transcribed locally."""
-    return _provider_kind(app) == "local"
-
-
 def _runtime_key(config: Any) -> str:
     model = str(getattr(config, "translation_model", "") or "")
     gpu = "gpu" if bool(getattr(config, "translation_gpu_enabled", True)) else "cpu"

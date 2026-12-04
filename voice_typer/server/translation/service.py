@@ -1006,6 +1006,9 @@ def translate_text_outcome(
     spec = resolve_spec(str(getattr(config, "translation_model", "") or ""))
     if not _model_is_installed(config):
         # Fast refusal: no service construction, no process start, no download.
+        # The original text is always kept and the user gets one actionable
+        # notice instead of a raw TranslationError. No notice when Stage B
+        # would have been skipped anyway (same language / empty text).
         log.warning("[TRANSLATE] %s not installed; keeping original text", spec.label)
         _notify_translation_model_missing(app)
         return text, "fallback"
