@@ -440,3 +440,53 @@ def test_runtime_down_is_an_explicit_outcome_and_notice_can_be_deferred(
     assert notices == []
     assert service.translate_with_outcome("OK.", "en", notify=True) == ("OK.", "runtime_down")
     assert len(notices) == 1
+
+
+def test_cancel_during_runtime_start_propagates_without_notice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A cancel inside the startup wait is not a broken runtime (round 13d)."""
+    service = object.__new__(svc.TranslationService)
+    service.glossary = ""
+    service._lock = svc.threading.RLock()
+
+    def cancel(*_a: object, **_k: object) -> str:
+        raise svc.TranslationCancelledError("cancelled during startup")
+
+    monkeypatch.setattr(service, "_ensure_runtime", cancel)
+    monkeypatch.setattr(service, "_log_translation_summary", lambda *_a, **_k: None)
+    notices: list[object] = []
+    monkeypatch.setattr(svc, "notify_translation_failure", lambda app=None: notices.append(app))
+
+    with pytest.raises(svc.TranslationCancelledError):
+        service.translate_with_outcome("OK.", "es", notify=True)
+    assert notices == []
+
+
+def test_runtime_down_uses_one_startup_attempt_for_multi_group_stop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Group splitting must never pay a second startup wait (round 13d)."""
+    service = object.__new__(svc.TranslationService)
+    service.glossary = ""
+    service.runtime_variant = "cpu"
+    service.gpu_enabled = False
+    service._lock = svc.threading.RLock()
+    attempts: list[int] = []
+
+    def down(*_a: object, **_k: object) -> str:
+        attempts.append(1)
+        raise svc.TranslationRuntimeUnavailableError("runtime did not start")
+
+    monkeypatch.setattr(service, "_ensure_runtime", down)
+    monkeypatch.setattr(service, "_log_translation_summary", lambda *_a, **_k: None)
+    monkeypatch.setattr(svc, "sentence_chunks_for_output_budget", lambda *_a, **_k: ["first", "second"])
+    notices: list[object] = []
+    monkeypatch.setattr(svc, "notify_translation_failure", lambda app=None: notices.append(app))
+
+    assert service.translate_with_outcome("first second", "es", notify=True) == (
+        "first second",
+        "runtime_down",
+    )
+    assert len(attempts) == 1
+    assert len(notices) == 1

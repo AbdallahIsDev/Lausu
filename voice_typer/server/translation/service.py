@@ -525,6 +525,10 @@ class TranslationService:
             raise TranslationCancelledError("translation cancelled before request")
         try:
             runtime = self._ensure_runtime()
+        except TranslationCancelledError:
+            # A user cancel during the 180 s startup wait is NOT a runtime
+            # failure. Propagate it unchanged so no failure notice is shown.
+            raise
         except Exception as exc:
             # A dead runtime is NOT the same failure as a bad model answer:
             # the stop path must not spend another full startup budget on a
@@ -706,6 +710,11 @@ class TranslationService:
                 metrics=metrics,
                 group=group_label,
             )
+        except TranslationRuntimeUnavailableError:
+            # A dead process cannot be fixed by making the prompt smaller.
+            # Never enter the truncation/group-splitting retry loop: that
+            # would pay another 180 s startup wait per group (round 13d).
+            raise
         except TranslationOutputTruncatedError:
             return self._retry_smaller(
                 group, spans, target, cancel_event, max_tokens, depth, "output cap hit", metrics, group_label

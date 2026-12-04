@@ -21,8 +21,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -30,9 +34,84 @@ from pathlib import Path
 from typing import Any
 
 _PAIR = re.compile(r"^(?P<id>\d+)-original\.txt$")
+_TEMP_ROOT = Path("D:/lausu-build")
+_ORIGINAL_CONFIG_DIR: Any = None
 
 TranslateOutcome = Callable[[str, Any, str, str], tuple[str, str]]
 TranslateChunk = Callable[[str, str], str]
+
+
+def _read_input(path: Path) -> str:
+    """BOM-tolerant UTF-8 input; never echoes a bad byte sequence."""
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"BAD_ENCODING: {path.name} is not UTF-8; nothing was invented.") from exc
+
+
+def _own_temp_dir() -> Path:
+    """Own temp/config dir on D:, so the tool never writes into real user data."""
+    _TEMP_ROOT.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="replay-eval-", dir=str(_TEMP_ROOT)))
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[name] = str(root)
+    os.environ["VOICE_TYPER_CONFIG_DIR"] = str(root)
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    # SEC-005 rejects a D: path under Path.home(), so env alone falls back to
+    # real APPDATA. The in-process override (_paths.py:61) is the sanctioned
+    # seam used by tests; it redirects every file this run creates.
+    global _ORIGINAL_CONFIG_DIR
+    from voice_typer.server import _paths
+
+    current = _paths._config_dir
+    _ORIGINAL_CONFIG_DIR = current
+    if hasattr(current, "override"):
+        current.override(lambda: root)
+    else:
+        # A test fixture may have rebound it to a plain callable.
+        _paths._config_dir = lambda: root
+    return root
+
+
+def _remaining_pids(names: tuple[str, ...] = ("lausu-tauri.exe", "llama-server.exe")) -> list[str]:
+    """List (name, PID) pairs still alive; stop nothing and log no command lines."""
+    remaining: list[str] = []
+    for name in names:
+        try:
+            result = subprocess.run(
+                ["tasklist", "/NH", "/FI", f"IMAGENAME eq {name}"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            if len(fields) >= 2 and fields[1].isdigit():
+                remaining.append(f"{name}:{fields[1]}")
+    return remaining
+
+
+def _cleanup(own_dir: Path) -> list[str]:
+    """Stop only the runtime this process owns, then remove only its own dir."""
+    global _ORIGINAL_CONFIG_DIR
+    from voice_typer.server import _paths
+    from voice_typer.server.translation import service as svc
+
+    try:
+        svc.shutdown()
+    finally:
+        current = _paths._config_dir
+        if _ORIGINAL_CONFIG_DIR is not None:
+            if hasattr(current, "override"):
+                current.override(None)
+            else:
+                _paths._config_dir = _ORIGINAL_CONFIG_DIR
+            _ORIGINAL_CONFIG_DIR = None
+        shutil.rmtree(own_dir, ignore_errors=True)
+    return _remaining_pids()
 
 
 @dataclass
@@ -196,12 +275,23 @@ def discover(root: Path) -> list[tuple[str, Path, Path]]:
     return pairs
 
 
-def evaluate(root: Path, *, wpm: int, snapshot_s: float, stability_s: float) -> str:
+def evaluate(
+    root: Path,
+    *,
+    wpm: int,
+    snapshot_s: float,
+    stability_s: float,
+    target: str = "en",
+    spoken: str = "",
+) -> str:
     from voice_typer.server.config import Config
 
     config = Config()
-    target = str(getattr(config, "translation_target_language", "") or "en")
-    spoken = str(getattr(config, "language", "") or "")
+    # The dev tool deliberately exercises the feature; the shipped default
+    # stays OFF. No owner config file is read (config dir is redirected above).
+    config.translation_enabled = True
+    config.translation_target_language = target
+    config.language = spoken
     lines = [
         "# Incremental translation replay",
         "",
@@ -214,8 +304,8 @@ def evaluate(root: Path, *, wpm: int, snapshot_s: float, stability_s: float) -> 
     ]
     reports: list[ItemReport] = []
     for item, original_path, final_path in discover(root):
-        original = original_path.read_text(encoding="utf-8")
-        stored_final = final_path.read_text(encoding="utf-8")
+        original = _read_input(original_path)
+        stored_final = _read_input(final_path)
         b1 = run_b(original, config, target, spoken)
         b2 = run_b(original, config, target, spoken)
         c = run_c(
@@ -272,6 +362,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wpm", type=int, default=100)
     parser.add_argument("--snapshot-s", type=float, default=1.0)
     parser.add_argument("--stability-s", type=float, default=6.0)
+    parser.add_argument("--target", default="en", help="translation target code (default: en)")
+    parser.add_argument("--spoken", default="", help="pinned spoken code, or empty for auto-detect")
     args = parser.parse_args(argv)
     if not args.root.is_dir():
         print(f"NO INPUTS: {args.root} does not exist; nothing was invented.")
@@ -280,16 +372,31 @@ def main(argv: list[str] | None = None) -> int:
     if not pairs:
         print(f"NO INPUTS: no <n>-original.txt / <n>-final.txt pairs in {args.root}.")
         return 2
-    report = evaluate(
-        args.root,
-        wpm=args.wpm,
-        snapshot_s=args.snapshot_s,
-        stability_s=args.stability_s,
-    )
-    out = args.root / "report.md"
-    out.write_text(report, encoding="utf-8")
-    print(f"wrote {out} ({len(pairs)} items)")
-    return 0
+    own = _own_temp_dir()
+    exit_code = 0
+    message = ""
+    try:
+        report = evaluate(
+            args.root,
+            wpm=args.wpm,
+            snapshot_s=args.snapshot_s,
+            stability_s=args.stability_s,
+            target=args.target,
+            spoken=args.spoken,
+        )
+        out = args.root / "report.md"
+        out.write_text(report, encoding="utf-8")
+        message = f"wrote {out} ({len(pairs)} items)"
+    except ValueError as exc:
+        exit_code = 2
+        message = str(exc)
+    finally:
+        remaining = _cleanup(own)
+    if message:
+        print(message)
+    if remaining:
+        print("LEFTOVER_PIDS: " + ", ".join(remaining))
+    return exit_code
 
 
 if __name__ == "__main__":

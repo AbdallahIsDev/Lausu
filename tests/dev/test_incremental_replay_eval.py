@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -93,3 +95,57 @@ def test_main_writes_report_through_the_real_entry(tmp_path: Path, monkeypatch) 
     monkeypatch.setattr(mod, "evaluate", lambda root, **kw: "REPORT-BODY")
     assert mod.main(["--root", str(tmp_path)]) == 0
     assert (tmp_path / "report.md").read_text(encoding="utf-8") == "REPORT-BODY"
+
+
+def test_input_reading_is_bom_tolerant(tmp_path: Path) -> None:
+    path = tmp_path / "1-original.txt"
+    path.write_bytes(b"\xef\xbb\xbf" + b"hello")
+    assert mod._read_input(path) == "hello"
+
+
+def test_bad_encoding_fails_with_one_clear_line(tmp_path: Path) -> None:
+    path = tmp_path / "1-original.txt"
+    path.write_bytes(b"\xff\xfe")
+    with pytest.raises(ValueError) as exc:
+        mod._read_input(path)
+    line = str(exc.value)
+    assert line.startswith("BAD_ENCODING: 1-original.txt")
+    assert "\n" not in line
+
+
+def test_own_temp_dir_redirects_config_and_temp(tmp_path: Path, monkeypatch) -> None:
+    from voice_typer.server import _paths
+
+    monkeypatch.setattr(mod, "_ORIGINAL_CONFIG_DIR", None)
+    build = tmp_path / "lausu-build"
+    monkeypatch.setattr(mod, "_TEMP_ROOT", build)
+    root = mod._own_temp_dir()
+    assert root.parent == build
+    for name in ("TMPDIR", "TEMP", "TMP", "VOICE_TYPER_CONFIG_DIR"):
+        assert os.environ[name] == str(root)
+    assert os.environ["HF_HUB_OFFLINE"] == "1"
+    assert Path(_paths.config_dir()) == root
+    monkeypatch.setattr(mod, "_remaining_pids", lambda: [])
+    mod._cleanup(root)
+
+
+def test_cleanup_stops_only_owned_service_and_removes_own_dir(tmp_path: Path, monkeypatch) -> None:
+    from voice_typer.server.translation import service as svc
+
+    own = tmp_path / "replay-eval-own"
+    own.mkdir()
+    stopped: list[bool] = []
+    monkeypatch.setattr(svc, "shutdown", lambda: stopped.append(True))
+    monkeypatch.setattr(mod, "_ORIGINAL_CONFIG_DIR", lambda: tmp_path)
+    monkeypatch.setattr(mod, "_remaining_pids", lambda: ["llama-server.exe:4242"])
+
+    assert mod._cleanup(own) == ["llama-server.exe:4242"]
+    assert stopped == [True]
+    assert mod._ORIGINAL_CONFIG_DIR is None
+    assert not own.exists()
+
+
+def test_remaining_pids_parses_tasklist_without_command_lines(monkeypatch) -> None:
+    result = SimpleNamespace(stdout="llama-server.exe      42  Console      1  1,234 K\r\n", stderr="")
+    monkeypatch.setattr(mod.subprocess, "run", lambda *_a, **_k: result)
+    assert mod._remaining_pids(("llama-server.exe",)) == ["llama-server.exe:42"]

@@ -1116,6 +1116,16 @@ class PluginSession:
         text = self._read_draft()
         if not text:
             return False
+        # Incremental translation: hand EVERY snapshot to the host, before the
+        # growing-only `_live_snapshot` update below, so a same-length rewrite
+        # is still seen. The host ignores this when the setting is off, and it
+        # never returns text: the engine only decides what to translate.
+        note = getattr(self._app, "_incremental_translation", None)
+        if note is not None:
+            try:
+                note.observe(text)
+            except Exception:
+                pass
         baseline = self._snapshot_baseline
         if baseline and not text.startswith(baseline):
             # The page replaced the box (new chat/navigation): rebase instead
