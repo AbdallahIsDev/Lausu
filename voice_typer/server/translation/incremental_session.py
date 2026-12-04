@@ -28,6 +28,35 @@ log = logging.getLogger(__name__)
 # Attribute the rest of the host reads (partial source, plugin bridge, stop).
 ENGINE_ATTR = "_incremental_translation"
 _STATE_ATTR = "_incremental_translation_state"
+_REASON_ATTR = "_incremental_stop_reason"
+_LOGGED_ATTR = "_incremental_inert_logged"
+
+# The ONLY reasons allowed on the stop line. Fixed vocabulary, no free text:
+# the next round greps these to decide whether the engine was even alive.
+INERT_REASONS = frozenset(
+    {
+        "setting_off",
+        "translation_off",
+        "same_language",
+        "cloud_one_shot",
+        "cpu_local_asr",
+        "no_stable_sentences",
+        "single_sentence",
+        "runtime_not_ready",
+        "failed",
+        "cancelled",
+    }
+)
+
+
+def log_inert_stop(app: Any, reason: str | None = None) -> None:
+    """One INFO line at stop when the engine produced nothing to reuse."""
+    if not reason:
+        reason = str(getattr(app, _REASON_ATTR, "") or "")
+    if reason not in INERT_REASONS or getattr(app, _LOGGED_ATTR, False):
+        return
+    setattr(app, _LOGGED_ATTR, True)
+    log.info("[TRANSLATE] incremental inert: reason=%s", reason)
 
 
 def _provider_kind(app: Any) -> str:
@@ -54,30 +83,37 @@ def _runtime_key(config: Any) -> str:
 def _inert_reason(app: Any, config: Any) -> str | None:
     """Why this dictation gets no speculative work, or None to enable it."""
     if not bool(getattr(config, "incremental_translation_enabled", False)):
-        return "setting off"
+        return "setting_off"
     if not bool(getattr(config, "translation_enabled", False)):
-        return "translation off"
+        return "translation_off"
     target = str(getattr(config, "translation_target_language", "") or "")
     spoken = str(getattr(config, "language", "") or "")
     if target and spoken and target == spoken:
-        return "same language"
+        return "same_language"
+    provider = _provider_kind(app)
+    # One-shot STT (cloud/remote) has no live source text: the engine is inert.
+    if provider in {"cloud", "remote"}:
+        return "cloud_one_shot"
     if not _lifecycle.is_applicable(config):
-        return "not applicable"
+        return "runtime_not_ready"
     # CPU translation next to local ASR would fight for the same cores; the
-    # plugin and cloud-ASR paths have no local ASR to starve.
-    if not bool(getattr(config, "translation_gpu_enabled", True)) and _local_asr_active(app):
-        return "cpu-contention"
+    # plugin path has no local ASR to starve.
+    if not bool(getattr(config, "translation_gpu_enabled", True)) and provider == "local":
+        return "cpu_local_asr"
     return None
 
 
 def start_for_dictation(app: Any) -> IncrementalTranslationEngine | None:
     """Build the per-dictation engine, or None when the feature is off."""
     config = getattr(app, "config", None)
+    setattr(app, _LOGGED_ATTR, False)
+    setattr(app, _REASON_ATTR, None)
     if config is None:
         return None
     try:
         reason = _inert_reason(app, config)
         if reason is not None:
+            setattr(app, _REASON_ATTR, reason)
             log.info("[TRANSLATE] incremental off: %s", reason)
             return None
         from voice_typer.server.translation.service import get_service
@@ -111,6 +147,7 @@ def start_for_dictation(app: Any) -> IncrementalTranslationEngine | None:
     except Exception:
         log.debug("[TRANSLATE] incremental start failed; continuing without it", exc_info=True)
         setattr(app, ENGINE_ATTR, None)
+        setattr(app, _REASON_ATTR, "runtime_not_ready")
         return None
 
 
@@ -131,10 +168,13 @@ def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
     # return type Any (mypy no-any-return, round 13a).
     engine: IncrementalTranslationEngine | None = getattr(app, ENGINE_ATTR, None)
     if engine is None:
+        log_inert_stop(app)
         return None
     try:
         result = engine.finalize(final_text)
         engine.log_summary()
+        if result is None:
+            log_inert_stop(app, engine.no_chunk_reason(final_text))
         return result
     except Exception:
         log.debug("[TRANSLATE] incremental finalize failed; normal path", exc_info=True)
@@ -143,10 +183,11 @@ def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
         _clear(app)
 
 
-def cancel_for_dictation(app: Any) -> None:
+def cancel_for_dictation(app: Any, reason: str = "cancelled") -> None:
     """Abandon speculative work (user cancel, shutdown, setting changed)."""
     engine = getattr(app, ENGINE_ATTR, None)
     if engine is None:
+        log_inert_stop(app, reason)
         return
     try:
         engine.cancel()
@@ -154,6 +195,7 @@ def cancel_for_dictation(app: Any) -> None:
     except Exception:
         log.debug("[TRANSLATE] incremental cancel failed", exc_info=True)
     finally:
+        log_inert_stop(app, reason)
         _clear(app)
 
 
@@ -169,7 +211,9 @@ def _clear(app: Any) -> None:
 
 __all__ = [
     "ENGINE_ATTR",
+    "INERT_REASONS",
     "cancel_for_dictation",
+    "log_inert_stop",
     "finish_for_dictation",
     "note_snapshot",
     "start_for_dictation",

@@ -30,7 +30,7 @@ class _TranslationStepMixin:
         app = getattr(self, "_app", None)
         config = getattr(app, "config", None)
         if config is None or not bool(getattr(config, "translation_enabled", False)):
-            self._drop_incremental(app)
+            self._drop_incremental(app, "translation_off")
             return text
         # One shared wait for the optional kind; no warm thread here.
         if _lifecycle.is_applicable(config) and not _lifecycle.ensure_translation_loaded(
@@ -40,7 +40,7 @@ class _TranslationStepMixin:
             from voice_typer.server.translation.service import notify_translation_failure
 
             notify_translation_failure(app)
-            self._drop_incremental(app)
+            self._drop_incremental(app, "runtime_not_ready")
             return text
         from voice_typer.server.translation.incremental_session import finish_for_dictation
 
@@ -57,14 +57,26 @@ class _TranslationStepMixin:
             tail = incremental.tail_source
             if not tail.strip():
                 # The whole final text matched what was translated while
-                # speaking: nothing left to send.
+                # speaking. join_translations re-attaches the exact source
+                # separators, so the delivered whitespace is the same the
+                # normal one-call path would produce (pinned by a test).
                 return incremental.prefix_translation
-            tail_translation = translate_text(tail, config, target, spoken, app=app)
-            if tail_translation == tail:
-                # The ordinary path kept the original (failure, same
-                # language, empty answer). Never join it to a stale prefix.
-                log.info("[TRANSLATE] incremental tail fell back; keeping original text")
-                return text
+            from voice_typer.server.translation.service import translate_text_outcome
+
+            # SUCCESS IS AN EXPLICIT SIGNAL. Text equality is not a failure
+            # signal: a number, a URL, "OK", a proper noun or an English
+            # sentence inside Arabic dictation can legitimately translate to
+            # itself. Treating that as failure delivered the WHOLE dictation
+            # untranslated (round 13b).
+            tail_translation, outcome = translate_text_outcome(
+                tail, config, target, spoken, app=app
+            )
+            if outcome == "fallback":
+                # A real failure: re-run the whole text through the normal
+                # path, with the same retry budget and the same single notice
+                # (notify_translation_failure dedupes per episode).
+                log.info("[TRANSLATE] incremental tail failed; using normal path")
+                return translate_text(text, config, target, spoken, app=app)
             from voice_typer.server.translation.chunking import boundary_separator
 
             return (
@@ -78,10 +90,10 @@ class _TranslationStepMixin:
             return text
 
     @staticmethod
-    def _drop_incremental(app: Any) -> None:
+    def _drop_incremental(app: Any, reason: str = "cancelled") -> None:
         try:
             from voice_typer.server.translation.incremental_session import cancel_for_dictation
 
-            cancel_for_dictation(app)
+            cancel_for_dictation(app, reason)
         except Exception:
             log.debug("[TRANSLATE] incremental cleanup failed", exc_info=True)

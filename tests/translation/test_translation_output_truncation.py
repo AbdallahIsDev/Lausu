@@ -391,3 +391,32 @@ def test_bogus_server_timings_are_ignored(
 
     assert "gen_tok_s=none" in caplog.text
     assert "prompt_tok_s=none" in caplog.text
+
+
+def test_explicit_outcome_survives_an_identical_translation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A model echoing the source is SUCCESS, never a fallback (round 13b)."""
+    # No constructor: it would demand a real GGUF on disk.
+    service = object.__new__(svc.TranslationService)
+    monkeypatch.setattr(service, "_translate_group", lambda *_a, **_k: "OK.")
+    monkeypatch.setattr(service, "_log_translation_summary", lambda *_a, **_k: None)
+
+    assert service.translate_with_outcome("OK.", "en") == ("OK.", "translated")
+
+
+def test_explicit_outcome_marks_a_runtime_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    service = object.__new__(svc.TranslationService)
+
+    def boom(*_a: object, **_k: object) -> str:
+        raise svc.TranslationError("runtime boom")
+
+    monkeypatch.setattr(service, "_translate_group", boom)
+    monkeypatch.setattr(service, "_log_translation_summary", lambda *_a, **_k: None)
+    notices: list[object] = []
+    monkeypatch.setattr(svc, "notify_translation_failure", lambda app=None: notices.append(app))
+
+    assert service.translate_with_outcome("OK.", "en") == ("OK.", "fallback")
+    assert len(notices) == 1

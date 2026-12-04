@@ -782,12 +782,30 @@ class TranslationService:
         keeps the whole original text and raises one notice. Cancellation is
         not a failure.
         """
+        return self.translate_with_outcome(text, target_code, cancel_event=cancel_event)[0]
+
+    def translate_with_outcome(
+        self,
+        text: str,
+        target_code: str,
+        *,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[str, str]:
+        """Translate, returning ``(text, outcome)``.
+
+        ``outcome`` is ``"translated"`` for a successful request (even when
+        the model legitimately echoes the source), ``"unchanged"`` when no
+        request was needed, and ``"fallback"`` when the runtime failed and the
+        source was kept. Callers that must tell a real failure from a
+        legitimately identical translation read the outcome, never text
+        equality (round 13b).
+        """
         global _translation_failed_notified
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled before start")
         target = normalize_language_code(target_code)
         if not target or not text.strip():
-            return text
+            return text, "unchanged"
         started_at = time.perf_counter()
         metrics = _TranslationMetrics()
         protected, spans = protect_spans(text)
@@ -812,17 +830,17 @@ class TranslationService:
             log.warning("[TRANSLATE] %s; keeping original text", exc)
             notify_translation_failure(_app_ref)
             self._log_translation_summary(len(text), len(text), metrics, started_at, "fallback")
-            return text
+            return text, "fallback"
         except Exception:
             log.exception("[TRANSLATE] unexpected failure; keeping original text")
             notify_translation_failure(_app_ref)
             self._log_translation_summary(len(text), len(text), metrics, started_at, "fallback")
-            return text
+            return text, "fallback"
         with _translation_failed_lock:
             _translation_failed_notified = False
             _translation_model_missing_notified = False
         self._log_translation_summary(len(text), len(result), metrics, started_at, "translated")
-        return result
+        return result, "translated"
 
     def translate_chunk(
         self,
@@ -955,6 +973,58 @@ def prewarm(config: Any) -> bool:
         return False
 
 
+def translate_text_outcome(
+    text: str,
+    config: Any,
+    target_code: str,
+    spoken_code: str = "",
+    app: Any | None = None,
+    *,
+    cancel_event: threading.Event | None = None,
+) -> tuple[str, str]:
+    """Stage B entry with an EXPLICIT success/failure signal.
+
+    Returns ``(result, outcome)`` where outcome is ``"translated"``,
+    ``"unchanged"`` (no request was needed) or ``"fallback"`` (the runtime
+    failed and the notice behaviour is exactly today's). Text equality can
+    never be used as a failure signal: a number, a URL or "OK" is a perfectly
+    valid translation that happens to be identical (round 13b).
+    """
+    _bind_app(app)
+    if cancel_event is not None and cancel_event.is_set():
+        raise TranslationCancelledError("translation cancelled before start")
+    target = normalize_language_code(target_code)
+    spoken = normalize_language_code(spoken_code or str(getattr(config, "language", "") or ""))
+    if not bool(getattr(config, "translation_enabled", False)):
+        return text, "unchanged"
+    if target and target not in TRANSLATION_TARGETS:
+        log.warning("[TRANSLATE] unsupported target %r; keeping original text", target)
+        notify_translation_failure(app)
+        return text, "fallback"
+    if not needs_translation(text, target, spoken):
+        return text, "unchanged"
+    spec = resolve_spec(str(getattr(config, "translation_model", "") or ""))
+    if not _model_is_installed(config):
+        # Fast refusal: no service construction, no process start, no download.
+        log.warning("[TRANSLATE] %s not installed; keeping original text", spec.label)
+        _notify_translation_model_missing(app)
+        return text, "fallback"
+    try:
+        return get_service(config).translate_with_outcome(
+            text, target, cancel_event=cancel_event
+        )
+    except TranslationCancelledError:
+        raise
+    except TranslationError as exc:
+        log.warning("[TRANSLATE] %s; keeping original text", exc)
+        notify_translation_failure(app)
+        return text, "fallback"
+    except Exception:
+        log.exception("[TRANSLATE] unexpected failure; keeping original text")
+        notify_translation_failure(app)
+        return text, "fallback"
+
+
 def translate_text(
     text: str,
     config: Any,
@@ -969,40 +1039,14 @@ def translate_text(
     ``app`` is optional and only used to surface a standalone-mode failure
     toast; the translation decision itself never depends on it.
     """
-    _bind_app(app)
-    if cancel_event is not None and cancel_event.is_set():
-        raise TranslationCancelledError("translation cancelled before start")
-    target = normalize_language_code(target_code)
-    spoken = normalize_language_code(spoken_code or str(getattr(config, "language", "") or ""))
-    if not bool(getattr(config, "translation_enabled", False)):
-        return text
-    if target and target not in TRANSLATION_TARGETS:
-        log.warning("[TRANSLATE] unsupported target %r; keeping original text", target)
-        notify_translation_failure(app)
-        return text
-    if not needs_translation(text, target, spoken):
-        return text
-    spec = resolve_spec(str(getattr(config, "translation_model", "") or ""))
-    if not _model_is_installed(config):
-        # Fast refusal: no service construction, no process start, no download.
-        # The original text is always kept and the user gets one actionable
-        # notice instead of a raw TranslationError. No notice when Stage B
-        # would have been skipped anyway (same language / empty text).
-        log.warning("[TRANSLATE] %s not installed; keeping original text", spec.label)
-        _notify_translation_model_missing(app)
-        return text
-    try:
-        return get_service(config).translate(text, target, cancel_event=cancel_event)
-    except TranslationCancelledError:
-        raise
-    except TranslationError as exc:
-        log.warning("[TRANSLATE] %s; keeping original text", exc)
-        notify_translation_failure(app)
-        return text
-    except Exception:
-        log.exception("[TRANSLATE] unexpected failure; keeping original text")
-        notify_translation_failure(app)
-        return text
+    return translate_text_outcome(
+        text,
+        config,
+        target_code,
+        spoken_code,
+        app,
+        cancel_event=cancel_event,
+    )[0]
 
 
 def shutdown() -> None:

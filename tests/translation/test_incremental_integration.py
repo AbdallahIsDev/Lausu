@@ -71,14 +71,34 @@ def fake_service(monkeypatch):
         calls.append(text)
         return "T:" + text.strip()
 
+    state = SimpleNamespace(
+        calls=calls,
+        chunk_calls=chunk_calls,
+        detailed=[],
+        outcome="translated",
+    )
+
+    def translate_text_outcome(text, config, target, spoken="", app=None, **_kw):
+        # The fakes never infer success from the returned text: the service
+        # boundary now carries an explicit outcome.
+        state.detailed.append(text)
+        if state.outcome == "fallback":
+            return text, "fallback"
+        if state.outcome == "identical":
+            # A legitimate identical translation (digits, URL, OK, a proper
+            # noun) must be reported as SUCCESS by the explicit signal.
+            return text, "translated"
+        return "T:" + text.strip(), "translated"
+
     class FakeService:
         def translate_chunk(self, text, target, *, cancel_event=None):
             return translate_chunk(self, text, target, cancel_event=cancel_event)
 
     monkeypatch.setattr(service_mod, "translate_text", translate_text)
+    monkeypatch.setattr(service_mod, "translate_text_outcome", translate_text_outcome)
     # The session module imports get_service lazily; hand it the fake.
     monkeypatch.setattr(service_mod, "get_service", lambda _config: FakeService())
-    return SimpleNamespace(calls=calls, chunk_calls=chunk_calls)
+    return state
 
 
 # A first sentence long enough to clear MIN_CHUNK_TOKENS (160 estimated
@@ -120,7 +140,7 @@ def test_cpu_translation_with_local_asr_is_skipped_with_a_reason(
     with caplog.at_level(logging.INFO):
         assert sess.start_for_dictation(app) is None
     reasons = [r.message for r in caplog.records if "incremental off" in r.message]
-    assert reasons and "cpu-contention" in reasons[0]
+    assert reasons and "cpu_local_asr" in reasons[0]
 
 
 def test_cpu_translation_with_plugin_dictation_is_allowed(fake_lifecycle, fake_service, monkeypatch):
@@ -146,11 +166,14 @@ def test_step_reuses_the_prefix_and_translates_only_the_tail(fake_lifecycle, fak
     out = Step(app)._translate(LONG + "Second sentence. Tail")
 
     assert fake_service.chunk_calls == [LONG]
-    assert fake_service.calls == ["Second sentence. Tail"]
+    assert fake_service.detailed == ["Second sentence. Tail"]
+    assert fake_service.calls == []
     assert out == "C:" + LONG.strip() + " T:Second sentence. Tail"
 
 
-def test_step_falls_back_when_the_tail_falls_back(fake_lifecycle, fake_service, monkeypatch):
+def test_step_falls_back_when_the_tail_request_really_fails(
+    fake_lifecycle, fake_service, monkeypatch
+):
     monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
     app = _app(_config())
     engine = sess.start_for_dictation(app)
@@ -160,14 +183,14 @@ def test_step_falls_back_when_the_tail_falls_back(fake_lifecycle, fake_service, 
     if engine._thread is not None:
         engine._thread.join(timeout=2.0)
 
-    from voice_typer.server.translation import service as service_mod
+    fake_service.outcome = "fallback"
+    final = LONG + "Second sentence. Tail"
+    out = Step(app)._translate(final)
 
-    monkeypatch.setattr(service_mod, "translate_text", lambda text, *_a, **_k: text)
-
-    out = Step(app)._translate(LONG + "Second sentence. Tail")
-
-    # The ordinary path kept the original tail, so nothing is spliced.
-    assert out == LONG + "Second sentence. Tail"
+    # The WHOLE text goes through the normal path; the cached prefix is not
+    # spliced onto an untranslated tail.
+    assert out == "T:" + final.strip()
+    assert fake_service.calls == [final]
 
 
 def test_the_last_sentence_always_goes_through_the_normal_path(
@@ -186,7 +209,8 @@ def test_the_last_sentence_always_goes_through_the_normal_path(
     out = Step(app)._translate(LONG + "Second sentence. ")
 
     assert out == "C:" + LONG.strip() + " T:Second sentence."
-    assert fake_service.calls == ["Second sentence. "]
+    assert fake_service.detailed == ["Second sentence. "]
+    assert fake_service.calls == []
 
 
 def test_step_uses_the_normal_path_when_the_engine_has_nothing(fake_lifecycle, fake_service):
@@ -246,3 +270,202 @@ def test_metrics_line_has_short_field_names(fake_lifecycle, fake_service, monkey
     assert "***" not in line[0]
     for field in ("chunks=", "reused=", "translated_at_stop=", "pre_stop_tokens=", "stop_wait_s=", "fallback="):
         assert field in line[0]
+
+
+# ── round 13b: explicit outcome, never text equality ──────────────────────────
+@pytest.mark.parametrize("tail", ["42", "https://example.com/x/y", "OK", "hello world"])
+def test_legitimate_identical_tail_keeps_the_translated_prefix(
+    fake_lifecycle, fake_service, monkeypatch, tail
+):
+    """Numbers, URLs, 'OK' and in-target phrases may translate to themselves."""
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    engine.observe(LONG + tail)
+    engine.observe(LONG + tail)
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+    fake_service.outcome = "identical"
+    out = Step(app)._translate(LONG + tail)
+
+    assert out == "C:" + LONG.strip() + " " + tail
+    # The normal path was NOT re-run: an identical translation is a success.
+    assert fake_service.calls == []
+
+
+def test_runtime_failure_retranslates_the_whole_text(fake_lifecycle, fake_service, monkeypatch):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    engine.observe(LONG + "Tail")
+    engine.observe(LONG + "Tail")
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+    fake_service.outcome = "fallback"
+    final = LONG + "Tail"
+    out = Step(app)._translate(final)
+
+    assert out == "T:" + final.strip()
+    assert fake_service.calls == [final]
+
+
+def test_empty_tail_whitespace_matches_the_normal_path(
+    fake_lifecycle, fake_service, monkeypatch
+):
+    """A fully reused prefix must deliver the same whitespace as one call."""
+    from voice_typer.server.translation import service as service_mod
+
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+
+    class Bare:
+        def translate_chunk(self, text, target, *, cancel_event=None):
+            return text.strip()
+
+    monkeypatch.setattr(service_mod, "get_service", lambda _config: Bare())
+    monkeypatch.setattr(service_mod, "translate_text", lambda text, *_a, **_k: text.strip())
+    monkeypatch.setattr(
+        service_mod,
+        "translate_text_outcome",
+        lambda text, *_a, **_k: (text.strip(), "translated"),
+    )
+
+    final = LONG + "\n\n"
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    engine.observe(final)
+    engine.observe(final)
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+    out = Step(app)._translate(final)
+    normal = service_mod.translate_text(final, _config(), "en", "ar")
+
+    assert out == normal
+    assert out == out.rstrip()
+
+
+def test_changed_early_sentence_discards_the_prefix(fake_lifecycle, fake_service, monkeypatch):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    engine.observe(LONG + "Second sentence.")
+    engine.observe(LONG + "Second sentence.")
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+    changed = LONG.replace("alpha", "omega", 1) + "Second sentence."
+    out = Step(app)._translate(changed)
+
+    assert out == "T:" + changed.strip()
+    assert fake_service.calls == [changed]
+
+
+# ── round 13b: one fixed-vocabulary inert reason at stop ─────────────────────
+def _inert_lines(caplog):
+    return [r.message for r in caplog.records if "[TRANSLATE] incremental inert:" in r.message]
+
+
+@pytest.mark.parametrize(
+    "kind,config_kw,provider",
+    [
+        ("setting_off", dict(incremental_translation_enabled=False), "plugin"),
+        ("translation_off", dict(translation_enabled=False), "plugin"),
+        ("same_language", dict(language="en", translation_target_language="en"), "plugin"),
+        ("cloud_one_shot", {}, "cloud"),
+        ("runtime_not_ready", {}, "plugin"),
+        ("cpu_local_asr", dict(translation_gpu_enabled=False), "local"),
+    ],
+)
+def test_inert_reason_at_stop_for_early_decisions(
+    kind, config_kw, provider, fake_lifecycle, fake_service, monkeypatch, caplog
+):
+    from voice_typer.server.translation import lifecycle
+
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: provider)
+    if kind == "runtime_not_ready":
+        monkeypatch.setattr(lifecycle, "is_applicable", lambda _config: False)
+    app = _app(_config(**config_kw))
+    with caplog.at_level(logging.INFO):
+        sess.start_for_dictation(app)
+        Step(app)._translate("Anything at all.")
+    lines = _inert_lines(caplog)
+    assert lines == [f"[TRANSLATE] incremental inert: reason={kind}"], lines
+
+
+def test_inert_reason_single_sentence(fake_lifecycle, fake_service, monkeypatch, caplog):
+    from voice_typer.server.translation.incremental import IncrementalTranslationEngine
+
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = IncrementalTranslationEngine(
+        translate_fn=lambda *_a: "x",
+        target="en",
+        runtime_key="k",
+        stability_s=0.0,
+        path="plugin",
+    )
+    setattr(app, sess.ENGINE_ATTR, engine)
+    engine.observe("Only one sentence. ")
+    with caplog.at_level(logging.INFO):
+        sess.finish_for_dictation(app, "Only one sentence. ")
+    assert _inert_lines(caplog) == ["[TRANSLATE] incremental inert: reason=single_sentence"]
+
+
+def test_inert_reason_no_stable_sentences(fake_lifecycle, fake_service, monkeypatch, caplog):
+    from voice_typer.server.translation.incremental import IncrementalTranslationEngine
+
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = IncrementalTranslationEngine(
+        translate_fn=lambda *_a: "x",
+        target="en",
+        runtime_key="k",
+        stability_s=60.0,
+        clock=lambda: 0.0,
+        path="plugin",
+    )
+    setattr(app, sess.ENGINE_ATTR, engine)
+    engine.observe("First sentence. Second sentence. Tail")
+    with caplog.at_level(logging.INFO):
+        sess.finish_for_dictation(app, "First sentence. Second sentence. Tail")
+    assert _inert_lines(caplog) == ["[TRANSLATE] incremental inert: reason=no_stable_sentences"]
+
+
+def test_inert_reason_failed(fake_lifecycle, fake_service, monkeypatch, caplog):
+    from voice_typer.server.translation.incremental import IncrementalTranslationEngine
+
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+
+    def boom(_text, _cancel):
+        raise RuntimeError("model failed")
+
+    app = _app(_config())
+    engine = IncrementalTranslationEngine(
+        translate_fn=boom,
+        target="en",
+        runtime_key="k",
+        stability_s=0.0,
+        path="plugin",
+    )
+    setattr(app, sess.ENGINE_ATTR, engine)
+    engine.observe(LONG + "Tail")
+    engine.observe(LONG + "Tail")
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+    with caplog.at_level(logging.INFO):
+        sess.finish_for_dictation(app, LONG + "Tail")
+    assert _inert_lines(caplog) == ["[TRANSLATE] incremental inert: reason=failed"]
+
+
+def test_inert_reason_cancelled(fake_lifecycle, fake_service, monkeypatch, caplog):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    sess.start_for_dictation(app)
+    with caplog.at_level(logging.INFO):
+        sess.cancel_for_dictation(app)
+    assert _inert_lines(caplog) == ["[TRANSLATE] incremental inert: reason=cancelled"]
+
+

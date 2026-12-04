@@ -429,3 +429,44 @@ def test_inert_engine_never_requests():
     engine.observe("First sentence. Second sentence.")
     assert engine.finalize("First sentence. Second sentence.") is None
     assert engine.counters().chunks == 0
+
+
+# ── round 13b: real punctuation shapes ────────────────────────────────────────
+def test_arabic_question_mark_and_latin_marks_split_sentences():
+    text = (
+        "\u0643\u064a\u0641 \u062d\u0627\u0644\u0643\u061f \u0627\u0644\u062c\u0648 \u062c\u0645\u064a\u0644. "
+        "Last one! Ready? tail"
+    )
+    units = inc.split_units(text)
+    assert "".join(units) == text
+    assert len(units) >= 4
+    assert units[0].rstrip().endswith("\u061f")
+
+
+def test_arabic_comma_and_semicolon_are_not_sentence_boundaries():
+    # Clause separators, not terminators: a chunk must never cut there.
+    text = (
+        "\u0648\u0642\u0641\u062a\u060c \u0648\u0646\u0638\u0631\u062a\u061b "
+        "\u062b\u0645 \u0623\u0643\u0645\u0644\u062a. tail"
+    )
+    units = inc.split_units(text)
+    assert "".join(units) == text
+    assert units[0].count("\u060c") == 1 and units[0].count("\u061b") == 1
+
+
+def test_unpunctuated_text_is_one_unit_and_stays_inert():
+    text = (
+        "\u0647\u0630\u0647 \u062c\u0645\u0644\u0629 \u0628\u0644\u0627 "
+        "\u0639\u0644\u0627\u0645\u0629 \u0648\u0642\u0641 \u064a\u062a\u063a\u064a\u0631"
+    )
+    clock = FakeClock()
+    engine, fn, _ = _engine(clock=clock)
+    engine.observe(text, now=clock.now)
+    clock.advance(10.0)
+    engine.observe(text, now=clock.now)
+    assert inc.split_units(text) == [text]
+    assert fn.calls == []
+    assert engine.finalize(text) is None
+    assert engine.no_chunk_reason(text) == "single_sentence"
+
+

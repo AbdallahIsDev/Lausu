@@ -439,6 +439,20 @@ class IncrementalTranslationEngine:
             tail_source=tail,
         )
 
+    def no_chunk_reason(self, final_text: str) -> str:
+        """Fixed-vocabulary reason when this dictation produced nothing to reuse.
+
+        Returns ``""`` when the engine was active and had work — a cache miss
+        is not an inert dictation and already has its own ``fallback=`` value.
+        """
+        if self._cancelled:
+            return "cancelled"
+        if self._failed:
+            return "failed"
+        if self._counters.chunks:
+            return ""
+        return "single_sentence" if len(split_units(final_text)) <= 1 else "no_stable_sentences"
+
     def tail_join_separator(self, prefix_source: str, tail_source: str) -> str:
         """The exact whitespace between the reused prefix and the tail."""
         return boundary_separator(prefix_source, tail_source)
