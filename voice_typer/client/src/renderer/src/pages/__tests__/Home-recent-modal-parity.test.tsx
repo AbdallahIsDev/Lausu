@@ -92,12 +92,20 @@ describe("Home recent-activity modal", () => {
 			</TooltipProvider>,
 		);
 
-		const row = await screen.findByText(RECORD.text);
+		// Under a loaded renderer worker the dynamic import and the first
+		// React commit can exceed the default 1 s findBy/waitFor window.
+		// Keep the assertions strict; only give the async UI enough time.
+		const row = await screen.findByText(RECORD.text, undefined, {
+			timeout: 5000,
+		});
 		fireEvent.click(row);
 
-		await waitFor(() => {
-			expect(screen.getByText(FULL.text)).toBeTruthy();
-		});
+		await waitFor(
+			() => {
+				expect(screen.getByText(FULL.text)).toBeTruthy();
+			},
+			{ timeout: 5000 },
+		);
 		// The segmented control only exists when the row carried an original.
 		const dialog = screen.getByRole("dialog");
 		const { within } = await import("@testing-library/react");

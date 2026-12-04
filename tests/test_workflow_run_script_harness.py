@@ -443,7 +443,7 @@ def stateful_gh_shim(tmp_path: Path) -> Path:
 
 def gh_fake_env(tmp_path: Path, *, fail_once: bool = False) -> dict[str, str]:
     env = {
-        "GH_CLI": (tmp_path / "fake-bin" / "gh.bat").as_posix(),
+        "GH_CLI": (tmp_path / "fake-bin" / ("gh.bat" if os.name == "nt" else "gh")).as_posix(),
         "GH_FAKE_LOG": (tmp_path / "gh-calls.txt").as_posix(),
         "GH_FAKE_VIEW_MISSING_FILE": "",
         "GH_FAKE_FAIL_ONCE_FILE": (tmp_path / "gh-fail-once.txt").as_posix() if fail_once else "",

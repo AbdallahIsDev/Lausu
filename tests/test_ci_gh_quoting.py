@@ -56,6 +56,11 @@ SAMPLE_JSON = json.dumps(
         "assets": [{"name": "llama-b12521-bin-win-vulkan-x64.zip", "digest": "sha256:abc"}],
     }
 )
+# ``gh run list --jq '.[0].databaseId'`` is fed an ARRAY, not the object above.
+# Older jq (macOS runners) exits 5 with "Cannot index object with number" when
+# the root is an object, so compile each expression against both shapes.
+SAMPLE_JSON_ARRAY = json.dumps([{"databaseId": 12345, "status": "completed"}])
+SAMPLE_PAYLOADS = (SAMPLE_JSON, SAMPLE_JSON_ARRAY)
 
 
 def _iter_sources():
@@ -204,17 +209,22 @@ def test_jq_parses_every_expression(path: Path):
     jq = shutil.which("jq")
     assert jq is not None
     for line, expr in _extract_expressions(path):
-        completed = subprocess.run(
-            [jq, "-e", expr],
-            input=SAMPLE_JSON,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert completed.returncode in (0, 1, 4), (
+        completed_runs = []
+        for payload in SAMPLE_PAYLOADS:
+            completed = subprocess.run(
+                [jq, "-e", expr],
+                input=payload,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert "unexpected token" not in completed.stderr, (
+                f"{path.relative_to(REPO_ROOT)}:{line}: {completed.stderr.strip()}"
+            )
+            completed_runs.append(completed)
+        # An expression belongs to one shape (object OR array). A type error
+        # on the other shape is expected and must not fail the compile gate.
+        assert any(run.returncode in (0, 1, 4) for run in completed_runs), (
             f"{path.relative_to(REPO_ROOT)}:{line}: jq rejected the expression {expr!r}: "
-            f"{completed.stderr.strip()}"
-        )
-        assert "unexpected token" not in completed.stderr, (
-            f"{path.relative_to(REPO_ROOT)}:{line}: {completed.stderr.strip()}"
+            + " | ".join(run.stderr.strip() for run in completed_runs)
         )

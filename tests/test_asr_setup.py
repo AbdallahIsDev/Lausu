@@ -203,7 +203,7 @@ class TestDownloadParakeetWeightsIntegrityCheckLogsDetails:
         assert integrity_errors, "GT-B2-4: integrity-check failure must produce an ERROR log record."
         msg = integrity_errors[-1].getMessage()
         assert "config.json" in msg, "failed_file must be in the log message"
-        assert "allow_pattern_matched=True" in msg
+        assert "pattern_ok=True" in msg
 
 
 class TestConsentGateReturnShape:

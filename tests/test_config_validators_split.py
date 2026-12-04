@@ -71,6 +71,7 @@ _PRE_SPLIT_ALLOWLIST_KEYS: frozenset[str] = frozenset(
         "history_retention_days",
         "hotkey",
         "huggingface_consent",
+        "incremental_translation_enabled",
         "language",
         "llm_api_key",
         "llm_api_url",
@@ -269,12 +270,17 @@ class TestAllowlistSnapshot:
     """SEC-002 byte-for-byte parity for ``IPC_CONFIG_ALLOWLIST``."""
 
     def test_allowlist_size_unchanged(self) -> None:
-        """The allowlist must still contain exactly 174 keys."""
-        assert len(IPC_CONFIG_ALLOWLIST) == 174, (
-            f"IPC_CONFIG_ALLOWLIST size drifted: expected 174, got {len(IPC_CONFIG_ALLOWLIST)}. "
+        """The allowlist must still contain exactly 175 keys."""
+        assert len(IPC_CONFIG_ALLOWLIST) == 175, (
+            f"IPC_CONFIG_ALLOWLIST size drifted: expected 175, got {len(IPC_CONFIG_ALLOWLIST)}. "
             "SEC-002 contract (AGENTS.md §6.3), adding/removing keys is a "
             "security-sensitive change that must be reviewed explicitly. "
-            "Latest shrink 176 → 174 (2026-11-27): `translation_warm_on_record` "
+            "Latest growth 174 → 175 (2026-12-04): `incremental_translation_enabled`, "
+            "the opt-in switch for the hidden background translator (ADR-0021 / "
+            "C-TRANS-1). It is bool-validated, defaults OFF, reaches no device, "
+            "endpoint or secret, and only gates local translation work before "
+            "the stop boundary. "
+            "Prior shrink 176 → 174 (2026-11-27): `translation_warm_on_record` "
             "and `translation_idle_unload_seconds` were removed with the "
             "translator-specific warm/idle system they drove. Residency now "
             "comes from the shared model lifecycle; old config.json keys are "

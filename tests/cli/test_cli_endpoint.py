@@ -183,7 +183,9 @@ class TestFilePermissionsAndOwnership:
             cli_endpoint.read_endpoint()
         assert excinfo.value.code == "endpoint_stale"
 
-    @pytest.mark.skipif(os.getuid() != 0, reason="reassigning ownership needs root")
+    @pytest.mark.skipif(
+        getattr(os, "getuid", lambda: -1)() != 0, reason="reassigning ownership needs root"
+    )
     def test_endpoint_owned_by_another_user_is_refused(self, endpoint_dir):
         # Multi-user box: a foreign endpoint file must never be trusted.
         path = _write_record(endpoint_dir, _live_record())

@@ -73,7 +73,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv pip install --system ".[test]"
+          # Editable install is REQUIRED: `pytest --import-mode=importlib` plus
+          # xdist workers otherwise import a stale built wheel while the test
+          # files come from the checkout, and monkeypatch seams in split
+          # modules silently stop matching the code under test.
+          uv pip install --system -e ".[test]"
           # install lint + audit tools.
           uv pip install --system ruff==0.16.0 pip-audit
           # pytest-xdist enables `-n auto --dist=loadgroup` in
@@ -343,7 +347,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv pip install --system ".[test]"
+          # Editable install is REQUIRED: `pytest --import-mode=importlib` plus
+          # xdist workers otherwise import a stale built wheel while the test
+          # files come from the checkout, and monkeypatch seams in split
+          # modules silently stop matching the code under test.
+          uv pip install --system -e ".[test]"
           uv pip install --system pip-audit
 
       - name: Full pip-audit (no ignore list)
@@ -392,7 +400,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv pip install --system ".[test]"
+          # Editable install is REQUIRED: `pytest --import-mode=importlib` plus
+          # xdist workers otherwise import a stale built wheel while the test
+          # files come from the checkout, and monkeypatch seams in split
+          # modules silently stop matching the code under test.
+          uv pip install --system -e ".[test]"
           pip list
 
       - name: Run slow manual-script wrappers

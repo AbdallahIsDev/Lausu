@@ -442,4 +442,3 @@ def test_manifest_body_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     # enforced in the transport itself, so assert there.
     with pytest.raises(RuntimeError, match="exceeds max_bytes"):
         _http_get_manifest(MANIFEST_URL, max_bytes=64)
-

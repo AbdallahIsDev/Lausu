@@ -149,10 +149,20 @@ def test_reuse_script_rejects_foreign_repo_and_accepts_valid_run(tmp_path: Path)
 
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
-    (fake_bin / "gh.bat").write_text(
-        f'@echo off\r\n"{sys.executable}" "{fake_bin / "fake_gh.py"}" %*\r\n',
-        encoding="utf-8",
-    )
+    if os.name == "nt":
+        (fake_bin / "gh.bat").write_text(
+            f'@echo off\r\n"{sys.executable}" "{fake_bin / "fake_gh.py"}" %*\r\n',
+            encoding="utf-8",
+        )
+    else:
+        # POSIX CI runners also execute this PowerShell harness; without a
+        # native `gh` shim they hit the real CLI and demand GH_TOKEN.
+        gh = fake_bin / "gh"
+        gh.write_text(
+            f'#!/bin/sh\nexec "{sys.executable}" "{fake_bin / "fake_gh.py"}" "$@"\n',
+            encoding="utf-8",
+        )
+        gh.chmod(0o755)
     fake_gh = fake_bin / "fake_gh.py"
     fake_gh.write_text(
         "import json, os, sys, pathlib\n"

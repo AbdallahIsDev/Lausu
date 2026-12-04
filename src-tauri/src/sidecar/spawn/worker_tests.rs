@@ -111,34 +111,45 @@ async fn exited_dev_child_is_not_ready_for_replacement_ack() {
 static PACK_DISCOVERY_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 struct EnvGuard {
+    home: Option<std::ffi::OsString>,
     localappdata: Option<std::ffi::OsString>,
+    xdg_data_home: Option<std::ffi::OsString>,
     pack_version: Option<std::ffi::OsString>,
 }
 
 impl Drop for EnvGuard {
     fn drop(&mut self) {
-        match self.localappdata.take() {
-            Some(value) => std::env::set_var("LOCALAPPDATA", value),
-            None => std::env::remove_var("LOCALAPPDATA"),
-        }
-        match self.pack_version.take() {
-            Some(value) => std::env::set_var("VOICE_TYPER_PACK_VERSION", value),
-            None => std::env::remove_var("VOICE_TYPER_PACK_VERSION"),
+        for (name, value) in [
+            ("HOME", self.home.take()),
+            ("LOCALAPPDATA", self.localappdata.take()),
+            ("XDG_DATA_HOME", self.xdg_data_home.take()),
+            ("VOICE_TYPER_PACK_VERSION", self.pack_version.take()),
+        ] {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
         }
     }
 }
 
 fn pack_root_env(root: &std::path::Path) -> (EnvGuard, std::path::PathBuf) {
     let guard = EnvGuard {
+        home: std::env::var_os("HOME"),
         localappdata: std::env::var_os("LOCALAPPDATA"),
+        xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
         pack_version: std::env::var_os("VOICE_TYPER_PACK_VERSION"),
     };
+    // Production resolves the pack root differently per OS (LOCALAPPDATA on
+    // Windows, XDG_DATA_HOME/HOME on Unix). Redirect ALL of them and derive
+    // the base from the SAME function the discovery code uses: a hard-coded
+    // root/lausu path made these tests pass on Windows and fail on Linux CI.
     std::env::set_var("LOCALAPPDATA", root);
+    std::env::set_var("XDG_DATA_HOME", root);
+    std::env::set_var("HOME", root);
     // An empty override is filtered exactly like an unset one.
     std::env::set_var("VOICE_TYPER_PACK_VERSION", "");
-    let base = root
-        .join("lausu")
-        .join(crate::platform::worker_path::RUNTIME_PACK_DIR);
+    let base = crate::platform::worker_path::pack_dir_from_env(live_worker_path_env());
     (guard, base)
 }
 

@@ -31,7 +31,6 @@ import logging
 import os
 import secrets
 import stat
-import sys
 import threading
 import time
 from datetime import UTC, datetime
@@ -39,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from voice_typer.server import _paths
+from voice_typer.server.platform_utils import is_windows
 from voice_typer.server.security.atomic_write import _secure_atomic_write
 from voice_typer.server.security.secure_read import _secure_read_text
 
@@ -213,7 +213,7 @@ def owner_allows_read(path: Path) -> bool:
     untrustworthy endpoint into ``app_not_running`` instead of a connection to
     somebody else's port.
     """
-    if sys.platform == "win32":
+    if is_windows():
         return _windows_owner_is_current_user(path)
     try:
         info = path.stat()
@@ -234,7 +234,7 @@ def _windows_owner_is_current_user(path: Path) -> bool:
     failure returns ``False``: an endpoint we cannot attribute is an endpoint
     we do not connect to.
     """
-    if sys.platform != "win32":  # pragma: no cover - guarded by the caller
+    if not is_windows():  # pragma: no cover - guarded by the caller
         return True
     try:
         import ctypes

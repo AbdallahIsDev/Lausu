@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -73,6 +74,11 @@ def test_runtime_proof_smoke() -> None:
         pytest.skip("GGUF ASR runner not installed, runtime_proof needs a speech runtime")
     if not _real_module_available("voice_typer"):
         pytest.skip("voice_typer not installed, run `pip install -e .` first")
+    # conftest's autouse seam points TRANSCRIBE_LIBRARY at a zero-byte file;
+    # dlopen() rejects that on POSIX, so this smoke cannot run as written.
+    stub_library = os.environ.get("TRANSCRIBE_LIBRARY")
+    if stub_library and Path(stub_library).is_file() and Path(stub_library).stat().st_size == 0:
+        pytest.skip("native runtime is a zero-byte test seam, not a loadable library")
 
     script = MANUAL_DIR / "runtime_proof.py"
     assert script.exists(), f"runtime_proof.py not found at {script}"
