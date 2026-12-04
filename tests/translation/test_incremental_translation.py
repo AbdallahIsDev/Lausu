@@ -468,5 +468,3 @@ def test_unpunctuated_text_is_one_unit_and_stays_inert():
     assert fn.calls == []
     assert engine.finalize(text) is None
     assert engine.no_chunk_reason(text) == "single_sentence"
-
-

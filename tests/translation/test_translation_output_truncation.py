@@ -420,3 +420,23 @@ def test_explicit_outcome_marks_a_runtime_failure(
 
     assert service.translate_with_outcome("OK.", "en") == ("OK.", "fallback")
     assert len(notices) == 1
+
+
+def test_runtime_down_is_an_explicit_outcome_and_notice_can_be_deferred(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dead runtime must not be mistaken for a bad answer (round 13c)."""
+    service = object.__new__(svc.TranslationService)
+
+    def down(*_a: object, **_k: object) -> str:
+        raise svc.TranslationRuntimeUnavailableError("runtime did not start")
+
+    monkeypatch.setattr(service, "_translate_group", down)
+    monkeypatch.setattr(service, "_log_translation_summary", lambda *_a, **_k: None)
+    notices: list[object] = []
+    monkeypatch.setattr(svc, "notify_translation_failure", lambda app=None: notices.append(app))
+
+    assert service.translate_with_outcome("OK.", "en", notify=False) == ("OK.", "runtime_down")
+    assert notices == []
+    assert service.translate_with_outcome("OK.", "en", notify=True) == ("OK.", "runtime_down")
+    assert len(notices) == 1

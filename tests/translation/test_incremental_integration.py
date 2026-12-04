@@ -75,6 +75,7 @@ def fake_service(monkeypatch):
         calls=calls,
         chunk_calls=chunk_calls,
         detailed=[],
+        notified=[],
         outcome="translated",
     )
 
@@ -84,11 +85,17 @@ def fake_service(monkeypatch):
         state.detailed.append(text)
         if state.outcome == "fallback":
             return text, "fallback"
+        if state.outcome == "runtime_down":
+            return text, "runtime_down"
         if state.outcome == "identical":
             # A legitimate identical translation (digits, URL, OK, a proper
             # noun) must be reported as SUCCESS by the explicit signal.
             return text, "translated"
         return "T:" + text.strip(), "translated"
+
+    monkeypatch.setattr(
+        service_mod, "notify_translation_failure", lambda app=None: state.notified.append(app)
+    )
 
     class FakeService:
         def translate_chunk(self, text, target, *, cancel_event=None):
@@ -375,7 +382,7 @@ def _inert_lines(caplog):
         ("translation_off", dict(translation_enabled=False), "plugin"),
         ("same_language", dict(language="en", translation_target_language="en"), "plugin"),
         ("cloud_one_shot", {}, "cloud"),
-        ("runtime_not_ready", {}, "plugin"),
+        ("model_unavailable", {}, "plugin"),
         ("cpu_local_asr", dict(translation_gpu_enabled=False), "local"),
     ],
 )
@@ -385,14 +392,21 @@ def test_inert_reason_at_stop_for_early_decisions(
     from voice_typer.server.translation import lifecycle
 
     monkeypatch.setattr(sess, "_provider_kind", lambda _app: provider)
-    if kind == "runtime_not_ready":
+    if kind == "model_unavailable":
         monkeypatch.setattr(lifecycle, "is_applicable", lambda _config: False)
     app = _app(_config(**config_kw))
-    with caplog.at_level(logging.INFO):
+    with caplog.at_level(logging.DEBUG):
         sess.start_for_dictation(app)
         Step(app)._translate("Anything at all.")
     lines = _inert_lines(caplog)
-    assert lines == [f"[TRANSLATE] incremental inert: reason={kind}"], lines
+    expected = f"[TRANSLATE] incremental inert: reason={kind}"
+    assert lines == [expected], lines
+    if kind == "setting_off":
+        assert all(r.levelno == logging.DEBUG for r in caplog.records if "incremental" in r.message)
+    else:
+        assert any(
+            r.levelno == logging.INFO and r.message == expected for r in caplog.records
+        )
 
 
 def test_inert_reason_single_sentence(fake_lifecycle, fake_service, monkeypatch, caplog):
@@ -469,3 +483,77 @@ def test_inert_reason_cancelled(fake_lifecycle, fake_service, monkeypatch, caplo
     assert _inert_lines(caplog) == ["[TRANSLATE] incremental inert: reason=cancelled"]
 
 
+
+
+# ── round 13c: notice ownership and the runtime-down fast path ───────────────
+def _armed_engine(app, monkeypatch, fake_service):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    engine.observe(LONG + "Tail")
+    engine.observe(LONG + "Tail")
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+
+
+def test_tail_failure_then_successful_whole_run_shows_no_false_notice(
+    fake_lifecycle, fake_service, monkeypatch
+):
+    app = _app(_config())
+    _armed_engine(app, monkeypatch, fake_service)
+    fake_service.outcome = "fallback"
+
+    out = Step(app)._translate(LONG + "Tail")
+
+    assert out == "T:" + (LONG + "Tail").strip()
+    assert fake_service.calls == [LONG + "Tail"]
+    assert fake_service.notified == []
+
+
+def test_both_tail_and_whole_run_fail_show_exactly_one_notice(
+    fake_lifecycle, fake_service, monkeypatch
+):
+    from voice_typer.server.translation import service as service_mod
+
+    app = _app(_config())
+    _armed_engine(app, monkeypatch, fake_service)
+    fake_service.outcome = "fallback"
+    def whole_fails(text, *_a, **_k):
+        service_mod.notify_translation_failure(None)
+        return text
+
+    monkeypatch.setattr(service_mod, "translate_text", whole_fails)
+
+    out = Step(app)._translate(LONG + "Tail")
+
+    assert out == LONG + "Tail"
+    assert len(fake_service.notified) == 1
+
+
+def test_runtime_down_skips_the_second_wait_and_notices_once(
+    fake_lifecycle, fake_service, monkeypatch
+):
+    app = _app(_config())
+    _armed_engine(app, monkeypatch, fake_service)
+    fake_service.outcome = "runtime_down"
+
+    out = Step(app)._translate(LONG + "Tail")
+
+    assert out == LONG + "Tail"
+    assert fake_service.calls == [], "no whole-text re-run after runtime_down"
+    assert len(fake_service.notified) == 1
+
+
+def test_non_incremental_path_keeps_its_single_notice(
+    fake_lifecycle, fake_service, monkeypatch
+):
+    from voice_typer.server.translation import service as service_mod
+
+    def failing(text, *_a, **_k):
+        service_mod.notify_translation_failure(None)
+        return text
+
+    monkeypatch.setattr(service_mod, "translate_text", failing)
+    out = Step(_app(_config()))._translate("Anything at all.")
+    assert out == "Anything at all."
+    assert len(fake_service.notified) == 1

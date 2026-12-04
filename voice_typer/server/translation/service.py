@@ -116,6 +116,14 @@ class TranslationError(RuntimeError):
     """Raised when the translation runtime or model cannot be used."""
 
 
+class TranslationRuntimeUnavailableError(TranslationError):
+    """The runtime itself could not start (not a bad model answer).
+
+    The stop path uses this to avoid a second 180 s startup attempt for the
+    whole text after the tail already proved the runtime is down.
+    """
+
+
 class TranslationOutputTruncatedError(TranslationError):
     """The model stopped at ``max_tokens``; the answer is incomplete.
 
@@ -515,7 +523,13 @@ class TranslationService:
     def _complete_locked(self, prompt: str, *, cancel_event: threading.Event | None = None) -> _CompletionResult | str:
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled before request")
-        runtime = self._ensure_runtime()
+        try:
+            runtime = self._ensure_runtime()
+        except Exception as exc:
+            # A dead runtime is NOT the same failure as a bad model answer:
+            # the stop path must not spend another full startup budget on a
+            # whole-text re-run (round 13c).
+            raise TranslationRuntimeUnavailableError(f"translation runtime unavailable: {exc}") from exc
         payload = {
             "model": _ALIAS,
             "messages": [
@@ -790,15 +804,18 @@ class TranslationService:
         target_code: str,
         *,
         cancel_event: threading.Event | None = None,
+        notify: bool = True,
     ) -> tuple[str, str]:
         """Translate, returning ``(text, outcome)``.
 
         ``outcome`` is ``"translated"`` for a successful request (even when
         the model legitimately echoes the source), ``"unchanged"`` when no
-        request was needed, and ``"fallback"`` when the runtime failed and the
-        source was kept. Callers that must tell a real failure from a
-        legitimately identical translation read the outcome, never text
-        equality (round 13b).
+        request was needed, ``"fallback"`` for a model failure, and
+        ``"runtime_down"`` when the runtime itself could not start. Callers
+        that must tell a real failure from a legitimately identical
+        translation read the outcome, never text equality (round 13b).
+        ``notify=False`` lets a speculative tail call stay silent while the
+        whole-text path owns the single user-visible notice (round 13c).
         """
         global _translation_failed_notified
         if cancel_event is not None and cancel_event.is_set():
@@ -826,14 +843,22 @@ class TranslationService:
                 result = self._translate_groups(bounded_groups, spans, target, cancel_event, budget, metrics)
         except TranslationCancelledError:
             raise
+        except TranslationRuntimeUnavailableError as exc:
+            log.warning("[TRANSLATE] %s; keeping original text", exc)
+            if notify:
+                notify_translation_failure(_app_ref)
+            self._log_translation_summary(len(text), len(text), metrics, started_at, "fallback")
+            return text, "runtime_down"
         except TranslationError as exc:
             log.warning("[TRANSLATE] %s; keeping original text", exc)
-            notify_translation_failure(_app_ref)
+            if notify:
+                notify_translation_failure(_app_ref)
             self._log_translation_summary(len(text), len(text), metrics, started_at, "fallback")
             return text, "fallback"
         except Exception:
             log.exception("[TRANSLATE] unexpected failure; keeping original text")
-            notify_translation_failure(_app_ref)
+            if notify:
+                notify_translation_failure(_app_ref)
             self._log_translation_summary(len(text), len(text), metrics, started_at, "fallback")
             return text, "fallback"
         with _translation_failed_lock:
@@ -981,14 +1006,15 @@ def translate_text_outcome(
     app: Any | None = None,
     *,
     cancel_event: threading.Event | None = None,
+    notify: bool = True,
 ) -> tuple[str, str]:
     """Stage B entry with an EXPLICIT success/failure signal.
 
-    Returns ``(result, outcome)`` where outcome is ``"translated"``,
-    ``"unchanged"`` (no request was needed) or ``"fallback"`` (the runtime
-    failed and the notice behaviour is exactly today's). Text equality can
-    never be used as a failure signal: a number, a URL or "OK" is a perfectly
-    valid translation that happens to be identical (round 13b).
+    Returns ``(result, outcome)``: ``"translated"``, ``"unchanged"``,
+    ``"fallback"`` or ``"runtime_down"``. ``notify=False`` suppresses the
+    user-visible notice so a speculative tail cannot toast before the
+    authoritative whole-text path has decided (round 13c). Text equality is
+    never a failure signal (round 13b).
     """
     _bind_app(app)
     if cancel_event is not None and cancel_event.is_set():
@@ -999,7 +1025,8 @@ def translate_text_outcome(
         return text, "unchanged"
     if target and target not in TRANSLATION_TARGETS:
         log.warning("[TRANSLATE] unsupported target %r; keeping original text", target)
-        notify_translation_failure(app)
+        if notify:
+            notify_translation_failure(app)
         return text, "fallback"
     if not needs_translation(text, target, spoken):
         return text, "unchanged"
@@ -1010,21 +1037,29 @@ def translate_text_outcome(
         # notice instead of a raw TranslationError. No notice when Stage B
         # would have been skipped anyway (same language / empty text).
         log.warning("[TRANSLATE] %s not installed; keeping original text", spec.label)
-        _notify_translation_model_missing(app)
+        if notify:
+            _notify_translation_model_missing(app)
         return text, "fallback"
     try:
         return get_service(config).translate_with_outcome(
-            text, target, cancel_event=cancel_event
+            text, target, cancel_event=cancel_event, notify=notify
         )
     except TranslationCancelledError:
         raise
+    except TranslationRuntimeUnavailableError as exc:
+        log.warning("[TRANSLATE] %s; keeping original text", exc)
+        if notify:
+            notify_translation_failure(app)
+        return text, "runtime_down"
     except TranslationError as exc:
         log.warning("[TRANSLATE] %s; keeping original text", exc)
-        notify_translation_failure(app)
+        if notify:
+            notify_translation_failure(app)
         return text, "fallback"
     except Exception:
         log.exception("[TRANSLATE] unexpected failure; keeping original text")
-        notify_translation_failure(app)
+        if notify:
+            notify_translation_failure(app)
         return text, "fallback"
 
 

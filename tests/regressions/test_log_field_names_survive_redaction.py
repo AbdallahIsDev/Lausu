@@ -112,3 +112,14 @@ def test_the_old_field_name_would_have_been_eaten():
     rendered = _filtered(_render(old))
     assert "configured_gpu_layers=" not in rendered
     assert "***" in rendered
+
+
+def test_inert_reason_field_survives_the_real_filter() -> None:
+    """Every fixed inert reason prints with an intact field name (13c)."""
+    from voice_typer.server.translation.incremental_session import INERT_REASONS
+
+    assert len(INERT_REASONS) == 11
+    for reason in sorted(INERT_REASONS):
+        assert len("reason") < 20
+        line = f"[TRANSLATE] incremental inert: reason={reason}"
+        assert _filtered(line) == line

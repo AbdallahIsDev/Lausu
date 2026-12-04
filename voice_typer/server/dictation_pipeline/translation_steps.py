@@ -69,12 +69,22 @@ class _TranslationStepMixin:
             # itself. Treating that as failure delivered the WHOLE dictation
             # untranslated (round 13b).
             tail_translation, outcome = translate_text_outcome(
-                tail, config, target, spoken, app=app
+                tail, config, target, spoken, app=app, notify=False
             )
+            if outcome == "runtime_down":
+                # The runtime itself is down: the tail already paid one full
+                # startup attempt. A whole-text re-run would pay it again, so
+                # skip it and surface the SAME single notice here.
+                from voice_typer.server.translation.service import notify_translation_failure
+
+                log.info("[TRANSLATE] incremental tail runtime down; keeping original text")
+                notify_translation_failure(app)
+                return text
             if outcome == "fallback":
-                # A real failure: re-run the whole text through the normal
-                # path, with the same retry budget and the same single notice
-                # (notify_translation_failure dedupes per episode).
+                # A model failure on the tail: re-run the whole text through
+                # the normal path, which owns the single user-visible notice.
+                # The tail call above was silent (notify=False), so a later
+                # success cannot leave a false failure toast behind.
                 log.info("[TRANSLATE] incremental tail failed; using normal path")
                 return translate_text(text, config, target, spoken, app=app)
             from voice_typer.server.translation.chunking import boundary_separator

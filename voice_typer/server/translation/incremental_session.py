@@ -42,6 +42,7 @@ INERT_REASONS = frozenset(
         "cpu_local_asr",
         "no_stable_sentences",
         "single_sentence",
+        "model_unavailable",
         "runtime_not_ready",
         "failed",
         "cancelled",
@@ -56,7 +57,11 @@ def log_inert_stop(app: Any, reason: str | None = None) -> None:
     if reason not in INERT_REASONS or getattr(app, _LOGGED_ATTR, False):
         return
     setattr(app, _LOGGED_ATTR, True)
-    log.info("[TRANSLATE] incremental inert: reason=%s", reason)
+    # Default-off is the steady state: DEBUG, not two INFO lines per dictation.
+    if reason == "setting_off":
+        log.debug("[TRANSLATE] incremental inert: reason=%s", reason)
+    else:
+        log.info("[TRANSLATE] incremental inert: reason=%s", reason)
 
 
 def _provider_kind(app: Any) -> str:
@@ -90,7 +95,9 @@ def _inert_reason(app: Any, config: Any) -> str | None:
     if provider in {"cloud", "remote"}:
         return "cloud_one_shot"
     if not _lifecycle.is_applicable(config):
-        return "runtime_not_ready"
+        # Model not installed / unsupported runtime / no Stage A source:
+        # translation itself is unavailable, not merely still loading.
+        return "model_unavailable"
     # CPU translation next to local ASR would fight for the same cores; the
     # plugin path has no local ASR to starve.
     if not bool(getattr(config, "translation_gpu_enabled", True)) and provider == "local":
@@ -109,7 +116,10 @@ def start_for_dictation(app: Any) -> IncrementalTranslationEngine | None:
         reason = _inert_reason(app, config)
         if reason is not None:
             setattr(app, _REASON_ATTR, reason)
-            log.info("[TRANSLATE] incremental off: %s", reason)
+            if reason == "setting_off":
+                log.debug("[TRANSLATE] incremental off: %s", reason)
+            else:
+                log.info("[TRANSLATE] incremental off: %s", reason)
             return None
         from voice_typer.server.translation.service import get_service
 
