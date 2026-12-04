@@ -127,7 +127,9 @@ def note_snapshot(app: Any, text: str) -> None:
 
 def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
     """Reconcile against the authoritative final text and clear the handle."""
-    engine = getattr(app, ENGINE_ATTR, None)
+    # Annotated: getattr returns Any, and an untyped local would make the
+    # return type Any (mypy no-any-return, round 13a).
+    engine: IncrementalTranslationEngine | None = getattr(app, ENGINE_ATTR, None)
     if engine is None:
         return None
     try:
