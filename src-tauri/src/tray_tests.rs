@@ -485,3 +485,127 @@ fn test_focus_predicate_false_for_enter_event() {
         "mouse-enter must NOT trigger show+focus"
     );
 }
+
+#[test]
+fn test_tray_apply_retries_a_failed_shell_call_then_succeeds() {
+    let applied = apply::TrayApplyState::default();
+    let payload: TrayStatePayload = serde_json::from_str(r#"{"icon":"idle"}"#).expect("parse");
+    let plan = apply::plan_tray_apply(&applied, &payload);
+    let mut calls = 0;
+    let mut sleeps = 0;
+    let (icon_ok, tooltip_ok, errors) = apply::apply_plan_with_retry(
+        &plan,
+        |_name| {
+            calls += 1;
+            if calls == 1 {
+                Err("tray icon error: Unspecified error".to_string())
+            } else {
+                Ok(())
+            }
+        },
+        |_tip| Ok(()),
+        || sleeps += 1,
+    );
+    assert!(icon_ok && tooltip_ok);
+    assert_eq!(
+        calls, 2,
+        "one retry is enough after Explorer restored the icon"
+    );
+    assert_eq!(sleeps, 1);
+    assert_eq!(errors.len(), 1);
+}
+
+#[test]
+fn test_tray_apply_retry_is_bounded() {
+    let applied = apply::TrayApplyState::default();
+    let payload: TrayStatePayload = serde_json::from_str(r#"{"icon":"recording"}"#).expect("parse");
+    let plan = apply::plan_tray_apply(&applied, &payload);
+    let mut calls = 0;
+    let mut sleeps = 0;
+    let (icon_ok, _tooltip_ok, errors) = apply::apply_plan_with_retry(
+        &plan,
+        |_name| {
+            calls += 1;
+            Err("shell busy".to_string())
+        },
+        |_tip| Ok(()),
+        || sleeps += 1,
+    );
+    assert!(!icon_ok);
+    assert_eq!(calls, apply::APPLY_ATTEMPTS);
+    assert_eq!(sleeps, apply::APPLY_ATTEMPTS - 1);
+    assert_eq!(errors.len(), apply::APPLY_ATTEMPTS);
+}
+
+#[test]
+fn test_tray_apply_retries_only_the_field_that_failed() {
+    let applied = apply::TrayApplyState::default();
+    let payload: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"idle","tooltip":"Ready"}"#).expect("parse");
+    let plan = apply::plan_tray_apply(&applied, &payload);
+    let mut icon_calls = 0;
+    let mut tip_calls = 0;
+    let (icon_ok, tooltip_ok, errors) = apply::apply_plan_with_retry(
+        &plan,
+        |_name| {
+            icon_calls += 1;
+            Ok(())
+        },
+        |_tip| {
+            tip_calls += 1;
+            if tip_calls == 1 {
+                Err("timeout".to_string())
+            } else {
+                Ok(())
+            }
+        },
+        || {},
+    );
+    assert!(icon_ok && tooltip_ok);
+    assert_eq!(icon_calls, 1, "a successful field must not be sent twice");
+    assert_eq!(tip_calls, 2);
+    assert_eq!(errors.len(), 1);
+}
+
+#[test]
+fn test_failed_field_stays_uncommitted_so_the_next_payload_retries_it() {
+    let mut runtime = apply::TrayApplyRuntime::default();
+    let payload: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"idle","tooltip":"Ready"}"#).expect("parse");
+    let plan = runtime.plan(&payload);
+    // Shell rejected the icon but accepted the tooltip.
+    runtime.commit(&plan, false, true);
+    let again: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"idle","tooltip":"Ready"}"#).expect("parse");
+    let retry = runtime.plan(&again);
+    assert_eq!(retry.set_icon.as_deref(), Some("idle"));
+    assert_eq!(
+        retry.set_tooltip, None,
+        "the applied tooltip must not be re-sent"
+    );
+    runtime.commit(&retry, true, true);
+    let settled: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"idle","tooltip":"Ready"}"#).expect("parse");
+    let done = runtime.plan(&settled);
+    assert_eq!(done.set_icon, None);
+    assert_eq!(done.set_tooltip, None);
+}
+
+#[test]
+fn test_noop_plan_never_calls_the_shell() {
+    let applied = apply::TrayApplyState {
+        icon: Some("idle".to_string()),
+        tooltip: Some("Ready".to_string()),
+    };
+    let payload: TrayStatePayload =
+        serde_json::from_str(r#"{"icon":"idle","tooltip":"Ready"}"#).expect("parse");
+    let plan = apply::plan_tray_apply(&applied, &payload);
+    let (icon_ok, tooltip_ok, errors) = apply::apply_plan_with_retry(
+        &plan,
+        |_name| panic!("icon must not be sent"),
+        |_tip| panic!("tooltip must not be sent"),
+        || panic!("no retries for a no-op plan"),
+    );
+    assert!(icon_ok && tooltip_ok);
+    assert!(errors.is_empty());
+}

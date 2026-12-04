@@ -137,35 +137,42 @@ pub(crate) fn create_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
             };
             let plan = crate::state::lock(&shared.tray_apply).plan(&payload);
-            let mut tray_found = false;
-            if let Some(tray) = app_inner.tray_by_id(TRAY_ID) {
-                tray_found = true;
-                if let Some(icon_name) = &plan.set_icon {
-                    if let Some(img) = load_tray_icon(&app_inner, icon_name) {
-                        if let Err(e) = tray.set_icon(Some(img)) {
-                            log::warn!("[TRAY] set_icon({}) failed: {}", icon_name, e);
+            // Explorer restarts remove the shell icon out from under us, so
+            // NIM_MODIFY can fail for a moment. Retry on this blocking worker
+            // and remember only what actually succeeded: Python dedups an
+            // identical state, so a failed field left uncommitted is the only
+            // way the next tick can repair a stale icon.
+            let (icon_ok, tooltip_ok, errors) = apply::apply_plan_with_retry(
+                &plan,
+                |name| match app_inner.tray_by_id(TRAY_ID) {
+                    Some(tray) => match load_tray_icon(&app_inner, name) {
+                        Some(img) => tray.set_icon(Some(img)).map_err(|e| e.to_string()),
+                        None => {
+                            log::warn!(
+                                "[TRAY] tray_state icon {:?} not available, leaving icon unchanged",
+                                name
+                            );
+                            Err("icon resource unavailable".to_string())
                         }
-                    } else {
-                        log::warn!(
-                            "[TRAY] tray_state icon {:?} not available, leaving icon unchanged",
-                            icon_name
-                        );
-                    }
-                }
-                if let Some(tooltip) = &plan.set_tooltip {
-                    if let Err(e) = tray.set_tooltip(Some(tooltip)) {
-                        log::warn!("[TRAY] set_tooltip({:?}) failed: {}", tooltip, e);
-                    }
-                }
-            } else {
+                    },
+                    None => Err("tray not yet built".to_string()),
+                },
+                |tip| match app_inner.tray_by_id(TRAY_ID) {
+                    Some(tray) => tray.set_tooltip(Some(tip)).map_err(|e| e.to_string()),
+                    None => Err("tray not yet built".to_string()),
+                },
+                || std::thread::sleep(std::time::Duration::from_millis(apply::RETRY_DELAY_MS)),
+            );
+            if let Some(last) = errors.last() {
                 log::warn!(
-                    "[TRAY] tray_by_id({}) returned None: tray not yet built?",
-                    TRAY_ID
+                    "[TRAY] shell apply failed after {} attempt(s): {} (icon_ok={}, tooltip_ok={})",
+                    apply::APPLY_ATTEMPTS,
+                    last,
+                    icon_ok,
+                    tooltip_ok
                 );
             }
-            if tray_found {
-                crate::state::lock(&shared.tray_apply).commit(plan);
-            }
+            crate::state::lock(&shared.tray_apply).commit(&plan, icon_ok, tooltip_ok);
         });
     });
 
