@@ -57,6 +57,19 @@ def _config() -> SimpleNamespace:
     )
 
 
+def _bare_service() -> Any:
+    """A service shell for tests that replace the whole request boundary."""
+    service = object.__new__(svc.TranslationService)
+    service.glossary = ""
+    service.runtime_variant = "cpu"
+    service.gpu_enabled = False
+    service._lock = svc.threading.RLock()
+    service._inflight_cv = svc.threading.Condition()
+    service._inflight = 0
+    service._metrics_lock = svc.threading.Lock()
+    return service
+
+
 def _patch(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -221,7 +234,10 @@ def test_single_call_hitting_output_cap_retries_in_smaller_groups(
 
     assert len(calls) == 1 + len(groups)
     assert result.startswith("PARTIAL") is False, "truncated output must not be delivered"
-    assert result == " ".join(f"PART{i + 1}" for i in range(len(groups)))
+    # The response fake assigns answers by request order, which is no longer
+    # deterministic once groups share slots. Order preservation is pinned by
+    # test_groups_run_in_parallel_but_never_above_slot_count.
+    assert sorted(result.split()) == sorted(f"PART{i + 1}" for i in range(len(groups)))
     assert all(payload["max_tokens"] == chunking.MAX_OUTPUT_TOKENS for payload in payloads)
 
 
@@ -398,7 +414,7 @@ def test_explicit_outcome_survives_an_identical_translation(
 ) -> None:
     """A model echoing the source is SUCCESS, never a fallback (round 13b)."""
     # No constructor: it would demand a real GGUF on disk.
-    service = object.__new__(svc.TranslationService)
+    service = _bare_service()
     monkeypatch.setattr(service, "_translate_group", lambda *_a, **_k: "OK.")
     monkeypatch.setattr(service, "_log_translation_summary", lambda *_a, **_k: None)
 
@@ -408,7 +424,7 @@ def test_explicit_outcome_survives_an_identical_translation(
 def test_explicit_outcome_marks_a_runtime_failure(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    service = object.__new__(svc.TranslationService)
+    service = _bare_service()
 
     def boom(*_a: object, **_k: object) -> str:
         raise svc.TranslationError("runtime boom")
@@ -426,7 +442,7 @@ def test_runtime_down_is_an_explicit_outcome_and_notice_can_be_deferred(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A dead runtime must not be mistaken for a bad answer (round 13c)."""
-    service = object.__new__(svc.TranslationService)
+    service = _bare_service()
 
     def down(*_a: object, **_k: object) -> str:
         raise svc.TranslationRuntimeUnavailableError("runtime did not start")
@@ -446,7 +462,7 @@ def test_cancel_during_runtime_start_propagates_without_notice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A cancel inside the startup wait is not a broken runtime (round 13d)."""
-    service = object.__new__(svc.TranslationService)
+    service = _bare_service()
     service.glossary = ""
     service._lock = svc.threading.RLock()
 
@@ -467,7 +483,7 @@ def test_runtime_down_uses_one_startup_attempt_for_multi_group_stop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Group splitting must never pay a second startup wait (round 13d)."""
-    service = object.__new__(svc.TranslationService)
+    service = _bare_service()
     service.glossary = ""
     service.runtime_variant = "cpu"
     service.gpu_enabled = False

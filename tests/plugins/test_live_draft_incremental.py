@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,8 @@ from typing import Any
 import pytest
 from tests.plugins.conftest import ready_snapshot
 from voice_typer.server import dictation_origin
+from voice_typer.server.dictation_pipeline.translation_steps import _TranslationStepMixin
+from voice_typer.server.translation import incremental_session as sess, service as svc
 from voice_typer.server.translation.incremental import IncrementalTranslationEngine
 from voice_typer.server.translation.incremental_session import finish_for_dictation
 
@@ -24,6 +27,15 @@ _PATH = Path(__file__).resolve().parents[2] / "tools" / "internal_plugins" / "an
 _REAL_SLEEP = time.sleep
 DRAFT = "Alpha beta. Gamma delta. "
 STOP = "Alpha beta. Gamma delta. Epsilon zeta."
+# Long enough to clear the product MIN_CHUNK_TOKENS gate without patching it.
+LONG_STABLE = ("alpha beta gamma delta " * 45).strip() + ". "
+LONG_DRAFT = LONG_STABLE + "Gamma delta. "
+LONG_STOP = LONG_STABLE + "Gamma delta. Epsilon zeta."
+
+
+class Step(_TranslationStepMixin):
+    def __init__(self, app: Any) -> None:
+        self._app = app
 
 
 @pytest.fixture
@@ -63,6 +75,9 @@ def _session(
     *,
     posts: Any,
     engine: Any,
+    app: Any = None,
+    config: Any = None,
+    deliver_hook: Any = None,
 ) -> tuple[Any, list[tuple[str, Any]], list[str], list[str]]:
     messages: list[str] = []
     log = SimpleNamespace(
@@ -72,10 +87,13 @@ def _session(
         error=lambda fmt, *a: messages.append(fmt % a if a else fmt),
         exception=lambda fmt, *a: messages.append(fmt % a if a else fmt),
     )
-    app = SimpleNamespace(
-        tray=SimpleNamespace(notify=lambda *_a: None),
-        _incremental_translation=engine,
-    )
+    if app is None:
+        app = SimpleNamespace(
+            tray=SimpleNamespace(notify=lambda *_a: None),
+            _incremental_translation=engine,
+        )
+    if config is not None:
+        app.config = config
     session = plugin.PluginSession(app, log=log)
     delivered: list[tuple[str, Any]] = []
     state = iter([ready_snapshot(state="recording", browser="connected")] * 12)
@@ -93,6 +111,9 @@ def _session(
     monkeypatch.setattr(session, "_watch_platform", lambda: None)
 
     def deliver(text: str, duration: float, **_kw: Any) -> None:
+        if deliver_hook is not None:
+            delivered.append(deliver_hook(text))
+            return
         result = finish_for_dictation(app, text) if engine is not None else None
         delivered.append((text, result))
 
@@ -215,6 +236,175 @@ def test_setting_off_makes_no_extra_request_and_no_behavior_change(
     session.stop()
     assert delivered[0][0] == STOP
     assert set(calls[baseline:]) <= {"/draft-snapshot", "/stop", "/clear"}
+
+
+def _config_for_stop(enabled: bool) -> Any:
+    return SimpleNamespace(
+        translation_enabled=True,
+        translation_target_language="en",
+        language="ar",
+        translation_gpu_enabled=True,
+        translation_glossary="",
+        translation_model="index-translate-2b-q4-k-m",
+        incremental_translation_enabled=enabled,
+    )
+
+
+def _patch_translation_at_http_boundary(
+    monkeypatch: pytest.MonkeyPatch, http_calls: list[str]
+) -> None:
+    """Real service path; only the llama-server POST boundary is replaced."""
+    from voice_typer.server.translation import lifecycle
+
+    service = object.__new__(svc.TranslationService)
+    service.glossary = ""
+    service.runtime_variant = "cpu"
+    service.gpu_enabled = False
+    service._lock = threading.RLock()
+    service._inflight_cv = threading.Condition()
+    service._inflight = 0
+    service._metrics_lock = threading.Lock()
+
+    def complete(self, prompt, *, cancel_event=None, metrics, group):
+        http_calls.append(group)
+        return "T1"
+
+    def ensure_runtime(self):
+        return None
+
+    monkeypatch.setattr(svc.TranslationService, "_complete", complete)
+    monkeypatch.setattr(svc.TranslationService, "_ensure_runtime", ensure_runtime)
+    monkeypatch.setattr(svc, "get_service", lambda _config: service)
+    monkeypatch.setattr(svc, "_model_is_installed", lambda _config: True)
+    monkeypatch.setattr(svc, "notify_translation_failure", lambda _app=None: None)
+    monkeypatch.setattr(lifecycle, "is_applicable", lambda _config: True)
+    monkeypatch.setattr(lifecycle, "ensure_translation_loaded", lambda *_a, **_k: True)
+    monkeypatch.setattr(lifecycle, "kick_translation_load", lambda _config: True)
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    monkeypatch.setattr(sess, "STABILITY_S_PLUGIN", 0.0)
+    monkeypatch.setattr(sess, "STABILITY_S_LOCAL_ASR", 0.0)
+
+
+def _stop_session(
+    plugin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    app: Any,
+    config: Any,
+    deliver_hook: Any,
+) -> tuple[Any, list[tuple[str, Any]], list[str]]:
+    messages: list[str] = []
+    log = SimpleNamespace(
+        debug=lambda fmt, *a: messages.append(fmt % a if a else fmt),
+        info=lambda fmt, *a: messages.append(fmt % a if a else fmt),
+        warning=lambda fmt, *a: messages.append(fmt % a if a else fmt),
+        error=lambda fmt, *a: messages.append(fmt % a if a else fmt),
+        exception=lambda fmt, *a: messages.append(fmt % a if a else fmt),
+    )
+    session = plugin.PluginSession(app, log=log)
+    delivered: list[tuple[str, Any]] = []
+    state = iter([ready_snapshot(state="recording", browser="connected")] * 12)
+    posts_calls: list[str] = []
+
+    def posts(path: str, timeout: float | None = None) -> dict:
+        posts_calls.append(path)
+        if path == "/draft-snapshot":
+            return {"text": LONG_DRAFT}
+        if path == "/stop":
+            return {"text": LONG_STOP, "duration_s": 1.0}
+        return {}
+
+    monkeypatch.setattr(session, "_ensure_daemon", lambda: True)
+    monkeypatch.setattr(session, "_ensure_browser", lambda *a, **k: True)
+    monkeypatch.setattr(session, "_status", lambda: next(state, ready_snapshot(state="idle", browser="disconnected")))
+    monkeypatch.setattr(session, "_post", posts)
+    monkeypatch.setattr(session, "_session_events", lambda *, start: None)
+    monkeypatch.setattr(session, "_duck", lambda: None)
+    monkeypatch.setattr(session, "_restore_volume", lambda: None)
+    monkeypatch.setattr(session, "_critical_notify", lambda *_a: None)
+    monkeypatch.setattr(plugin.time, "sleep", lambda *_a: None)
+    monkeypatch.setattr(session, "_watch_platform", lambda: None)
+    monkeypatch.setattr(session, "_deliver", lambda text, *_a, **_k: delivered.append(deliver_hook(text)))
+
+    class FakeMeter:
+        def __init__(self, _app: Any) -> None:
+            pass
+
+        def start(self) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(plugin, "LevelMeter", FakeMeter)
+    return session, delivered, posts_calls
+
+
+def test_config_driven_stop_step_off_has_no_speculation(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OFF: no engine, no pre-stop model request, ordinary Stage B output."""
+    http_calls: list[str] = []
+    _patch_translation_at_http_boundary(monkeypatch, http_calls)
+    config = _config_for_stop(False)
+    app = SimpleNamespace(tray=SimpleNamespace(notify=lambda *_a: None), config=config)
+    normal = svc.translate_text(LONG_STOP, config, "en", "ar")
+    http_calls.clear()
+    assert sess.start_for_dictation(app) is None
+    session, delivered, posts_calls = _stop_session(
+        plugin,
+        monkeypatch,
+        app,
+        config,
+        lambda text: (Step(app)._translate(text), getattr(app, sess.ENGINE_ATTR, None)),
+    )
+
+    with dictation_origin.user_action("hotkey"):
+        session.start()
+    session._poll_live_text()
+    session._poll_live_text()
+    assert http_calls == [], "setting OFF must not translate while recording"
+    session.stop()
+
+    assert delivered and delivered[0][0] == normal
+    assert posts_calls.count("/draft-snapshot") >= 2
+    assert getattr(app, sess.ENGINE_ATTR, None) is None
+
+
+def test_config_driven_stop_step_on_reuses_unchanged_prefix(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ON: real session, real engine, real stop step, fake only at HTTP."""
+    http_calls: list[str] = []
+    _patch_translation_at_http_boundary(monkeypatch, http_calls)
+    config = _config_for_stop(True)
+    app = SimpleNamespace(tray=SimpleNamespace(notify=lambda *_a: None), config=config)
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    session, delivered, _posts = _stop_session(
+        plugin,
+        monkeypatch,
+        app,
+        config,
+        lambda text: (Step(app)._translate(text), getattr(app, sess.ENGINE_ATTR, None)),
+    )
+
+    with dictation_origin.user_action("hotkey"):
+        session.start()
+    session._poll_live_text()
+    session._poll_live_text()
+    for _ in range(50):
+        if http_calls:
+            break
+        _REAL_SLEEP(0.01)
+    assert http_calls, "the real engine must issue a speculative request"
+    session.stop()
+
+    assert delivered
+    counters = engine.counters()
+    assert counters.reused >= 1
+    assert counters.fail_reason == "none"
+    assert delivered[0][0].startswith("T1")
+    assert getattr(app, sess.ENGINE_ATTR, None) is None
 
 
 def test_failing_bridge_never_breaks_recording_or_stop(

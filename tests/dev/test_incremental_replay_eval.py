@@ -57,7 +57,8 @@ def test_run_c_reuses_a_stable_prefix_and_times_stop_only() -> None:
     chunk_calls: list[str] = []
     tail_calls: list[str] = []
 
-    def chunk(text, target):
+    def chunk(text, cancel_event):
+        assert hasattr(cancel_event, "is_set")
         chunk_calls.append(text)
         return "C:" + text.strip()
 
@@ -83,6 +84,36 @@ def test_run_c_reuses_a_stable_prefix_and_times_stop_only() -> None:
     assert result.text.startswith("C:alpha")
 
 
+def test_run_c_default_chunk_uses_the_engine_contract(monkeypatch) -> None:
+    """Regression: the 13d replay passed cancel_event as the target code."""
+    from voice_typer.server.translation import service as svc
+
+    seen: list[object] = []
+
+    def fake_complete(self, prompt, *, cancel_event=None, metrics, group):
+        seen.append(cancel_event)
+        return "C:stable answer"
+
+    def fresh_service(_config: object) -> object:
+        # No runtime in pytest's redirected config dir. The HTTP/process
+        # boundary is _complete, which is faked below; translate_chunk and the
+        # group/plausibility path stay real.
+        service = object.__new__(svc.TranslationService)
+        service.glossary = ""
+        return service
+
+    monkeypatch.setattr(svc.TranslationService, "_complete", fake_complete)
+    monkeypatch.setattr(svc, "get_service", fresh_service)
+
+    result = mod.run_c(LONG + "Another stable sentence.", None, "en", "ar", stability_s=0.0)
+
+    assert seen
+    assert all(hasattr(event, "is_set") for event in seen)
+    assert result.chunks >= 1 and result.reused >= 1
+    assert result.fail_reason == "none"
+    assert result.fail_chunk == 0
+
+
 def test_compare_and_estimate() -> None:
     changed, seams = mod.compare("One. Two. Three.", "One. Changed. Three.")
     assert changed == 1 and seams == [1]
@@ -95,6 +126,28 @@ def test_main_writes_report_through_the_real_entry(tmp_path: Path, monkeypatch) 
     monkeypatch.setattr(mod, "evaluate", lambda root, **kw: "REPORT-BODY")
     assert mod.main(["--root", str(tmp_path)]) == 0
     assert (tmp_path / "report.md").read_text(encoding="utf-8") == "REPORT-BODY"
+
+
+def test_failed_replay_exits_three_with_a_loud_banner(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    (tmp_path / "1-original.txt").write_text(LONG, encoding="utf-8")
+    (tmp_path / "1-final.txt").write_text("stored", encoding="utf-8")
+
+    def failing_evaluate(root, **kwargs):
+        mod._LAST_INVALID = [
+            "item 1: fallback=failed fail_reason=contract fail_chunk=1 reused=0"
+        ]
+        return "REPORT-BODY"
+
+    monkeypatch.setattr(mod, "evaluate", failing_evaluate)
+    monkeypatch.setattr(mod, "_own_temp_dir", lambda: tmp_path)
+    monkeypatch.setattr(mod, "_cleanup", lambda own: [])
+
+    assert mod.main(["--root", str(tmp_path)]) == 3
+    out = capsys.readouterr().out
+    assert "FAILED: incremental replay" in out
+    assert "fail_reason=contract" in out
 
 
 def test_input_reading_is_bom_tolerant(tmp_path: Path) -> None:

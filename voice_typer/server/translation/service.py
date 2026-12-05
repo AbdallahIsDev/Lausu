@@ -20,6 +20,7 @@ import re
 import threading
 import time
 import weakref
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,13 @@ log = logging.getLogger(__name__)
 
 _ALIAS = "lausu-translate"
 _REQUEST_TIMEOUT_S = 120.0
+# Round 13e: the bundled llama-server can serve four unified-KV slots at
+# 4096 tokens each. A three-worker bench on identical product request payloads
+# was 1.55-1.66x faster with no output-cap or RSS regression, so grouped Stage B
+# work may use up to four slots. One request still gets one 4096-token slot.
+_SLOT_COUNT = 4
+_CTX_PER_SLOT = CONTEXT_TOKENS
+_TOTAL_CTX = _SLOT_COUNT * _CTX_PER_SLOT
 # A truncated answer is retried at half the input budget, at most this many
 # times. 2176 -> 1088 -> 544 -> 272 input tokens; a group that still hits the
 # output cap after that is a real failure, not something to deliver cut off.
@@ -330,11 +338,13 @@ class TranslationService:
         self.gpu_enabled = self._gpu_requested and first.variant != "cpu"
         self.glossary = str(getattr(config, "translation_glossary", "") or "")
         self._runtime: RuntimeServer | None = None
-        # One model process with one request slot: serialize the HTTP calls and
-        # any stop() against them. Without this, a set_config mid-request could
-        # kill the runtime under urlopen, or stop() could miss a runtime that a
-        # concurrent thread had not yet assigned to self._runtime (process leak).
+        # _lock guards runtime creation/teardown only. Requests may overlap in
+        # the server's four slots; _inflight makes stop() wait for them, and
+        # _metrics_lock keeps the shared per-call counters atomic.
         self._lock = threading.RLock()
+        self._inflight_cv = threading.Condition()
+        self._inflight = 0
+        self._metrics_lock = threading.Lock()
 
     def _spec(self) -> RuntimeSpec:
         root = work_dir()
@@ -348,7 +358,12 @@ class TranslationService:
             "--port",
             "{port}",
             "-c",
-            str(CONTEXT_TOKENS),
+            str(_TOTAL_CTX),
+            "--parallel",
+            str(_SLOT_COUNT),
+            "--kv-unified",
+            "--kv-unified-per-slot",
+            str(_CTX_PER_SLOT),
             "--jinja",
             "--chat-template-file",
             str(template_path),
@@ -413,17 +428,20 @@ class TranslationService:
         prompt_tok_s: float | None = None,
         gen_tok_s: float | None = None,
     ) -> None:
-        metrics.requests += 1
-        metrics.prompt_tokens += prompt_tokens
-        if prompt_tok_s is not None:
-            metrics.prompt_tok_s = prompt_tok_s
-        if gen_tok_s is not None:
-            metrics.gen_tok_s = gen_tok_s
-        metrics.generated_tokens += generated_tokens
-        metrics.queue_wait_ms += queue_wait_ms
-        metrics.request_ms += request_ms
-        metrics.configured_backend = self.runtime_variant if self.runtime_variant in {"cpu", "vulkan"} else "unknown"
-        attempt = metrics.next_attempt(group)
+        with self._metrics_lock:
+            metrics.requests += 1
+            metrics.prompt_tokens += prompt_tokens
+            if prompt_tok_s is not None:
+                metrics.prompt_tok_s = prompt_tok_s
+            if gen_tok_s is not None:
+                metrics.gen_tok_s = gen_tok_s
+            metrics.generated_tokens += generated_tokens
+            metrics.queue_wait_ms += queue_wait_ms
+            metrics.request_ms += request_ms
+            metrics.configured_backend = (
+                self.runtime_variant if self.runtime_variant in {"cpu", "vulkan"} else "unknown"
+            )
+            attempt = metrics.next_attempt(group)
         token_rate = generated_tokens / (request_ms / 1000) if request_ms > 0 else 0.0
         # ``gpu_layers_cfg`` is deliberately short: the log redactor masks any
         # bare 20+ char ``word=`` key as a secret, so the longer name printed
@@ -457,7 +475,9 @@ class TranslationService:
         group: str,
     ) -> str:
         queued_at = time.perf_counter()
-        with self._lock:
+        with self._inflight_cv:
+            self._inflight += 1
+        try:
             queue_wait_ms = (time.perf_counter() - queued_at) * 1000
             request_started = time.perf_counter()
             try:
@@ -519,6 +539,10 @@ class TranslationService:
                 gen_tok_s=result.gen_tok_s,
             )
             return result.text
+        finally:
+            with self._inflight_cv:
+                self._inflight -= 1
+                self._inflight_cv.notify_all()
 
     def _complete_locked(self, prompt: str, *, cancel_event: threading.Event | None = None) -> _CompletionResult | str:
         if cancel_event is not None and cancel_event.is_set():
@@ -746,19 +770,41 @@ class TranslationService:
         max_tokens: int,
         metrics: _TranslationMetrics,
     ) -> str:
-        """Translate over-long text as groups through the one loaded runtime."""
-        results = [
-            self._translate_group(
-                group,
-                spans,
-                target,
-                cancel_event,
-                max_tokens,
-                metrics=metrics,
-                group_label=str(index + 1),
+        """Translate over-long groups in parallel through the shared slots."""
+        if len(groups) > 1:
+            # One startup attempt pays for all parallel groups. Without this,
+            # four threads could each discover a dead runtime and log four
+            # failures (round 13d's single-wait guarantee).
+            if cancel_event is not None and cancel_event.is_set():
+                raise TranslationCancelledError("translation cancelled before groups")
+            try:
+                self._ensure_runtime()
+            except TranslationCancelledError:
+                raise
+            except Exception as exc:
+                raise TranslationRuntimeUnavailableError(f"translation runtime unavailable: {exc}") from exc
+        if len(groups) == 1:
+            return self._translate_group(
+                groups[0], spans, target, cancel_event, max_tokens, metrics=metrics, group_label="1"
             )
-            for index, group in enumerate(groups)
-        ]
+        with ThreadPoolExecutor(
+            max_workers=min(_SLOT_COUNT, len(groups)), thread_name_prefix="TranslateGroup"
+        ) as pool:
+            futures = [
+                pool.submit(
+                    lambda group=group, index=index: self._translate_group(
+                        group,
+                        spans,
+                        target,
+                        cancel_event,
+                        max_tokens,
+                        metrics=metrics,
+                        group_label=str(index + 1),
+                    )
+                )
+                for index, group in enumerate(groups)
+            ]
+            results = [future.result() for future in futures]
         return join_translations(groups, results)
 
     def _log_translation_summary(
@@ -933,6 +979,10 @@ class TranslationService:
         Waits for any in-flight request: terminating the process mid-POST would
         turn a healthy translation into a spurious failure.
         """
+        # Let a POST finish before killing the process it is talking to.
+        with self._inflight_cv:
+            while self._inflight:
+                self._inflight_cv.wait(timeout=1.0)
         with self._lock:
             runtime = self._runtime
             if runtime is not None:

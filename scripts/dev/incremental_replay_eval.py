@@ -30,12 +30,15 @@ import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
 _PAIR = re.compile(r"^(?P<id>\d+)-original\.txt$")
 _TEMP_ROOT = Path("D:/lausu-build")
 _ORIGINAL_CONFIG_DIR: Any = None
+# Populated by evaluate(); main prints a loud banner and exits 3 from it.
+_LAST_INVALID: list[str] = []
 
 TranslateOutcome = Callable[[str, Any, str, str], tuple[str, str]]
 TranslateChunk = Callable[[str, str], str]
@@ -125,6 +128,8 @@ class VariantResult:
     pre_stop_tokens: int = 0
     stop_wait_s: float = 0.0
     fallback: str = "none"
+    fail_reason: str = "none"
+    fail_chunk: int = 0
 
 
 @dataclass
@@ -141,6 +146,9 @@ class ItemReport:
     c_pre_stop_tokens: int = 0
     c_stop_wait_s: float = 0.0
     c_fallback: str = "none"
+    c_fail_reason: str = "none"
+    c_fail_chunk: int = 0
+    c_valid: bool = False
     changed_sentences: int = 0
     seams: list[int] = field(default_factory=list)
     quality_b: dict[str, int] = field(default_factory=dict)
@@ -172,6 +180,14 @@ def run_b(
     return VariantResult(text, time.perf_counter() - started, calls=1 if outcome == "translated" else 0)
 
 
+def _close_replay_engine(engine: Any) -> None:
+    """Stop the dev replay worker without pretending the user cancelled."""
+    engine._queue.put(None)
+    thread = engine._thread
+    if thread is not None and thread.is_alive():
+        thread.join(timeout=2.0)
+
+
 def run_c(
     original: str,
     config: Any,
@@ -188,8 +204,11 @@ def run_c(
     from voice_typer.server.translation import service as svc
     from voice_typer.server.translation.incremental import IncrementalTranslationEngine
 
-    def _chunk(text: str, _target: str) -> str:
-        return svc.get_service(config).translate_chunk(text, _target)
+    def _chunk(text: str, cancel_event: Any) -> str:
+        # IncrementalTranslationEngine calls ``(text, cancel_event)``. Passing
+        # the Event as the target made normalize_language_code raise
+        # AttributeError and produced the 13d ``fallback=failed`` mirage.
+        return svc.get_service(config).translate_chunk(text, target, cancel_event=cancel_event)
 
     def _tail(text: str, cfg: Any, tgt: str, src: str) -> tuple[str, str]:
         return svc.translate_text_outcome(text, cfg, tgt, src)
@@ -223,6 +242,7 @@ def run_c(
     if result is None:
         final, outcome = (tail_fn or _tail)(original, config, target, spoken)
         counters = engine.counters()
+        _close_replay_engine(engine)
         return VariantResult(
             final,
             time.perf_counter() - started,
@@ -230,6 +250,8 @@ def run_c(
             pre_stop_tokens=counters.pre_stop_tokens,
             stop_wait_s=counters.stop_wait_s,
             fallback=counters.fallback,
+            fail_reason=counters.fail_reason,
+            fail_chunk=counters.fail_chunk,
         )
     tail, outcome = (tail_fn or _tail)(result.tail_source, config, target, spoken)
     from voice_typer.server.translation.chunking import boundary_separator
@@ -237,6 +259,7 @@ def run_c(
     sep = boundary_separator(result.prefix_source, result.tail_source)
     final = result.prefix_translation + sep + tail
     counters = engine.counters()
+    _close_replay_engine(engine)
     return VariantResult(
         final,
         time.perf_counter() - started,
@@ -247,6 +270,83 @@ def run_c(
         pre_stop_tokens=counters.pre_stop_tokens,
         stop_wait_s=counters.stop_wait_s,
         fallback=counters.fallback,
+        fail_reason=counters.fail_reason,
+        fail_chunk=counters.fail_chunk,
+    )
+
+
+def _replay_app(config: Any) -> Any:
+    """Small host shell: only ``config`` is read by the session entry points."""
+
+    class _App:
+        pass
+
+    app = _App()
+    app.config = config  # type: ignore[attr-defined]
+    return app
+
+
+def run_c_app(
+    original: str,
+    config: Any,
+    target: str,
+    spoken: str,
+    *,
+    wpm: int = 100,
+    snapshot_s: float = 1.0,
+    stability_s: float = 6.0,
+) -> VariantResult:
+    """Replay through the app's real session + stop step (13e).
+
+    ``start_for_dictation`` builds the engine and kicks the shared loader;
+    ``_TranslationStepMixin._translate`` is the same stop step the dictation
+    pipeline uses. Snapshot timestamps are injected, but the in-flight wait
+    still uses the real clock, so stop_wait_s stays an honest measurement.
+    """
+    from voice_typer.server.dictation_pipeline.translation_steps import _TranslationStepMixin
+    from voice_typer.server.translation.incremental_session import (
+        start_for_dictation,
+    )
+
+    class _ReplayStep(_TranslationStepMixin):
+        pass
+
+    config.translation_enabled = True
+    config.translation_target_language = target
+    config.language = spoken
+    app = _replay_app(config)
+    engine = start_for_dictation(app)
+    if engine is None:
+        reason = str(getattr(app, "_incremental_stop_reason", "engine_missing"))
+        raise RuntimeError(f"REPLAY_ENGINE_MISSING: {reason}")
+    engine._stability_s = stability_s
+    words = original.split()
+    words_per_snapshot = max(1, round(wpm / 60 * snapshot_s))
+    for index in range(0, len(words), words_per_snapshot):
+        last_reveal = index + words_per_snapshot
+        engine.observe(" ".join(words[:last_reveal]), now=index / words_per_snapshot * snapshot_s)
+    hold = int(stability_s / snapshot_s) + 2
+    for extra in range(1, hold + 1):
+        engine.observe(original, now=(len(words) / words_per_snapshot + extra) * snapshot_s)
+
+    step = _ReplayStep()
+    step._app = app
+    started = time.perf_counter()
+    final = step._translate(original)
+    seconds = time.perf_counter() - started
+    counters = engine.counters()
+    return VariantResult(
+        text=final,
+        seconds=seconds,
+        calls=1,
+        chunks=counters.chunks,
+        reused=counters.reused,
+        translated_at_stop=counters.translated_at_stop,
+        pre_stop_tokens=counters.pre_stop_tokens,
+        stop_wait_s=counters.stop_wait_s,
+        fallback=counters.fallback,
+        fail_reason=counters.fail_reason,
+        fail_chunk=counters.fail_chunk,
     )
 
 
@@ -256,6 +356,28 @@ def compare(b: str, c: str) -> tuple[int, list[int]]:
     changed = [i for i, (x, y) in enumerate(zip(b_sent, c_sent, strict=False)) if x != y]
     seams = [i for i in changed if 0 < i < min(len(b_sent), len(c_sent))]
     return abs(len(b_sent) - len(c_sent)) + len(changed), seams
+
+
+def _protected_span_stats(source: str, result: str) -> tuple[int, int]:
+    """How many protected source spans survive in a translated result."""
+    from voice_typer.server.translation.preservation import protect_spans
+
+    _protected, spans = protect_spans(source)
+    total = len(spans)
+    preserved = sum(1 for _marker, original in spans if original in result)
+    return total, preserved
+
+
+def _quality_stats(b: str, c: str) -> dict[str, int]:
+    """Numeric proxy, not a semantic judgement: changed/material sentences."""
+    b_sent, c_sent = _sentences(b), _sentences(c)
+    pairs = list(zip(b_sent, c_sent, strict=False))
+    ratios = [SequenceMatcher(None, x, y).ratio() for x, y in pairs]
+    return {
+        "pairs": len(pairs),
+        "material": sum(1 for ratio in ratios if ratio < 0.60),
+        "low_similarity": sum(1 for ratio in ratios if ratio < 0.35),
+    }
 
 
 def estimated_delivery(translation_s: float) -> float:
@@ -290,6 +412,11 @@ def evaluate(
     # The dev tool deliberately exercises the feature; the shipped default
     # stays OFF. No owner config file is read (config dir is redirected above).
     config.translation_enabled = True
+    config.incremental_translation_enabled = True
+    # is_applicable() asks for proof that Stage A produced text. The plugin
+    # bridge has a live browser draft instead of a local ASR model_size, but
+    # Config() alone cannot express that; set the marker explicitly.
+    config.model_size = "dev-replay-stage-a"
     config.translation_target_language = target
     config.language = spoken
     lines = [
@@ -298,9 +425,9 @@ def evaluate(
         "Inputs: completed originals from History. The replay cannot show live "
         "draft revisions. B is the fair baseline; A may be from an older prompt/model.",
         "",
-        "| item | B s | B2 s | stable | C stop s | est. B | est. C | chunks |\n"
-        " reused | wait s | fallback | changed | seams |",
-        "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |",
+        "| item | B1 cold s | B2 warm s | stable | C stop s | est. B | est. C | chunks |\n"
+        " reused | wait s | fallback | fail_reason | fail_chunk | valid | changed | seams |",
+        "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | --- |",
     ]
     reports: list[ItemReport] = []
     for item, original_path, final_path in discover(root):
@@ -308,7 +435,7 @@ def evaluate(
         stored_final = _read_input(final_path)
         b1 = run_b(original, config, target, spoken)
         b2 = run_b(original, config, target, spoken)
-        c = run_c(
+        c = run_c_app(
             original,
             config,
             target,
@@ -318,6 +445,9 @@ def evaluate(
             stability_s=stability_s,
         )
         changed, seams = compare(b1.text, c.text)
+        span_total, span_b = _protected_span_stats(original, b1.text)
+        _span_c_total, span_c = _protected_span_stats(original, c.text)
+        quality = _quality_stats(b1.text, c.text)
         row = ItemReport(
             item=item,
             b_seconds=b1.seconds,
@@ -331,8 +461,13 @@ def evaluate(
             c_pre_stop_tokens=c.pre_stop_tokens,
             c_stop_wait_s=c.stop_wait_s,
             c_fallback=c.fallback,
+            c_fail_reason=c.fail_reason,
+            c_fail_chunk=c.fail_chunk,
+            c_valid=c.reused > 0 and c.fallback == "none" and c.fail_reason == "none",
             changed_sentences=changed,
             seams=seams,
+            quality_b={"spans": span_total, "preserved": span_b},
+            quality_c={"spans": span_total, "preserved": span_c, **quality},
             note=f"A chars={len(stored_final)} B chars={len(b1.text)} C chars={len(c.text)}",
         )
         reports.append(row)
@@ -340,7 +475,8 @@ def evaluate(
             f"| {item} | {b1.seconds:.2f} | {b2.seconds:.2f} | {row.b_stable} | "
             f"{c.seconds:.2f} | {estimated_delivery(b1.seconds):.2f} | "
             f"{estimated_delivery(c.seconds):.2f} | {c.chunks} | {c.reused} | "
-            f"{c.stop_wait_s:.2f} | {c.fallback} | {changed} | {len(seams)} |"
+            f"{c.stop_wait_s:.2f} | {c.fallback} | {c.fail_reason} | {c.fail_chunk} | "
+            f"{row.c_valid} | {changed} | {len(seams)} |"
         )
     lines.extend(
         [
@@ -353,6 +489,13 @@ def evaluate(
             "",
         ]
     )
+    global _LAST_INVALID
+    _LAST_INVALID = [
+        f"item {r.item}: fallback={r.c_fallback} fail_reason={r.c_fail_reason} "
+        f"fail_chunk={r.c_fail_chunk} reused={r.c_reused}"
+        for r in reports
+        if r.c_fail_reason != "none" or not r.c_valid
+    ]
     return "\n".join(lines)
 
 
@@ -372,9 +515,11 @@ def main(argv: list[str] | None = None) -> int:
     if not pairs:
         print(f"NO INPUTS: no <n>-original.txt / <n>-final.txt pairs in {args.root}.")
         return 2
+    global _LAST_INVALID
     own = _own_temp_dir()
     exit_code = 0
     message = ""
+    _LAST_INVALID = []
     try:
         report = evaluate(
             args.root,
@@ -394,6 +539,11 @@ def main(argv: list[str] | None = None) -> int:
         remaining = _cleanup(own)
     if message:
         print(message)
+    if _LAST_INVALID:
+        print("FAILED: incremental replay did not produce a valid reused prefix")
+        for line in _LAST_INVALID:
+            print(line)
+        exit_code = 3
     if remaining:
         print("LEFTOVER_PIDS: " + ", ".join(remaining))
     return exit_code

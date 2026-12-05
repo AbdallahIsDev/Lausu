@@ -63,15 +63,58 @@ INFLIGHT_WAIT_S = 5.0
 _PROMPT_VERSION = "incremental-v1"
 _MARKER_RE = re.compile(r"\u27e6VT\d+\u27e7")
 
+# The ONLY values allowed in ``fallback=failed fail_reason=...``. No free text,
+# no source, no model answer. ``contract`` means the caller broke the
+# ``translate_fn(text, cancel_event)`` shape; that is what hid in the 13d replay.
+FAIL_REASONS = frozenset(
+    {
+        "none",
+        "cancelled",
+        "load_wait",
+        "output_cap",
+        "plausibility",
+        "request_error",
+        "contract",
+        "unknown",
+    }
+)
+
+
+def _failure_reason(exc: BaseException) -> str:
+    """Classify one speculative failure into the fixed vocabulary above."""
+    # Imported lazily: service is a heavier module and this helper only runs
+    # after a failed request, never during engine construction.
+    from voice_typer.server.translation import service as svc
+
+    if isinstance(exc, svc.TranslationCancelledError):
+        return "cancelled"
+    if isinstance(exc, svc.TranslationRuntimeUnavailableError):
+        return "load_wait"
+    if isinstance(exc, svc.TranslationOutputTruncatedError):
+        return "output_cap"
+    if isinstance(exc, svc.TranslationError):
+        message = str(exc).lower()
+        if "implausible" in message:
+            return "plausibility"
+        if "output cap" in message:
+            return "output_cap"
+        return "request_error"
+    if isinstance(exc, (svc.HTTPError, svc.URLError)):
+        return "request_error"
+    if isinstance(exc, (TypeError, AttributeError)):
+        return "contract"
+    return "unknown"
+
 
 class _Job:
-    __slots__ = ("source", "done", "translation", "failed")
+    __slots__ = ("source", "done", "translation", "failed", "ordinal")
 
-    def __init__(self, source: str) -> None:
+    def __init__(self, source: str, ordinal: int = 0) -> None:
         self.source = source
         self.done = threading.Event()
         self.translation: str | None = None
         self.failed = False
+        self.ordinal = ordinal
 
 
 @dataclass
@@ -91,6 +134,11 @@ class _Counters:
     pre_stop_tokens: int = 0
     stop_wait_s: float = 0.0
     fallback: str = "none"
+    # Fixed vocabulary from FAIL_REASONS. A bare ``failed`` hid the difference
+    # between a dead runtime, a bad model answer and a caller contract bug
+    # (round 13e); the INFO summary now says which one ended speculation.
+    fail_reason: str = "none"
+    fail_chunk: int = 0
     reasons: list[str] = field(default_factory=list)
 
 
@@ -217,6 +265,7 @@ class IncrementalTranslationEngine:
         # path can match by SOURCE PREFIX rather than by chunk index.
         self._sources: dict[str, str] = {}
         self._jobs: dict[str, _Job] = {}
+        self._queued = 0
         self._queue: queue.Queue[_Job | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._failed = False
@@ -247,12 +296,23 @@ class IncrementalTranslationEngine:
                 continue
             try:
                 translation = self._translate_fn(job.source, self._cancel)
-            except Exception:
-                # Any failure ends speculation for this dictation: the stop
-                # path keeps its own retry budget and notice behaviour.
+            except Exception as exc:
+                # Cancellation after the bounded stop wait is normal: a slow
+                # queued chunk is abandoned, not an engine failure. It must not
+                # overwrite a successful reused prefix with fail_reason.
+                reason = _failure_reason(exc)
+                if reason == "cancelled" and self._cancel.is_set():
+                    job.failed = True
+                    job.done.set()
+                    continue
+                # Any real failure ends speculation for this dictation: the
+                # stop path keeps its own retry budget and notice behaviour.
+                # The fixed reason is written once, in the INFO summary at stop.
                 log.debug("[TRANSLATE] incremental chunk failed; falling back", exc_info=True)
                 with self._lock:
                     self._failed = True
+                    self._counters.fail_reason = reason
+                    self._counters.fail_chunk = job.ordinal
                 job.failed = True
                 job.done.set()
                 continue
@@ -269,6 +329,8 @@ class IncrementalTranslationEngine:
         """Abandon all work. Safe to call twice, and after finalize."""
         with self._lock:
             self._cancelled = True
+            # No fail_reason here: finalize owns the one failure reason and
+            # ``fallback=cancelled`` already describes an explicit abandon.
         self._cancel.set()
         self._queue.put(None)
         thread = self._thread
@@ -341,8 +403,9 @@ class IncrementalTranslationEngine:
         if pending:
             self._ensure_worker()
             for chunk in pending:
-                job = _Job(chunk)
                 with self._lock:
+                    self._queued += 1
+                    job = _Job(chunk, self._queued)
                     self._jobs[chunk] = job
                 self._queue.put(job)
 
@@ -470,13 +533,15 @@ class IncrementalTranslationEngine:
         c = self._counters
         log.info(
             "[TRANSLATE] incremental done: chunks=%d reused=%d translated_at_stop=%d "
-            "pre_stop_tokens=%d stop_wait_s=%.1f fallback=%s",
+            "pre_stop_tokens=%d stop_wait_s=%.1f fallback=%s fail_reason=%s fail_chunk=%d",
             c.chunks,
             c.reused,
             c.translated_at_stop,
             c.pre_stop_tokens,
             c.stop_wait_s,
             c.fallback,
+            c.fail_reason,
+            c.fail_chunk,
         )
 
     def counters(self) -> _Counters:

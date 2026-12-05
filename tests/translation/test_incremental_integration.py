@@ -275,8 +275,49 @@ def test_metrics_line_has_short_field_names(fake_lifecycle, fake_service, monkey
     line = [r.message for r in caplog.records if "incremental done" in r.message]
     assert line
     assert "***" not in line[0]
-    for field in ("chunks=", "reused=", "translated_at_stop=", "pre_stop_tokens=", "stop_wait_s=", "fallback="):
+    for field in (
+        "chunks=",
+        "reused=",
+        "translated_at_stop=",
+        "pre_stop_tokens=",
+        "stop_wait_s=",
+        "fallback=",
+        "fail_reason=",
+        "fail_chunk=",
+    ):
         assert field in line[0]
+
+
+def test_contract_failure_gets_a_fixed_reason(caplog) -> None:
+    """The 13d replay bug was a caller contract error, not a model failure."""
+    from voice_typer.server.translation.incremental import IncrementalTranslationEngine
+
+    def boom(_text: str, _cancel: threading.Event) -> str:
+        # Exact shape of the real AttributeError: an Event passed where a
+        # language code belonged, so ``str.strip`` was missing.
+        raise AttributeError("'Event' object has no attribute 'strip'")
+
+    engine = IncrementalTranslationEngine(
+        translate_fn=boom,
+        target="en",
+        runtime_key="test:gpu",
+        stability_s=0.0,
+        clock=lambda: 0.0,
+    )
+    with caplog.at_level(logging.INFO):
+        engine.observe(LONG + "Tail")
+        engine.observe(LONG + "Tail")
+        if engine._thread is not None:
+            engine._thread.join(timeout=2.0)
+        assert engine.finalize(LONG + "Tail") is None
+        engine.log_summary()
+        engine.cancel()
+    line = [r.message for r in caplog.records if "incremental done" in r.message]
+    assert line
+    assert "fallback=failed" in line[0]
+    assert "fail_reason=contract" in line[0]
+    assert "fail_chunk=1" in line[0]
+    assert engine.counters().fail_reason == "contract"
 
 
 # ── round 13b: explicit outcome, never text equality ──────────────────────────

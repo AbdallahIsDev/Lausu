@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -143,8 +144,35 @@ class TestMeasuredBound:
 
         assert svc.translate_text(_AR_SENTENCE, _config(), "en", "ar") == "ok"
         spec = svc.get_service(_config())._spec()
-        assert spec.argv[spec.argv.index("-c") + 1] == str(chunking.CONTEXT_TOKENS)
+        assert spec.argv[spec.argv.index("-c") + 1] == str(svc._TOTAL_CTX)
+        assert spec.argv[spec.argv.index("--parallel") + 1] == str(svc._SLOT_COUNT)
+        assert spec.argv[spec.argv.index("--kv-unified-per-slot") + 1] == str(chunking.CONTEXT_TOKENS)
+        assert "--kv-unified" in spec.argv
         assert payloads[0]["max_tokens"] == chunking.MAX_OUTPUT_TOKENS
+
+
+def test_groups_run_in_parallel_but_never_above_slot_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    service = object.__new__(svc.TranslationService)
+    service._lock = threading.RLock()
+    monkeypatch.setattr(service, "_ensure_runtime", lambda: None)
+    state = {"active": 0, "peak": 0}
+    guard = threading.Lock()
+
+    def fake_group(group, spans, target, cancel_event, max_tokens, *, depth=0, metrics=None, group_label="1"):
+        with guard:
+            state["active"] += 1
+            state["peak"] = max(state["peak"], state["active"])
+        time.sleep(0.05)
+        with guard:
+            state["active"] -= 1
+        return "T:" + group.strip()
+
+    monkeypatch.setattr(service, "_translate_group", fake_group)
+    groups = ["A. ", "B. ", "C. ", "D. ", "E. "]
+    result = service._translate_groups(groups, [], "en", None, 100, svc._TranslationMetrics())
+
+    assert state["peak"] > 1 and state["peak"] <= svc._SLOT_COUNT
+    assert result == " ".join("T:" + group.strip() for group in groups)
 
 
 class TestShortTextUnchanged:
@@ -300,7 +328,9 @@ class TestFailureAndCancellation:
 
         assert svc.translate_text(source, _config(), "en", "ar") == source
         assert len(starts) == 1
-        assert len(calls) == 2  # stops at the failure, no retry and no later chunk
+        # Groups share four server slots: later groups may already be in
+        # flight when one fails, but a failure is never retried.
+        assert 1 <= len(calls) <= len(groups)
         assert len([event for event in published if event.get("type") == "notification"]) == 1
 
     @pytest.mark.parametrize("fail_at", [0, 1])
@@ -316,7 +346,7 @@ class TestFailureAndCancellation:
         published = _notices(monkeypatch)
 
         assert svc.translate_text(source, _config(), "en", "ar") == source
-        assert len(calls) == fail_at + 1
+        assert 1 <= len(calls) <= len(groups)
         assert len([event for event in published if event.get("type") == "notification"]) == 1
 
     def test_empty_chunk_response_keeps_whole_original(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -327,7 +357,7 @@ class TestFailureAndCancellation:
         published = _notices(monkeypatch)
 
         assert svc.translate_text(source, _config(), "en", "ar") == source
-        assert len(calls) == 1
+        assert 1 <= len(calls) <= len(groups)
         assert len([event for event in published if event.get("type") == "notification"]) == 1
 
     def test_cancel_between_chunks_never_notifies(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -349,7 +379,7 @@ class TestFailureAndCancellation:
         with pytest.raises(svc.TranslationCancelledError):
             svc.translate_text(source, _config(), "en", "ar", cancel_event=event)
 
-        assert len(calls) == 1
+        assert 1 <= len(calls) <= len(groups)
         assert published == []
 
     def test_skip_decision_stays_once_on_the_whole_text(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
