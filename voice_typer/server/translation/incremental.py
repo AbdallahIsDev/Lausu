@@ -107,14 +107,30 @@ def _failure_reason(exc: BaseException) -> str:
 
 
 class _Job:
-    __slots__ = ("source", "done", "translation", "failed", "ordinal")
+    __slots__ = (
+        "source",
+        "done",
+        "translation",
+        "failed",
+        "ordinal",
+        "tokens",
+        "started",
+        "started_at",
+        "remaining_s",
+        "dropped",
+    )
 
-    def __init__(self, source: str, ordinal: int = 0) -> None:
+    def __init__(self, source: str, ordinal: int = 0, tokens: int = 0) -> None:
         self.source = source
         self.done = threading.Event()
         self.translation: str | None = None
         self.failed = False
         self.ordinal = ordinal
+        self.tokens = tokens
+        self.started = False
+        self.started_at = 0.0
+        self.remaining_s = 0.0
+        self.dropped = False
 
 
 @dataclass
@@ -139,6 +155,19 @@ class _Counters:
     # (round 13e); the INFO summary now says which one ended speculation.
     fail_reason: str = "none"
     fail_chunk: int = 0
+    # Token and queue accounting added in 13f. ``pre_stop_tokens`` remains the
+    # compatibility name for source tokens put on the wire; the split below
+    # explains where those tokens actually went.
+    queued: int = 0
+    queued_tokens: int = 0
+    completed_tokens: int = 0
+    reused_tokens: int = 0
+    discarded: int = 0
+    discarded_tokens: int = 0
+    discard_reasons: dict[str, int] = field(default_factory=dict)
+    finish_times: list[float] = field(default_factory=list)
+    queued_at_stop: int = 0
+    inflight_at_stop: int = 0
     reasons: list[str] = field(default_factory=list)
 
 
@@ -240,6 +269,8 @@ class IncrementalTranslationEngine:
         min_chunk_tokens: int = MIN_CHUNK_TOKENS,
         max_chunk_tokens: int = MAX_CHUNK_TOKENS,
         inflight_wait_s: float = INFLIGHT_WAIT_S,
+        remaining_s_fn: Callable[[str], float] | None = None,
+        normal_overhead_s: float = 0.25,
         path: str = "plugin",
     ) -> None:
         self._translate_fn = translate_fn
@@ -253,17 +284,24 @@ class IncrementalTranslationEngine:
         self._min_tokens = min_chunk_tokens
         self._max_tokens = max_chunk_tokens
         self._inflight_wait_s = inflight_wait_s
+        self._remaining_s_fn = remaining_s_fn
+        self._normal_overhead_s = normal_overhead_s
         self._path = path
 
         self._lock = threading.Lock()
         self._cancel = threading.Event()
         # unit text -> last time it was seen byte-identical
         self._seen_at: dict[str, float] = {}
+        # Units already handed to the worker. They are never re-packed with
+        # newer units, which is what stops a growing last chunk from causing
+        # 25/78 distinct speculative requests in the 13e replay.
+        self._locked_units: list[str] = []
         self._requested: set[str] = set()
         self._cache: dict[str, str] = {}
         # cache key -> the exact protected source it translates, so the stop
         # path can match by SOURCE PREFIX rather than by chunk index.
         self._sources: dict[str, str] = {}
+        self._tokens: dict[str, int] = {}
         self._jobs: dict[str, _Job] = {}
         self._queued = 0
         self._queue: queue.Queue[_Job | None] = queue.Queue()
@@ -290,10 +328,20 @@ class IncrementalTranslationEngine:
             job = self._queue.get()
             if job is None:
                 return
+            if job.dropped:
+                job.done.set()
+                continue
             if self._cancel.is_set() or self._failed:
                 job.failed = True
                 job.done.set()
                 continue
+            job.started = True
+            job.started_at = self._clock()
+            if self._remaining_s_fn is not None:
+                try:
+                    job.remaining_s = max(0.0, float(self._remaining_s_fn(job.source)))
+                except Exception:
+                    job.remaining_s = 0.0
             try:
                 translation = self._translate_fn(job.source, self._cancel)
             except Exception as exc:
@@ -321,7 +369,10 @@ class IncrementalTranslationEngine:
                     key = self._key_for(job.source)
                     self._cache[key] = translation
                     self._sources[key] = job.source
+                    self._tokens[key] = job.tokens
                     self._counters.chunks += 1
+                    self._counters.completed_tokens += job.tokens
+                    self._counters.finish_times.append(self._clock())
             job.translation = translation or None
             job.done.set()
 
@@ -358,6 +409,19 @@ class IncrementalTranslationEngine:
             return text, []
         return self._protect(text)
 
+    def _lock_chunks(self, units: list[str], chunks: list[str]) -> None:
+        """Remember the exact sentence units behind every emitted chunk."""
+        index = 0
+        for chunk in chunks:
+            consumed = ""
+            while index < len(units) and consumed != chunk:
+                consumed += units[index]
+                index += 1
+            if consumed == chunk:
+                self._locked_units.extend(units[:index])
+                units = units[index:]
+                index = 0
+
     def observe(self, snapshot_text: str, now: float | None = None) -> None:
         """Feed the full source text so far. Cheap and never blocking."""
         if not snapshot_text or self._cancelled or self._failed:
@@ -383,29 +447,51 @@ class IncrementalTranslationEngine:
                 stable.append(unit)
             if not stable:
                 return
-            chunks = pack_units(stable, self._max_tokens)
+            common = 0
+            while (
+                common < len(self._locked_units)
+                and common < len(stable)
+                and self._locked_units[common] == stable[common]
+            ):
+                common += 1
+            if common < len(self._locked_units):
+                # An earlier sentence was edited: abandon its stale lock so
+                # the changed chunk is translated again, not spliced.
+                self._locked_units = self._locked_units[:common]
+            new_units = stable[common:]
+            if not new_units:
+                return
+            chunks = pack_units(new_units, self._max_tokens)
             if not chunks:
                 return
-            # The last chunk may still grow; only send it once it is big
-            # enough to be worth a request.
+            # A greedy last chunk may still grow, but once a chunk is emitted
+            # its units are locked (see _lock_chunks), so it is never packed
+            # again with newer units. The minimum still avoids tiny requests.
             if len(chunks) > 1 and estimate_tokens(chunks[-1]) < self._min_tokens:
                 chunks = chunks[:-1]
             elif len(chunks) == 1 and estimate_tokens(chunks[0]) < self._min_tokens:
                 return
+            emitted = list(chunks)
             pending: list[str] = []
             for chunk in chunks:
                 key = self._key_for(chunk)
                 if key in self._cache or key in self._requested:
                     continue
                 self._requested.add(key)
-                self._counters.pre_stop_tokens += estimate_tokens(chunk)
+                tokens = estimate_tokens(chunk)
+                self._tokens[key] = tokens
+                self._counters.pre_stop_tokens += tokens
+                self._counters.queued_tokens += tokens
+                self._counters.queued += 1
                 pending.append(chunk)
+            self._lock_chunks(new_units, emitted)
         if pending:
             self._ensure_worker()
             for chunk in pending:
                 with self._lock:
                     self._queued += 1
-                    job = _Job(chunk, self._queued)
+                    key = self._key_for(chunk)
+                    job = _Job(chunk, self._queued, self._tokens.get(key, estimate_tokens(chunk)))
                     self._jobs[chunk] = job
                 self._queue.put(job)
 
@@ -443,24 +529,65 @@ class IncrementalTranslationEngine:
         return matched, translations
 
     def _wait_for_inflight(self) -> float:
-        """Wait (bounded) for outstanding chunk requests, then give up.
+        """Wait only when finishing beats starting the same work again.
 
-        The worker is serial, so at most one request is really running; the
-        others are queued behind it. Any job that does not finish inside the
-        budget makes the whole speculation suspect, so the engine cancels and
-        the stop path translates normally.
+        Queued-but-not-started jobs are dropped immediately: the stop path can
+        translate that text itself without paying for a cold queued request.
+        A started job is waited for only when its estimated remaining
+        generation time is cheaper than a fresh normal-path request. The hard
+        cap is still INFLIGHT_WAIT_S.
         """
         started = self._clock()
         deadline = started + self._inflight_wait_s
         for job in list(self._jobs.values()):
             if job.done.is_set():
                 continue
-            remaining = max(0.0, deadline - self._clock())
-            if not job.done.wait(remaining):
-                # Too slow: drop it and let the stop path translate normally.
+            if not job.started:
+                job.dropped = True
+                job.done.set()
+                self._counters.discard_reasons["queued_dropped"] = (
+                    self._counters.discard_reasons.get("queued_dropped", 0) + 1
+                )
+                continue
+            remaining = max(0.0, job.remaining_s - max(0.0, self._clock() - job.started_at))
+            fresh_cost = job.remaining_s + self._normal_overhead_s
+            if not job.remaining_s or remaining > self._inflight_wait_s or remaining > fresh_cost:
+                job.dropped = True
                 self._cancel.set()
+                self._counters.discard_reasons["cost"] = self._counters.discard_reasons.get("cost", 0) + 1
+                break
+            wait_for = min(remaining, max(0.0, deadline - self._clock()))
+            if not job.done.wait(wait_for):
+                self._cancel.set()
+                self._counters.discard_reasons["timeout"] = self._counters.discard_reasons.get("timeout", 0) + 1
                 break
         return max(0.0, self._clock() - started)
+
+    def _account_discarded(self, final_protected: str) -> None:
+        """Attribute source tokens to reuse or to a named discard reason."""
+        matched, _translations = self._reusable_prefix(final_protected)
+        matched_sources = set(matched)
+        for key, source in self._sources.items():
+            tokens = self._tokens.get(key, estimate_tokens(source))
+            if source in matched_sources and key in self._cache:
+                self._counters.reused_tokens += tokens
+                continue
+            job = self._jobs.get(source)
+            if job is not None and job.failed:
+                reason = "failed"
+            elif job is not None and job.dropped:
+                reason = "dropped"
+            elif not final_protected.startswith(source):
+                reason = "source_changed"
+            elif any(cached.startswith(source) for cached in matched_sources):
+                # The same sentence grew into a longer cached chunk; the old
+                # source is still a prefix but its boundary moved.
+                reason = "boundary_shift"
+            else:
+                reason = "source_changed"
+            self._counters.discarded += 1
+            self._counters.discarded_tokens += tokens
+            self._counters.discard_reasons[reason] = self._counters.discard_reasons.get(reason, 0) + 1
 
     def finalize(self, final_text: str) -> IncrementalResult | None:
         """Reconcile against the authoritative final text, or ``None``.
@@ -478,8 +605,15 @@ class IncrementalTranslationEngine:
         # Wait BEFORE looking at the cache: a chunk that is still in flight has
         # no entry yet, and bailing here would throw away work that is about to
         # land inside the budget.
+        self._counters.queued_at_stop = sum(
+            1 for job in self._jobs.values() if not job.started and not job.done.is_set()
+        )
+        self._counters.inflight_at_stop = sum(
+            1 for job in self._jobs.values() if job.started and not job.done.is_set()
+        )
         waited = self._wait_for_inflight()
         self._counters.stop_wait_s = waited
+        self._account_discarded(protected)
         if not self._cache:
             self._counters.fallback = "no-cache"
             return None
@@ -533,11 +667,18 @@ class IncrementalTranslationEngine:
         c = self._counters
         log.info(
             "[TRANSLATE] incremental done: chunks=%d reused=%d translated_at_stop=%d "
-            "pre_stop_tokens=%d stop_wait_s=%.1f fallback=%s fail_reason=%s fail_chunk=%d",
+            "pre_stop_tokens=%d queued=%d discarded=%d reused_tokens=%d discarded_tokens=%d "
+            "qdepth=%d inflight=%d stop_wait_s=%.1f fallback=%s fail_reason=%s fail_chunk=%d",
             c.chunks,
             c.reused,
             c.translated_at_stop,
             c.pre_stop_tokens,
+            c.queued,
+            c.discarded,
+            c.reused_tokens,
+            c.discarded_tokens,
+            c.queued_at_stop,
+            c.inflight_at_stop,
             c.stop_wait_s,
             c.fallback,
             c.fail_reason,

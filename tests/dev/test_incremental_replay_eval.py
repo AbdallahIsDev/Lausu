@@ -114,8 +114,78 @@ def test_run_c_default_chunk_uses_the_engine_contract(monkeypatch) -> None:
     assert result.fail_chunk == 0
 
 
+def test_run_c_app_paces_with_the_real_clock_without_injected_time(monkeypatch) -> None:
+    """13f: measured replay must use real time at speed 1.0."""
+    from voice_typer.server.translation import incremental_session as sess, service as svc
+
+    seen: list[str] = []
+
+    class FakeEngine:
+        def observe(self, text: str, now: float | None = None) -> None:
+            assert now is None, "run_c_app must not inject replay timestamps"
+            seen.append(text)
+
+        def counters(self):
+            return SimpleNamespace(
+                chunks=0,
+                reused=0,
+                translated_at_stop=0,
+                pre_stop_tokens=0,
+                queued_tokens=0,
+                stop_wait_s=0.0,
+                fallback="none",
+                fail_reason="none",
+                fail_chunk=0,
+                queued=0,
+                completed_tokens=0,
+                reused_tokens=0,
+                discarded=0,
+                discarded_tokens=0,
+                discard_reasons={},
+                queued_at_stop=0,
+                inflight_at_stop=0,
+                finish_times=[],
+            )
+
+    def fake_start(app):
+        app._incremental_translation = FakeEngine()
+        return app._incremental_translation
+
+    monkeypatch.setattr(sess, "start_for_dictation", fake_start)
+    monkeypatch.setattr(sess, "finish_for_dictation", lambda app, text: None)
+    monkeypatch.setattr(svc, "translate_text", lambda *_a, **_k: "T:done")
+    monkeypatch.setattr(svc, "notify_translation_failure", lambda *_a, **_k: None)
+
+    from voice_typer.server.translation import lifecycle
+
+    monkeypatch.setattr(lifecycle, "is_applicable", lambda _cfg: True)
+    monkeypatch.setattr(lifecycle, "ensure_translation_loaded", lambda *_a, **_k: True)
+
+    config = SimpleNamespace(
+        translation_enabled=True,
+        translation_target_language="en",
+        language="ar",
+        translation_gpu_enabled=True,
+        translation_glossary="",
+        translation_model="test",
+        incremental_translation_enabled=True,
+    )
+    result = mod.run_c_app(
+        "One sentence. Two sentence.",
+        config,
+        "en",
+        "ar",
+        wpm=100,
+        snapshot_s=0.02,
+        stability_s=0.1,
+        speed=50.0,
+    )
+    assert seen and result.text == "T:done"
+    assert result.replay_seconds > 0.0
+
+
 def test_compare_and_estimate() -> None:
-    changed, seams = mod.compare("One. Two. Three.", "One. Changed. Three.")
+    changed, seams = mod.compare("One. Two. Three.", "One. Changed. Three.", reused=2)
     assert changed == 1 and seams == [1]
     assert mod.estimated_delivery(4.1) == pytest.approx(5.75)
 

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -63,9 +65,11 @@ def _bare_service() -> Any:
     service.glossary = ""
     service.runtime_variant = "cpu"
     service.gpu_enabled = False
+    service._runtime = None
     service._lock = svc.threading.RLock()
     service._inflight_cv = svc.threading.Condition()
     service._inflight = 0
+    service._stopping = False
     service._metrics_lock = svc.threading.Lock()
     return service
 
@@ -506,3 +510,40 @@ def test_runtime_down_uses_one_startup_attempt_for_multi_group_stop(
     )
     assert len(attempts) == 1
     assert len(notices) == 1
+
+
+def test_stop_refuses_requests_started_during_the_stop_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """stop() wait alone is not enough; a new POST could slip in before kill."""
+    service = _bare_service()
+    entered = threading.Event()
+    release = threading.Event()
+
+    def blocked(*_a: object, **_k: object) -> str:
+        entered.set()
+        release.wait(2.0)
+        return "ok"
+
+    monkeypatch.setattr(service, "_complete_locked", blocked)
+    monkeypatch.setattr(service, "_record_request", lambda *_a, **_k: None)
+
+    first = threading.Thread(
+        target=lambda: service._complete("x", metrics=svc._TranslationMetrics(), group="1")
+    )
+    first.start()
+    assert entered.wait(1.0)
+    stopper = threading.Thread(target=service.stop)
+    stopper.start()
+    deadline = time.monotonic() + 1.0
+    while not service._stopping and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert service._stopping
+
+    with pytest.raises(svc.TranslationRuntimeUnavailableError):
+        service._complete("y", metrics=svc._TranslationMetrics(), group="2")
+
+    release.set()
+    first.join(timeout=2.0)
+    stopper.join(timeout=2.0)
+    assert not first.is_alive() and not stopper.is_alive()

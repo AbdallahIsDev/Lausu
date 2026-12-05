@@ -344,7 +344,11 @@ class TranslationService:
         self._lock = threading.RLock()
         self._inflight_cv = threading.Condition()
         self._inflight = 0
+        self._stopping = False
         self._metrics_lock = threading.Lock()
+        # Last measured generation rate, used by the speculative engine to
+        # decide whether a started chunk can finish before stop.
+        self.last_gen_tok_s: float | None = None
 
     def _spec(self) -> RuntimeSpec:
         root = work_dir()
@@ -435,6 +439,7 @@ class TranslationService:
                 metrics.prompt_tok_s = prompt_tok_s
             if gen_tok_s is not None:
                 metrics.gen_tok_s = gen_tok_s
+                self.last_gen_tok_s = gen_tok_s
             metrics.generated_tokens += generated_tokens
             metrics.queue_wait_ms += queue_wait_ms
             metrics.request_ms += request_ms
@@ -476,6 +481,8 @@ class TranslationService:
     ) -> str:
         queued_at = time.perf_counter()
         with self._inflight_cv:
+            if self._stopping:
+                raise TranslationRuntimeUnavailableError("translation runtime is stopping")
             self._inflight += 1
         try:
             queue_wait_ms = (time.perf_counter() - queued_at) * 1000
@@ -979,15 +986,22 @@ class TranslationService:
         Waits for any in-flight request: terminating the process mid-POST would
         turn a healthy translation into a spurious failure.
         """
-        # Let a POST finish before killing the process it is talking to.
+        # Let a POST finish before killing the process it is talking to, and
+        # refuse any NEW request for the whole stop window. Without the flag,
+        # a request could start between the wait and the kill.
         with self._inflight_cv:
-            while self._inflight:
-                self._inflight_cv.wait(timeout=1.0)
-        with self._lock:
-            runtime = self._runtime
-            if runtime is not None:
-                runtime.stop()
-                self._runtime = None
+            self._stopping = True
+            try:
+                while self._inflight:
+                    self._inflight_cv.wait(timeout=1.0)
+                with self._lock:
+                    runtime = self._runtime
+                    if runtime is not None:
+                        runtime.stop()
+                        self._runtime = None
+            finally:
+                self._stopping = False
+                self._inflight_cv.notify_all()
 
 
 _SERVICE: TranslationService | None = None

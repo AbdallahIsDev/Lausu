@@ -137,12 +137,14 @@ def test_newest_sentence_is_never_translated():
 
 
 def test_stable_sentence_is_translated_once():
-    engine, fn, clock = _engine()
-    engine.observe("First sentence. Second sentence is still growing", now=clock.now)
+    engine, fn, clock = _engine(min_chunk_tokens=1)
+    units = [("word " * 100).strip() + f" {index}. " for index in range(6)]
+    engine.observe("".join(units[:5]), now=clock.now)
     clock.advance(0.1)
-    engine.observe("First sentence. Second sentence is still growing more", now=clock.now)
+    engine.observe("".join(units), now=clock.now)
     _wait_for_calls(fn, 1)
-    assert fn.calls == ["First sentence. "]
+    # Emitted units are locked; the later snapshot cannot re-pack them.
+    assert fn.calls and "".join(units).startswith("".join(fn.calls))
     engine.cancel()
 
 
@@ -250,7 +252,7 @@ def test_finalize_reuses_the_unchanged_prefix_and_returns_the_tail():
     assert result is not None
     assert result.prefix_source == "First sentence. Second sentence. "
     assert result.tail_source == "Tail still growing"
-    assert result.prefix_translation == "T:First sentence. Second sentence. "
+    assert result.prefix_translation == "T:First sentence.  T:Second sentence. "
     engine.cancel()
 
 
@@ -306,7 +308,9 @@ def test_finalize_keeps_exact_boundary_whitespace():
 def test_in_flight_chunk_is_waited_for_then_reused():
     clock = FakeClock()
     recorder = Recorder(delay=0.05)
-    engine, _fn, _ = _engine(recorder, clock=clock, inflight_wait_s=2.0)
+    engine, _fn, _ = _engine(
+        recorder, clock=clock, inflight_wait_s=2.0, remaining_s_fn=lambda _text: 0.3
+    )
     _settle(
         engine,
         clock,
@@ -379,10 +383,9 @@ def test_engine_reports_counters_without_text():
     _wait_for_calls(fn, 1)
     engine.finalize("First sentence. Second sentence. Tail grows")
     counters = engine.counters()
-    # The engine speculates the first sentence, then the pair once the second
-    # clears the timer; both are legitimate chunks.
+    # Each stable sentence is locked once emitted; both are legitimate chunks.
     assert counters.chunks >= 1
-    assert counters.reused == 1
+    assert counters.reused == counters.chunks
     assert counters.pre_stop_tokens > 0
     engine.cancel()
 
@@ -468,3 +471,70 @@ def test_unpunctuated_text_is_one_unit_and_stays_inert():
     assert fn.calls == []
     assert engine.finalize(text) is None
     assert engine.no_chunk_reason(text) == "single_sentence"
+
+
+# ── round 13f: growing text must not reprice already-emitted chunks ──────────
+def test_emitted_chunks_stay_byte_identical_as_sentences_grow():
+    units = [("word " * 100).strip() + f" {index}. " for index in range(16)]
+    engine, fn, clock = _engine(min_chunk_tokens=1, max_chunk_tokens=512)
+    for count in range(2, len(units) + 1):
+        engine.observe("".join(units[:count]), now=clock.now)
+        clock.advance(0.1)
+    if engine._thread is not None:
+        engine._thread.join(timeout=2.0)
+    # Every emitted chunk is a byte-identical run of sentence units; growth
+    # may add a new locked chunk but never rewrites an earlier one.
+    assert fn.calls
+    assert len(set(fn.calls)) == len(fn.calls)
+    assert "".join(units).startswith("".join(fn.calls))
+    engine.cancel()
+
+
+# ── round 13f: cost-aware stop wait ──────────────────────────────────────────
+def test_wait_uses_started_chunk_when_remaining_is_cheap():
+    engine, _fn, clock = _engine(inflight_wait_s=5.0, remaining_s_fn=lambda _text: 0.4)
+    job = inc._Job("stable chunk", 1, 10)
+    job.started = True
+    job.started_at = clock.now
+    job.remaining_s = 0.4
+    engine._jobs[job.source] = job
+
+    def finish() -> None:
+        time.sleep(0.02)  # let wait() start before the fake clock advances
+        clock.advance(0.25)
+        job.done.set()
+
+    worker = threading.Thread(target=finish)
+    worker.start()
+    waited = engine._wait_for_inflight()
+    worker.join(timeout=1.0)
+
+    assert waited == 0.25
+    assert not job.dropped
+
+
+def test_wait_cancels_started_chunk_when_remaining_is_expensive():
+    engine, _fn, _clock = _engine(inflight_wait_s=5.0, remaining_s_fn=lambda _text: 9.0)
+    job = inc._Job("slow chunk", 1, 10)
+    job.started = True
+    job.started_at = engine._clock()
+    job.remaining_s = 9.0
+    engine._jobs[job.source] = job
+
+    waited = engine._wait_for_inflight()
+
+    assert waited == 0.0
+    assert job.dropped
+    assert engine._cancel.is_set()
+
+
+def test_wait_drops_queued_chunk_without_waiting():
+    engine, _fn, _clock = _engine(inflight_wait_s=5.0)
+    job = inc._Job("queued chunk", 1, 10)
+    engine._jobs[job.source] = job
+
+    waited = engine._wait_for_inflight()
+
+    assert waited == 0.0
+    assert job.dropped
+    assert not engine._cancel.is_set()

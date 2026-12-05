@@ -16,6 +16,7 @@ import threading
 from typing import Any
 
 from voice_typer.server.translation import lifecycle as _lifecycle
+from voice_typer.server.translation.chunking import estimate_tokens
 from voice_typer.server.translation.incremental import (
     STABILITY_S_LOCAL_ASR,
     STABILITY_S_PLUGIN,
@@ -133,12 +134,20 @@ def start_for_dictation(app: Any) -> IncrementalTranslationEngine | None:
             # TranslationService.translate_chunk).
             return service.translate_chunk(text, target, cancel_event=cancel_event)
 
+        def _remaining_s(chunk: str) -> float:
+            # Zero means "no honest estimate": the stop path will not wait.
+            rate = getattr(service, "last_gen_tok_s", None)
+            if not isinstance(rate, (int, float)) or rate <= 0:
+                return 0.0
+            return float(estimate_tokens(chunk)) / float(rate)
+
         engine = IncrementalTranslationEngine(
             translate_fn=_translate_chunk,
             target=target,
             runtime_key=_runtime_key(config),
             glossary=str(getattr(config, "translation_glossary", "") or ""),
             stability_s=stability,
+            remaining_s_fn=_remaining_s,
             path=provider,
         )
         engine.log_start("enabled")

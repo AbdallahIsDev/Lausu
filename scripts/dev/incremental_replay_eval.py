@@ -130,6 +130,18 @@ class VariantResult:
     fallback: str = "none"
     fail_reason: str = "none"
     fail_chunk: int = 0
+    queued: int = 0
+    completed: int = 0
+    discarded: int = 0
+    queued_tokens: int = 0
+    completed_tokens: int = 0
+    reused_tokens: int = 0
+    discarded_tokens: int = 0
+    discard_reasons: dict[str, int] = field(default_factory=dict)
+    queue_depth_at_stop: int = 0
+    inflight_at_stop: int = 0
+    finish_times: list[float] = field(default_factory=list)
+    replay_seconds: float = 0.0
 
 
 @dataclass
@@ -148,6 +160,17 @@ class ItemReport:
     c_fallback: str = "none"
     c_fail_reason: str = "none"
     c_fail_chunk: int = 0
+    c_queued: int = 0
+    c_completed: int = 0
+    c_discarded: int = 0
+    c_queued_tokens: int = 0
+    c_reused_tokens: int = 0
+    c_discarded_tokens: int = 0
+    c_discard_reasons: dict[str, int] = field(default_factory=dict)
+    c_queue_depth_at_stop: int = 0
+    c_inflight_at_stop: int = 0
+    c_finish_times: list[float] = field(default_factory=list)
+    c_replay_seconds: float = 0.0
     c_valid: bool = False
     changed_sentences: int = 0
     seams: list[int] = field(default_factory=list)
@@ -186,6 +209,45 @@ def _close_replay_engine(engine: Any) -> None:
     thread = engine._thread
     if thread is not None and thread.is_alive():
         thread.join(timeout=2.0)
+
+
+def _variant_from_counters(
+    text: str,
+    seconds: float,
+    counters: Any,
+    stop_at: float,
+    replay_seconds: float,
+    *,
+    calls: int,
+    chunks: int | None = None,
+    reused: int | None = None,
+    translated_at_stop: int | None = None,
+) -> VariantResult:
+    return VariantResult(
+        text=text,
+        seconds=seconds,
+        calls=calls,
+        chunks=counters.chunks if chunks is None else chunks,
+        reused=counters.reused if reused is None else reused,
+        translated_at_stop=counters.translated_at_stop if translated_at_stop is None else translated_at_stop,
+        pre_stop_tokens=counters.pre_stop_tokens,
+        stop_wait_s=counters.stop_wait_s,
+        fallback=counters.fallback,
+        fail_reason=counters.fail_reason,
+        fail_chunk=counters.fail_chunk,
+        queued=counters.queued,
+        completed=counters.chunks,
+        discarded=counters.discarded,
+        queued_tokens=counters.queued_tokens,
+        completed_tokens=counters.completed_tokens,
+        reused_tokens=counters.reused_tokens,
+        discarded_tokens=counters.discarded_tokens,
+        discard_reasons=dict(counters.discard_reasons),
+        queue_depth_at_stop=counters.queued_at_stop,
+        inflight_at_stop=counters.inflight_at_stop,
+        finish_times=[round(value - stop_at, 3) for value in counters.finish_times],
+        replay_seconds=replay_seconds,
+    )
 
 
 def run_c(
@@ -237,21 +299,27 @@ def run_c(
     for extra in range(1, hold + 1):
         engine.observe(original, now=(len(words) / words_per_snapshot + extra) * snapshot_s)
 
+    if engine._jobs:
+        deadline = time.monotonic() + 0.2
+        while (
+            any(not job.started and not job.done.is_set() for job in engine._jobs.values())
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.005)
+    stop_at = time.monotonic()
     started = time.perf_counter()
     result = engine.finalize(original)
     if result is None:
         final, outcome = (tail_fn or _tail)(original, config, target, spoken)
         counters = engine.counters()
         _close_replay_engine(engine)
-        return VariantResult(
+        return _variant_from_counters(
             final,
             time.perf_counter() - started,
+            counters,
+            stop_at,
+            0.0,
             calls=1 if outcome == "translated" else 0,
-            pre_stop_tokens=counters.pre_stop_tokens,
-            stop_wait_s=counters.stop_wait_s,
-            fallback=counters.fallback,
-            fail_reason=counters.fail_reason,
-            fail_chunk=counters.fail_chunk,
         )
     tail, outcome = (tail_fn or _tail)(result.tail_source, config, target, spoken)
     from voice_typer.server.translation.chunking import boundary_separator
@@ -260,18 +328,13 @@ def run_c(
     final = result.prefix_translation + sep + tail
     counters = engine.counters()
     _close_replay_engine(engine)
-    return VariantResult(
+    return _variant_from_counters(
         final,
         time.perf_counter() - started,
+        counters,
+        stop_at,
+        0.0,
         calls=1 if outcome == "translated" else 0,
-        chunks=counters.chunks,
-        reused=counters.reused,
-        translated_at_stop=counters.translated_at_stop,
-        pre_stop_tokens=counters.pre_stop_tokens,
-        stop_wait_s=counters.stop_wait_s,
-        fallback=counters.fallback,
-        fail_reason=counters.fail_reason,
-        fail_chunk=counters.fail_chunk,
     )
 
 
@@ -295,13 +358,13 @@ def run_c_app(
     wpm: int = 100,
     snapshot_s: float = 1.0,
     stability_s: float = 6.0,
+    speed: float = 1.0,
 ) -> VariantResult:
-    """Replay through the app's real session + stop step (13e).
+    """Replay through the real session/stop path using the REAL clock.
 
-    ``start_for_dictation`` builds the engine and kicks the shared loader;
-    ``_TranslationStepMixin._translate`` is the same stop step the dictation
-    pipeline uses. Snapshot timestamps are injected, but the in-flight wait
-    still uses the real clock, so stop_wait_s stays an honest measurement.
+    Snapshots arrive at ``wpm`` with one per ``snapshot_s``. Only ``--speed``
+    for smoke tests compresses that wall time; the measured run must be 1.0x.
+    The engine's own clock is the default real monotonic clock.
     """
     from voice_typer.server.dictation_pipeline.translation_steps import _TranslationStepMixin
     from voice_typer.server.translation.incremental_session import (
@@ -311,6 +374,8 @@ def run_c_app(
     class _ReplayStep(_TranslationStepMixin):
         pass
 
+    if speed <= 0:
+        raise ValueError("speed must be positive")
     config.translation_enabled = True
     config.translation_target_language = target
     config.language = spoken
@@ -319,42 +384,45 @@ def run_c_app(
     if engine is None:
         reason = str(getattr(app, "_incremental_stop_reason", "engine_missing"))
         raise RuntimeError(f"REPLAY_ENGINE_MISSING: {reason}")
-    engine._stability_s = stability_s
+
+    replay_started = time.monotonic()
+    interval = snapshot_s / speed
     words = original.split()
     words_per_snapshot = max(1, round(wpm / 60 * snapshot_s))
+    snapshots = 0
     for index in range(0, len(words), words_per_snapshot):
         last_reveal = index + words_per_snapshot
-        engine.observe(" ".join(words[:last_reveal]), now=index / words_per_snapshot * snapshot_s)
+        engine.observe(" ".join(words[:last_reveal]))
+        snapshots += 1
+        time.sleep(interval)
+    # A real bridge keeps polling the same completed draft; that is what lets
+    # the stability window clear before the user presses stop.
     hold = int(stability_s / snapshot_s) + 2
-    for extra in range(1, hold + 1):
-        engine.observe(original, now=(len(words) / words_per_snapshot + extra) * snapshot_s)
+    for _extra in range(hold):
+        engine.observe(original)
+        snapshots += 1
+        time.sleep(interval)
+    replay_seconds = time.monotonic() - replay_started
 
     step = _ReplayStep()
     step._app = app
-    started = time.perf_counter()
+    stop_at = time.monotonic()
     final = step._translate(original)
-    seconds = time.perf_counter() - started
+    seconds = time.monotonic() - stop_at
     counters = engine.counters()
-    return VariantResult(
-        text=final,
-        seconds=seconds,
-        calls=1,
-        chunks=counters.chunks,
-        reused=counters.reused,
-        translated_at_stop=counters.translated_at_stop,
-        pre_stop_tokens=counters.pre_stop_tokens,
-        stop_wait_s=counters.stop_wait_s,
-        fallback=counters.fallback,
-        fail_reason=counters.fail_reason,
-        fail_chunk=counters.fail_chunk,
+    result = _variant_from_counters(
+        final, seconds, counters, stop_at, replay_seconds, calls=1
     )
+    print(f"REPLAY_PROGRESS snapshots={snapshots} replay_s={replay_seconds:.1f}")
+    return result
 
 
-def compare(b: str, c: str) -> tuple[int, list[int]]:
-    """Mechanical seam view: changed sentences and boundary indices."""
+def compare(b: str, c: str, *, reused: int = 0) -> tuple[int, list[int]]:
+    """Mechanical changed-sentence count plus REAL chunk-boundary seams."""
     b_sent, c_sent = _sentences(b), _sentences(c)
     changed = [i for i, (x, y) in enumerate(zip(b_sent, c_sent, strict=False)) if x != y]
-    seams = [i for i in changed if 0 < i < min(len(b_sent), len(c_sent))]
+    # A seam is a splice between two reused chunks, not a sentence slot.
+    seams = list(range(1, reused)) if reused > 1 else []
     return abs(len(b_sent) - len(c_sent)) + len(changed), seams
 
 
@@ -405,6 +473,8 @@ def evaluate(
     stability_s: float,
     target: str = "en",
     spoken: str = "",
+    speed: float = 1.0,
+    limit: int | None = None,
 ) -> str:
     from voice_typer.server.config import Config
 
@@ -425,12 +495,17 @@ def evaluate(
         "Inputs: completed originals from History. The replay cannot show live "
         "draft revisions. B is the fair baseline; A may be from an older prompt/model.",
         "",
-        "| item | B1 cold s | B2 warm s | stable | C stop s | est. B | est. C | chunks |\n"
-        " reused | wait s | fallback | fail_reason | fail_chunk | valid | changed | seams |",
-        "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | --- |",
+        "| item | B1 cold s | B2 warm s | stable | C stop s | est. B | est. C | replay s |\n"
+        " queued | done | drop | qdepth | inflight | wait s | reused | reused tok | waste tok | "
+        "fallback | fail_reason | valid | changed | seams |",
+        "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | "
+        "---: | ---: | ---: | ---: | --- | --- | --- | ---: | ---: |",
     ]
     reports: list[ItemReport] = []
-    for item, original_path, final_path in discover(root):
+    pairs = discover(root)
+    if limit is not None:
+        pairs = pairs[:limit]
+    for item, original_path, final_path in pairs:
         original = _read_input(original_path)
         stored_final = _read_input(final_path)
         b1 = run_b(original, config, target, spoken)
@@ -443,8 +518,13 @@ def evaluate(
             wpm=wpm,
             snapshot_s=snapshot_s,
             stability_s=stability_s,
+            speed=speed,
         )
-        changed, seams = compare(b1.text, c.text)
+        # Local review copies for the agent. These are generated translations,
+        # not copies of the owner's input files, and stay outside the repo.
+        (root / f"quality-b-{item}.txt").write_text(b1.text, encoding="utf-8")
+        (root / f"quality-c-{item}.txt").write_text(c.text, encoding="utf-8")
+        changed, seams = compare(b1.text, c.text, reused=c.reused)
         span_total, span_b = _protected_span_stats(original, b1.text)
         _span_c_total, span_c = _protected_span_stats(original, c.text)
         quality = _quality_stats(b1.text, c.text)
@@ -463,7 +543,25 @@ def evaluate(
             c_fallback=c.fallback,
             c_fail_reason=c.fail_reason,
             c_fail_chunk=c.fail_chunk,
-            c_valid=c.reused > 0 and c.fallback == "none" and c.fail_reason == "none",
+            c_queued=c.queued,
+            c_completed=c.completed,
+            c_discarded=c.discarded,
+            c_queued_tokens=c.queued_tokens,
+            c_reused_tokens=c.reused_tokens,
+            c_discarded_tokens=c.discarded_tokens,
+            c_discard_reasons=dict(c.discard_reasons),
+            c_queue_depth_at_stop=c.queue_depth_at_stop,
+            c_inflight_at_stop=c.inflight_at_stop,
+            c_finish_times=list(c.finish_times),
+            c_replay_seconds=c.replay_seconds,
+            c_valid=(
+                c.queued > 0
+                and c.reused > 0
+                and c.queue_depth_at_stop <= 1
+                and c.inflight_at_stop <= 1
+                and c.fallback == "none"
+                and c.fail_reason == "none"
+            ),
             changed_sentences=changed,
             seams=seams,
             quality_b={"spans": span_total, "preserved": span_b},
@@ -473,10 +571,12 @@ def evaluate(
         reports.append(row)
         lines.append(
             f"| {item} | {b1.seconds:.2f} | {b2.seconds:.2f} | {row.b_stable} | "
-            f"{c.seconds:.2f} | {estimated_delivery(b1.seconds):.2f} | "
-            f"{estimated_delivery(c.seconds):.2f} | {c.chunks} | {c.reused} | "
-            f"{c.stop_wait_s:.2f} | {c.fallback} | {c.fail_reason} | {c.fail_chunk} | "
-            f"{row.c_valid} | {changed} | {len(seams)} |"
+            f"{c.seconds:.2f} | {estimated_delivery(b2.seconds):.2f} | "
+            f"{estimated_delivery(c.seconds):.2f} | {c.replay_seconds:.0f} | "
+            f"{c.queued} | {c.completed} | {c.discarded} | {c.queue_depth_at_stop} | "
+            f"{c.inflight_at_stop} | {c.stop_wait_s:.2f} | {c.reused} | "
+            f"{c.reused_tokens} | {c.discarded_tokens} | {c.fallback} | "
+            f"{c.fail_reason} | {row.c_valid} | {changed} | {len(seams)} |"
         )
     lines.extend(
         [
@@ -505,6 +605,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wpm", type=int, default=100)
     parser.add_argument("--snapshot-s", type=float, default=1.0)
     parser.add_argument("--stability-s", type=float, default=6.0)
+    parser.add_argument("--speed", type=float, default=1.0, help="smoke-test pace multiplier; measured runs use 1.0")
+    parser.add_argument("--limit", type=int, default=None, help="smoke-test item limit")
     parser.add_argument("--target", default="en", help="translation target code (default: en)")
     parser.add_argument("--spoken", default="", help="pinned spoken code, or empty for auto-detect")
     args = parser.parse_args(argv)
@@ -528,6 +630,8 @@ def main(argv: list[str] | None = None) -> int:
             stability_s=args.stability_s,
             target=args.target,
             spoken=args.spoken,
+            speed=args.speed,
+            limit=args.limit,
         )
         out = args.root / "report.md"
         out.write_text(report, encoding="utf-8")
