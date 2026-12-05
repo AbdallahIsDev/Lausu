@@ -538,3 +538,20 @@ def test_wait_drops_queued_chunk_without_waiting():
     assert waited == 0.0
     assert job.dropped
     assert not engine._cancel.is_set()
+
+
+def test_product_min_is_512_and_default_max_uses_output_budget():
+    from voice_typer.server.translation.chunking import (
+        SAFE_INPUT_TOKENS,
+        output_input_token_budget,
+    )
+
+    text = "alpha beta gamma delta " * 200
+    expected = max(
+        inc.MIN_CHUNK_TOKENS,
+        min(SAFE_INPUT_TOKENS, output_input_token_budget(text, "en")),
+    )
+
+    assert inc.MIN_CHUNK_TOKENS == 512
+    assert inc._effective_max_tokens(text, "en", None) == expected
+    assert inc._effective_max_tokens(text, "en", 321) == 321

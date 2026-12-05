@@ -8,6 +8,7 @@ session, watch/stop logic, engine, and stop reconciliation are not replaced.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import threading
 import time
@@ -28,7 +29,7 @@ _REAL_SLEEP = time.sleep
 DRAFT = "Alpha beta. Gamma delta. "
 STOP = "Alpha beta. Gamma delta. Epsilon zeta."
 # Long enough to clear the product MIN_CHUNK_TOKENS gate without patching it.
-LONG_STABLE = ("alpha beta gamma delta " * 45).strip() + ". "
+LONG_STABLE = ("alpha beta gamma delta " * 150).strip() + ". "
 LONG_DRAFT = LONG_STABLE + "Gamma delta. "
 LONG_STOP = LONG_STABLE + "Gamma delta. Epsilon zeta."
 
@@ -267,7 +268,11 @@ def _patch_translation_at_http_boundary(
 
     def complete(self, prompt, *, cancel_event=None, metrics, group):
         http_calls.append(group)
-        return "T1"
+        # A realistic model answer keeps protected markers verbatim; the new
+        # chunk guard rejects a fake answer that silently drops them.
+        markers = list(dict.fromkeys(re.findall(r"\u27e6VT\d+\u27e7", prompt)))
+        # No invented digits: the chunk guard compares digit sequences too.
+        return "T" + (" " + " ".join(markers) if markers else "")
 
     def ensure_runtime(self):
         return None
@@ -403,7 +408,7 @@ def test_config_driven_stop_step_on_reuses_unchanged_prefix(
     counters = engine.counters()
     assert counters.reused >= 1
     assert counters.fail_reason == "none"
-    assert delivered[0][0].startswith("T1")
+    assert delivered[0][0].startswith("T")
     assert getattr(app, sess.ENGINE_ATTR, None) is None
 
 

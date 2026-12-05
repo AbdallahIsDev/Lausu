@@ -58,3 +58,23 @@ def test_cache_key_separates_variants() -> None:
     second = mod._cache_key("Q1", "same chunk")
     assert first != second
     assert first[1] == second[1] == _CHUNK_CONTEXT_PROMPT_VERSION
+
+
+def test_context_pair_modes() -> None:
+    assert mod._context_pair("none", "src", "ans") == ("", "")
+    assert mod._context_pair("source", "src", "ans") == ("src", "")
+    assert mod._context_pair("translation", "src", "ans") == ("", "ans")
+    assert mod._context_pair("both", "src", "ans") == ("src", "ans")
+
+
+def test_step_three_probe_accepts_animation_wording() -> None:
+    answer = "after the animation reaches step three, there is no space left"
+    assert mod._probe_flag("step_three", answer) == "correct"
+
+
+def test_snapshot_plan_matches_100wpm() -> None:
+    plan = mod._snapshot_plan("one two three four five six", 100, 1.0, 6.0)
+    assert plan[0] == ("one two", 0.0)
+    assert plan[2] == ("one two three four five six", 2.0)
+    assert len(plan) == 3 + 8
+    assert plan[-1][1] == 11.0

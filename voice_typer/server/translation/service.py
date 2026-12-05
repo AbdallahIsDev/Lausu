@@ -19,7 +19,10 @@ import logging
 import re
 import threading
 import time
+import unicodedata
 import weakref
+from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -175,6 +178,16 @@ def _chunk_context_echoed(answer: str, source: str, translation: str) -> bool:
         if len(clean_value) >= 12 and clean_value[-12:] in clean:
             return True
     return False
+
+
+def _normal_digits(text: str) -> str:
+    """Digit sequence with Arabic-Indic and Extended Arabic digits normalised."""
+    return "".join(str(unicodedata.digit(char)) for char in text if char.isdigit())
+
+
+def _marker_counts(text: str) -> Counter[str]:
+    """Count protected markers, so each source marker must appear exactly once."""
+    return Counter(_CHUNK_CONTEXT_MARKER_RE.findall(text))
 
 
 class TranslationError(RuntimeError):
@@ -411,6 +424,7 @@ class TranslationService:
         # request boundary allowed to build context.
         self.last_chunk_prompt_tokens = 0
         self.last_chunk_generated_tokens = 0
+        self.last_chunk_retries = 0
 
     def _spec(self) -> RuntimeSpec:
         root = work_dir()
@@ -743,6 +757,7 @@ class TranslationService:
         metrics: _TranslationMetrics,
         group_label: str,
         context: tuple[str, str] | None = None,
+        validate: Callable[[str], None] | None = None,
     ) -> str:
         """Split a rejected group at sentence boundaries and translate again."""
         if depth >= _MAX_TRUNCATION_RETRIES:
@@ -770,6 +785,7 @@ class TranslationService:
                 metrics,
                 f"{group_label}.{index + 1}",
                 context,
+                validate,
             )
             for index, sub in enumerate(sub_groups)
         ]
@@ -786,6 +802,7 @@ class TranslationService:
         metrics: _TranslationMetrics | None = None,
         group_label: str = "1",
         context: tuple[str, str] | None = None,
+        validate: Callable[[str], None] | None = None,
     ) -> str:
         """Translate one group; retry with smaller groups on a bad model answer.
 
@@ -815,7 +832,17 @@ class TranslationService:
             raise
         except TranslationOutputTruncatedError:
             return self._retry_smaller(
-                group, spans, target, cancel_event, max_tokens, depth, "output cap hit", metrics, group_label, context
+                group,
+                spans,
+                target,
+                cancel_event,
+                max_tokens,
+                depth,
+                "output cap hit",
+                metrics,
+                group_label,
+                context,
+                validate,
             )
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled after a group answered")
@@ -833,6 +860,7 @@ class TranslationService:
                 metrics,
                 group_label,
                 context,
+                validate,
             )
         if context is not None and _chunk_context_echoed(translated, *context):
             return self._retry_smaller(
@@ -846,7 +874,10 @@ class TranslationService:
                 metrics,
                 group_label,
                 context,
+                validate,
             )
+        if validate is not None:
+            validate(translated)
         return restore_spans(translated, group_spans)
 
     def _translate_groups(
@@ -1031,12 +1062,21 @@ class TranslationService:
         line (the engine reports once per dictation), no failure notice (the
         stop path owns the user-visible notice), and any error propagates so
         the engine can abandon speculation. Retries and the plausibility gate
-        are the same code path.
+        are the same code path. A chunk answer must return every protected
+        marker exactly once and preserve the digit sequence; otherwise the
+        engine refuses to cache it and translates that region normally.
         """
         target = normalize_language_code(target_code)
         if not target or not text.strip():
             return text
         protected, spans = protect_spans(text)
+        expected_markers = Counter(marker for marker, _ in spans)
+        expected_digits = _normal_digits(text)
+
+        def _validate(raw_answer: str) -> None:
+            if _marker_counts(raw_answer) != expected_markers:
+                raise TranslationError("protected span guard failed")
+
         metrics = _TranslationMetrics()
         metrics.groups = 1
         context = (
@@ -1045,18 +1085,27 @@ class TranslationService:
             else None
         )
         max_tokens = max(1, min(max_input_tokens, SAFE_INPUT_TOKENS))
-        answer = self._translate_group(
-            protected,
-            spans,
-            target,
-            cancel_event,
-            max_tokens,
-            metrics=metrics,
-            context=context,
-        )
-        with self._metrics_lock:
-            self.last_chunk_prompt_tokens = metrics.prompt_tokens
-            self.last_chunk_generated_tokens = metrics.generated_tokens
+        try:
+            answer = self._translate_group(
+                protected,
+                spans,
+                target,
+                cancel_event,
+                max_tokens,
+                metrics=metrics,
+                context=context,
+                validate=_validate,
+            )
+        finally:
+            # A failed chunk still owns its counts: the dev harness must be
+            # able to attribute an echo/guard failure to the request that
+            # caused it, not to the next successful call.
+            with self._metrics_lock:
+                self.last_chunk_prompt_tokens = metrics.prompt_tokens
+                self.last_chunk_generated_tokens = metrics.generated_tokens
+                self.last_chunk_retries = metrics.retries
+        if _normal_digits(answer) != expected_digits:
+            raise TranslationError("digit guard failed")
         return answer
 
     def translate_batch(

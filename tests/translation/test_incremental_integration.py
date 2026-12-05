@@ -108,9 +108,9 @@ def fake_service(monkeypatch):
     return state
 
 
-# A first sentence long enough to clear MIN_CHUNK_TOKENS (160 estimated
+# A first sentence long enough to clear MIN_CHUNK_TOKENS (512 estimated
 # tokens), so the real threshold is exercised instead of patched away.
-LONG = ("alpha beta gamma delta " * 45).strip() + ". "
+LONG = ("alpha beta gamma delta " * 150).strip() + ". "
 
 
 def _app(config, **extra):

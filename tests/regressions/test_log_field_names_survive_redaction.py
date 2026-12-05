@@ -126,10 +126,10 @@ def test_inert_reason_field_survives_the_real_filter() -> None:
 
 
 def test_failure_reason_field_survives_the_real_filter() -> None:
-    """Every fixed failure reason prints with an intact field name (13e)."""
+    """Every fixed failure reason prints with an intact field name (13e/13h)."""
     from voice_typer.server.translation.incremental import FAIL_REASONS
 
-    assert len(FAIL_REASONS) == 8
+    assert len(FAIL_REASONS) == 9
     assert len("fail_reason") < 20 and len("fail_chunk") < 20
     for reason in sorted(FAIL_REASONS):
         line = f"[TRANSLATE] incremental done: fallback=failed fail_reason={reason} fail_chunk=1"

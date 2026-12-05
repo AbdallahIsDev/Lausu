@@ -32,9 +32,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from voice_typer.server.translation.chunking import (
+    SAFE_INPUT_TOKENS,
     boundary_separator,
     estimate_tokens,
     join_translations,
+    output_input_token_budget,
 )
 
 log = logging.getLogger(__name__)
@@ -51,10 +53,13 @@ STABILITY_S_PLUGIN = 6.0
 STABILITY_S_LOCAL_ASR = 12.0
 # Below this a pre-stop request is not worth the runtime time: it would hold
 # the single translator for a chunk the stop path is about to finish anyway.
-MIN_CHUNK_TOKENS = 160
-# Ceiling for one speculative chunk. The normal path's own budget is
-# language-aware and larger; staying under 512 keeps a speculative request
-# short enough that a stop never waits on a long one.
+# 13h measured 160-token chunks against the real production chunks and found
+# four repeating model errors; 512-token chunks removed all four without a
+# protected-span or number regression on the two replay dictations.
+MIN_CHUNK_TOKENS = 512
+# Explicit ceiling for callers that need a hard cap. Production leaves this
+# unset and uses the target-language-aware output budget instead, up to the
+# same single-request input ceiling the normal path uses.
 MAX_CHUNK_TOKENS = 512
 # How long finalize waits for a chunk that is already in flight before
 # cancelling it and translating normally.
@@ -73,6 +78,7 @@ FAIL_REASONS = frozenset(
         "load_wait",
         "output_cap",
         "plausibility",
+        "protected_span",
         "request_error",
         "contract",
         "unknown",
@@ -96,6 +102,8 @@ def _failure_reason(exc: BaseException) -> str:
         message = str(exc).lower()
         if "implausible" in message:
             return "plausibility"
+        if "protected span" in message or "digit guard" in message:
+            return "protected_span"
         if "output cap" in message:
             return "output_cap"
         return "request_error"
@@ -248,6 +256,13 @@ def pack_units(units: list[str], max_tokens: int = MAX_CHUNK_TOKENS) -> list[str
     return chunks
 
 
+def _effective_max_tokens(text: str, target: str, explicit: int | None) -> int:
+    """Production chunk ceiling: the language-aware output budget."""
+    if explicit is not None:
+        return explicit
+    return max(MIN_CHUNK_TOKENS, min(SAFE_INPUT_TOKENS, output_input_token_budget(text, target)))
+
+
 class IncrementalTranslationEngine:
     """Per-dictation stable-prefix translator.
 
@@ -267,7 +282,7 @@ class IncrementalTranslationEngine:
         stability_s: float = STABILITY_S_PLUGIN,
         clock: Callable[[], float] = time.monotonic,
         min_chunk_tokens: int = MIN_CHUNK_TOKENS,
-        max_chunk_tokens: int = MAX_CHUNK_TOKENS,
+        max_chunk_tokens: int | None = None,
         inflight_wait_s: float = INFLIGHT_WAIT_S,
         remaining_s_fn: Callable[[str], float] | None = None,
         normal_overhead_s: float = 0.25,
@@ -461,7 +476,10 @@ class IncrementalTranslationEngine:
             new_units = stable[common:]
             if not new_units:
                 return
-            chunks = pack_units(new_units, self._max_tokens)
+            chunks = pack_units(
+                new_units,
+                _effective_max_tokens(snapshot_text, self._target, self._max_tokens),
+            )
             if not chunks:
                 return
             # A greedy last chunk may still grow, but once a chunk is emitted
@@ -599,7 +617,10 @@ class IncrementalTranslationEngine:
             self._counters.fallback = "failed" if self._failed else "cancelled"
             return None
         protected, spans = self._protected(final_text)
-        chunks = pack_units(split_units(protected), self._max_tokens)
+        chunks = pack_units(
+            split_units(protected),
+            _effective_max_tokens(final_text, self._target, self._max_tokens),
+        )
         if not chunks:
             return None
         # Wait BEFORE looking at the cache: a chunk that is still in flight has
