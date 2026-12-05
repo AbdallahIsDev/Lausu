@@ -1,0 +1,60 @@
+"""Dev quality harness: cache keys and production context seam checks."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / "scripts" / "dev" / "quality_replay.py"
+_spec = importlib.util.spec_from_file_location("quality_replay", SCRIPT)
+assert _spec is not None and _spec.loader is not None
+mod = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = mod
+_spec.loader.exec_module(mod)
+
+
+def test_context_is_capped_and_newest_end_kept() -> None:
+    from voice_typer.server.translation.chunking import estimate_tokens
+    from voice_typer.server.translation.service import _cap_chunk_context
+
+    source = "word " * 400 + "TAIL."
+    answer = "answer " * 400 + "END."
+    capped_source, capped_answer = _cap_chunk_context(source, answer, cap_tokens=32)
+    assert estimate_tokens(capped_source) + estimate_tokens(capped_answer) <= 40
+    assert capped_source.endswith("TAIL.")
+    assert capped_answer.endswith("END.")
+
+
+def test_context_block_is_delimited_and_instructs_no_echo() -> None:
+    from voice_typer.server.translation.service import _build_chunk_context_block
+
+    block = _build_chunk_context_block("previous source", "previous answer")
+    assert "Previous segment context" in block
+    assert "do not translate or repeat" in block
+    assert "previous source" in block and "previous answer" in block
+
+
+def test_context_block_strips_protected_markers() -> None:
+    from voice_typer.server.translation.service import _build_chunk_context_block
+
+    block = _build_chunk_context_block("visit \u27e6VT0\u27e7 today", "translation \u27e6VT0\u27e7 here")
+    assert "VT0" not in block
+
+
+def test_echo_detector_flags_only_real_context_echo() -> None:
+    from voice_typer.server.translation.service import _chunk_context_echoed
+
+    source = "alpha beta gamma delta epsilon zeta"
+    assert not _chunk_context_echoed("real answer", source, "prior answer")
+    assert _chunk_context_echoed("real answer epsilon zeta", source, "prior answer")
+
+
+def test_cache_key_separates_variants() -> None:
+    from voice_typer.server.translation.service import _CHUNK_CONTEXT_PROMPT_VERSION
+
+    first = mod._cache_key("Q0", "same chunk")
+    second = mod._cache_key("Q1", "same chunk")
+    assert first != second
+    assert first[1] == second[1] == _CHUNK_CONTEXT_PROMPT_VERSION

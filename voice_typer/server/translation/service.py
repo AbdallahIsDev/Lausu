@@ -56,6 +56,11 @@ log = logging.getLogger(__name__)
 
 _ALIAS = "lausu-translate"
 _REQUEST_TIMEOUT_S = 120.0
+# Dev-only 13g seam: previous-chunk context is capped and marker-free before it
+# ever reaches the single chunk-request prompt builder. Not a user setting.
+_CHUNK_CONTEXT_CAP_TOKENS = 256
+_CHUNK_CONTEXT_PROMPT_VERSION = "chunk-context-13g-v1"
+_CHUNK_CONTEXT_MARKER_RE = re.compile(r"\u27e6VT\d+\u27e7")
 # Round 13e: the bundled llama-server can serve four unified-KV slots at
 # 4096 tokens each. A three-worker bench on identical product request payloads
 # was 1.55-1.66x faster with no output-cap or RSS regression, so grouped Stage B
@@ -118,6 +123,58 @@ def _nonnegative_rate(value: object) -> float | None:
 def _fmt_rate(value: float | None) -> str:
     """Format an optional rate for a log line without inventing a number."""
     return "none" if value is None else f"{value:.1f}"
+
+
+def _cap_chunk_context(
+    source: str,
+    translation: str,
+    *,
+    cap_tokens: int = _CHUNK_CONTEXT_CAP_TOKENS,
+) -> tuple[str, str]:
+    """Strip protected markers and keep the newest end under a token cap."""
+    clean_source = _CHUNK_CONTEXT_MARKER_RE.sub("", source).strip()
+    clean_translation = _CHUNK_CONTEXT_MARKER_RE.sub("", translation).strip()
+    while estimate_tokens(clean_source) + estimate_tokens(clean_translation) > cap_tokens:
+        if len(clean_source) >= len(clean_translation) and clean_source:
+            clean_source = clean_source[len(clean_source) // 4 :]
+        elif clean_translation:
+            clean_translation = clean_translation[len(clean_translation) // 4 :]
+        else:
+            break
+    return clean_source, clean_translation
+
+
+def _build_chunk_context_block(
+    source: str,
+    translation: str,
+    *,
+    cap_tokens: int = _CHUNK_CONTEXT_CAP_TOKENS,
+) -> str:
+    """Build read-only previous-chunk context for the dev 13g variants.
+
+    Protected-span markers never leave their own chunk. The cap keeps the
+    newest end of each side, so a long previous chunk cannot crowd out the
+    text that is actually being translated.
+    """
+    clean_source, clean_translation = _cap_chunk_context(
+        source, translation, cap_tokens=cap_tokens
+    )
+    if not clean_source and not clean_translation:
+        return ""
+    return (
+        "Previous segment context (context only, do not translate or repeat):\n"
+        f"SOURCE: {clean_source}\nTRANSLATION: {clean_translation}\n\n"
+    )
+
+
+def _chunk_context_echoed(answer: str, source: str, translation: str) -> bool:
+    """Detect a chunk answer that copied the tail of its read-only context."""
+    clean = _CHUNK_CONTEXT_MARKER_RE.sub("", answer)
+    for value in (source, translation):
+        clean_value = _CHUNK_CONTEXT_MARKER_RE.sub("", value).strip()
+        if len(clean_value) >= 12 and clean_value[-12:] in clean:
+            return True
+    return False
 
 
 class TranslationError(RuntimeError):
@@ -349,6 +406,11 @@ class TranslationService:
         # Last measured generation rate, used by the speculative engine to
         # decide whether a started chunk can finish before stop.
         self.last_gen_tok_s: float | None = None
+        # Dev 13g harness reads these after translate_chunk; production ignores
+        # them. They stay on the service because the chunk call is the only
+        # request boundary allowed to build context.
+        self.last_chunk_prompt_tokens = 0
+        self.last_chunk_generated_tokens = 0
 
     def _spec(self) -> RuntimeSpec:
         root = work_dir()
@@ -680,6 +742,7 @@ class TranslationService:
         reason: str,
         metrics: _TranslationMetrics,
         group_label: str,
+        context: tuple[str, str] | None = None,
     ) -> str:
         """Split a rejected group at sentence boundaries and translate again."""
         if depth >= _MAX_TRUNCATION_RETRIES:
@@ -706,6 +769,7 @@ class TranslationService:
                 depth + 1,
                 metrics,
                 f"{group_label}.{index + 1}",
+                context,
             )
             for index, sub in enumerate(sub_groups)
         ]
@@ -721,6 +785,7 @@ class TranslationService:
         depth: int = 0,
         metrics: _TranslationMetrics | None = None,
         group_label: str = "1",
+        context: tuple[str, str] | None = None,
     ) -> str:
         """Translate one group; retry with smaller groups on a bad model answer.
 
@@ -734,6 +799,8 @@ class TranslationService:
         metrics = metrics or _TranslationMetrics()
         group_spans = [(marker, original) for marker, original in spans if marker in group]
         prompt = build_user_prompt(group, target, self.glossary, tuple(marker for marker, _ in group_spans))
+        if context is not None:
+            prompt = _build_chunk_context_block(*context) + prompt
         try:
             translated = self._complete(
                 prompt,
@@ -748,7 +815,7 @@ class TranslationService:
             raise
         except TranslationOutputTruncatedError:
             return self._retry_smaller(
-                group, spans, target, cancel_event, max_tokens, depth, "output cap hit", metrics, group_label
+                group, spans, target, cancel_event, max_tokens, depth, "output cap hit", metrics, group_label, context
             )
         if cancel_event is not None and cancel_event.is_set():
             raise TranslationCancelledError("translation cancelled after a group answered")
@@ -765,6 +832,20 @@ class TranslationService:
                 "implausible model output",
                 metrics,
                 group_label,
+                context,
+            )
+        if context is not None and _chunk_context_echoed(translated, *context):
+            return self._retry_smaller(
+                group,
+                spans,
+                target,
+                cancel_event,
+                max_tokens,
+                depth,
+                "context echo",
+                metrics,
+                group_label,
+                context,
             )
         return restore_spans(translated, group_spans)
 
@@ -935,12 +1016,16 @@ class TranslationService:
         target_code: str,
         *,
         cancel_event: threading.Event | None = None,
+        context_source: str = "",
+        context_translation: str = "",
+        max_input_tokens: int = SAFE_INPUT_TOKENS,
     ) -> str:
         """Translate ONE speculative chunk for the incremental engine.
 
         This is the single call site the incremental feature builds its
-        request on, so a later "previous chunk as read-only context"
-        experiment can be added here without touching the engine.
+        request on. ``context_source`` / ``context_translation`` are dev-only
+        13g seams; the context block is built here, never in the engine or the
+        harness. The cap and marker stripping live in the same request layer.
 
         Deliberately different from :meth:`translate`: no per-call summary
         line (the engine reports once per dictation), no failure notice (the
@@ -954,14 +1039,25 @@ class TranslationService:
         protected, spans = protect_spans(text)
         metrics = _TranslationMetrics()
         metrics.groups = 1
-        return self._translate_group(
+        context = (
+            (context_source, context_translation)
+            if context_source or context_translation
+            else None
+        )
+        max_tokens = max(1, min(max_input_tokens, SAFE_INPUT_TOKENS))
+        answer = self._translate_group(
             protected,
             spans,
             target,
             cancel_event,
-            SAFE_INPUT_TOKENS,
+            max_tokens,
             metrics=metrics,
+            context=context,
         )
+        with self._metrics_lock:
+            self.last_chunk_prompt_tokens = metrics.prompt_tokens
+            self.last_chunk_generated_tokens = metrics.generated_tokens
+        return answer
 
     def translate_batch(
         self,
