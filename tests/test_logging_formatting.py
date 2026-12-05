@@ -117,6 +117,32 @@ def test_memory_topic_has_color_entry() -> None:
     assert f"\033[{color_code}m[MEMORY]" in formatted
 
 
+def test_audit_topics_have_color_entries() -> None:
+    """Tags found emitting uncoloured in the 2026-12-05 audit get entries."""
+    expected = {
+        "GGUF": "38;5;45",
+        "CUDA": "38;5;82",
+        "READINESS": "38;5;159",
+        "NOTICE": "38;5;186",
+        "PROVIDER": "38;5;117",
+        "CLI-ENDPOINT": "38;5;108",
+        "worker_path": "38;5;173",
+    }
+    for topic, color_code in expected.items():
+        assert _TOPIC_COLOR.get(topic) == color_code
+        record = logging.LogRecord(
+            name="voice_typer",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg=f"[{topic}] sample",
+            args=(),
+            exc_info=None,
+        )
+        formatted = _ColorFormatter().format(record)
+        assert f"\033[{color_code}m[{topic}] sample\033[0m" in formatted
+
+
 def test_dictation_gate_topic_has_color_entry() -> None:
     color_code = _TOPIC_COLOR["DICTATION-GATE"]
     assert color_code == "38;5;80"

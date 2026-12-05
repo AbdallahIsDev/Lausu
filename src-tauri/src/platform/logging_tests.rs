@@ -2738,6 +2738,13 @@ fn test_expected_topic_colours_are_pinned() {
         ("LIFECYCLE", "38;5;135"),
         ("WORKER-LIFE", "38;5;74"),
         ("MEMORY", "38;5;201"),
+        ("GGUF", "38;5;45"),
+        ("CUDA", "38;5;82"),
+        ("READINESS", "38;5;159"),
+        ("NOTICE", "38;5;186"),
+        ("PROVIDER", "38;5;117"),
+        ("CLI-ENDPOINT", "38;5;108"),
+        ("worker_path", "38;5;173"),
     ] {
         assert_eq!(topic_color_for(topic), Some(color), "topic {topic}");
     }
