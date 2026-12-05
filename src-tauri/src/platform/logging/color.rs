@@ -226,6 +226,7 @@ pub(crate) const TOPIC_COLOR: &[(&str, &str)] = &[
     ("window-guard", "38;5;102"),
     ("LIFECYCLE", "38;5;135"),
     ("WORKER-LIFE", "38;5;74"),
+    ("MEMORY", "38;5;201"),
 ];
 
 /// Look up a `[TOPIC]` label's colour.

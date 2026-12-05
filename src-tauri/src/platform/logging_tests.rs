@@ -2737,6 +2737,7 @@ fn test_expected_topic_colours_are_pinned() {
         ("TRANSLATE", "38;5;80"),
         ("LIFECYCLE", "38;5;135"),
         ("WORKER-LIFE", "38;5;74"),
+        ("MEMORY", "38;5;201"),
     ] {
         assert_eq!(topic_color_for(topic), Some(color), "topic {topic}");
     }

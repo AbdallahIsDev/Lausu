@@ -100,6 +100,23 @@ def test_lifecycle_topics_have_color_entries() -> None:
         assert f"\033[{color_code}m[{topic}] sample\033[0m" in formatted
 
 
+def test_memory_topic_has_color_entry() -> None:
+    """`[MEMORY]` preload-budget lines must render in their custom colour."""
+    color_code = _TOPIC_COLOR.get("MEMORY")
+    assert color_code == "38;5;201"
+    record = logging.LogRecord(
+        name="voice_typer",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="[MEMORY] translation preload: deferred (insufficient memory, free=4.0 GB, needed=5.0 GB)",
+        args=(),
+        exc_info=None,
+    )
+    formatted = _ColorFormatter().format(record)
+    assert f"\033[{color_code}m[MEMORY]" in formatted
+
+
 def test_dictation_gate_topic_has_color_entry() -> None:
     color_code = _TOPIC_COLOR["DICTATION-GATE"]
     assert color_code == "38;5;80"
