@@ -622,7 +622,13 @@ export default function Home() {
 					{(d) => {
 						const statsContent = (
 							<>
-								<div className="flex items-end justify-between">
+								<div
+									className={
+										statsLayout === "groupedJoined"
+											? "flex items-end justify-between px-3 pt-3 pb-2"
+											: "flex items-end justify-between"
+									}
+								>
 									<span
 										className={
 											statsLayout === "grouped" ||
@@ -666,9 +672,9 @@ export default function Home() {
 						) : statsLayout === "groupedJoined" ? (
 							<div
 								data-testid="home-stats-grouped-joined"
-								className="rounded-lg border border-border/8 bg-surface-subtle p-3"
+								className="overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0"
 							>
-								<div className="flex flex-col gap-2">{statsContent}</div>
+								<div className="flex flex-col gap-0">{statsContent}</div>
 							</div>
 						) : (
 							statsContent
@@ -707,9 +713,11 @@ export default function Home() {
 				{(d) => {
 					const activityList = (
 						<ActivityList
-							{...(statsLayout === "grouped" || statsLayout === "groupedJoined"
+							{...(statsLayout === "grouped"
 								? { raisedList: true }
-								: {})}
+								: statsLayout === "groupedJoined"
+									? { flush: true }
+									: {})}
 							items={d}
 							lineClamp={2}
 							title={t("home.recentActivity")}
@@ -729,9 +737,9 @@ export default function Home() {
 					) : statsLayout === "groupedJoined" ? (
 						<div
 							data-testid="home-recent-grouped-joined"
-							className="rounded-lg border border-border/8 bg-surface-subtle p-3"
+							className="overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0"
 						>
-							<div className="flex flex-col gap-3">{activityList}</div>
+							<div className="flex flex-col">{activityList}</div>
 						</div>
 					) : (
 						activityList

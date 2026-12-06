@@ -148,6 +148,12 @@ interface ActivityListProps {
 	hideHeader?: boolean;
 	/** Raised surface: flat list and empty-state containers use `bg-surface` instead of `bg-surface-subtle`. */
 	raisedList?: boolean;
+	/**
+	 * Flush surface: parent owns border/radius/bg at 5% (`bg-border/5`),
+	 * this surface fills at 10% (`bg-border/10`) with no border/radius.
+	 * Wins over `raisedList`.
+	 */
+	flush?: boolean;
 	/** Row to briefly ring + scroll into view (cross-surface handoff). */
 	highlightId?: number | null;
 }
@@ -367,6 +373,7 @@ function ActivityListInner({
 	onFetchFullRecord,
 	hideHeader = false,
 	raisedList = false,
+	flush = false,
 	highlightId = null,
 }: ActivityListProps) {
 	const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -691,9 +698,20 @@ function ActivityListInner({
 	if (items.length === 0) {
 		return (
 			<>
-				<div className="flex w-full flex-col gap-3 [text-wrap:auto]">
+				<div
+					className={
+						flush
+							? "flex w-full flex-col gap-2 [text-wrap:auto]"
+							: "flex w-full flex-col gap-3 [text-wrap:auto]"
+					}
+				>
 					{!hideHeader && (
-						<div className="flex items-end justify-between w-full">
+						<div
+							className={cn(
+								"flex items-end justify-between w-full",
+								flush && "px-3 pt-3",
+							)}
+						>
 							<span className="text-xs font-medium text-foreground">
 								{title}
 							</span>
@@ -711,8 +729,12 @@ function ActivityListInner({
 					)}
 					<div
 						className={cn(
-							"rounded-lg border border-border/8",
-							raisedList ? "bg-surface" : "bg-surface-subtle",
+							flush
+								? "bg-border/10"
+								: cn(
+										"rounded-lg border border-border/8",
+										raisedList ? "bg-surface" : "bg-surface-subtle",
+									),
 						)}
 					>
 						<p className="px-3.5 py-4 text-center text-xs text-muted-foreground">
@@ -744,9 +766,20 @@ function ActivityListInner({
 
 	return (
 		<>
-			<div className="flex w-full flex-col gap-3 [text-wrap:auto]">
+			<div
+				className={
+					flush
+						? "flex w-full flex-col gap-2 [text-wrap:auto]"
+						: "flex w-full flex-col gap-3 [text-wrap:auto]"
+				}
+			>
 				{!hideHeader && (
-					<div className="flex items-end justify-between w-full">
+					<div
+						className={cn(
+							"flex items-end justify-between w-full",
+							flush && "px-3 pt-3",
+						)}
+					>
 						<span className="text-xs font-medium text-foreground">{title}</span>
 						{showViewAll && onViewAll && (
 							<Button
@@ -791,8 +824,12 @@ function ActivityListInner({
 				) : (
 					<div
 						className={cn(
-							"rounded-lg border border-border/8 divide-y divide-border/8",
-							raisedList ? "bg-surface" : "bg-surface-subtle",
+							flush
+								? "bg-border/10 divide-y divide-border/8"
+								: cn(
+										"rounded-lg border border-border/8 divide-y divide-border/8",
+										raisedList ? "bg-surface" : "bg-surface-subtle",
+									),
 						)}
 					>
 						{items.map((item) => renderRow(item, false))}

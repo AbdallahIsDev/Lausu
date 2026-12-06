@@ -170,15 +170,19 @@ describe("Home page", () => {
 		const statsGroup = screen.getByTestId("home-stats-grouped-joined");
 		const recentGroup = screen.getByTestId("home-recent-grouped-joined");
 		expect(statsGroup.className).toBe(
-			"rounded-lg border border-border/8 bg-surface-subtle p-3",
+			"overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0",
 		);
 		expect(recentGroup.className).toBe(
-			"rounded-lg border border-border/8 bg-surface-subtle p-3",
+			"overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0",
 		);
-		expect(statsGroup.firstElementChild?.className).toBe("flex flex-col gap-2");
-		expect(recentGroup.firstElementChild?.className).toBe(
-			"flex flex-col gap-3",
-		);
+		expect(statsGroup.className).not.toContain("p-3");
+		expect(recentGroup.className).not.toContain("p-3");
+		expect(statsGroup.firstElementChild?.className).toBe("flex flex-col gap-0");
+		expect(recentGroup.firstElementChild?.className).toBe("flex flex-col");
+		// Flush inner surfaces: bg-border/10, no border of their own.
+		const empty = screen.getByText("No recent activity").parentElement;
+		expect(empty?.className).toContain("bg-border/10");
+		expect(empty?.className ?? "").not.toContain("border-border/8");
 		const heading = screen.getByText(/Today's Stats/i);
 		expect(heading.className).toBe("text-xs font-medium text-foreground");
 		expect(heading.className).not.toContain("text-muted-foreground");

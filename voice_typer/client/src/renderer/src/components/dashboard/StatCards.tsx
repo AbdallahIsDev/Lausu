@@ -70,7 +70,8 @@ interface StatCardsProps {
 	 * zero spacing, like the reload/share pair next to the activity list.
 	 * `grouped` keeps independent cards in a tighter `gap-2` grid, each
 	 * with the raised `bg-surface` inner surface.
-	 * `groupedJoined` renders exactly like `joined` (one surface, dividers).
+	 * `groupedJoined` renders like `joined` (one surface, dividers) but
+	 * flush: `bg-border/10`, no border/radius of its own — the parent owns them.
 	 */
 	variant?: "separated" | "joined" | "grouped" | "groupedJoined";
 }
@@ -82,11 +83,13 @@ function StatCards({ stats, variant = "separated" }: StatCardsProps) {
 		<div
 			className={cn(
 				"grid grid-cols-3",
-				joined
-					? "overflow-hidden rounded-lg border border-border/8 bg-surface-subtle divide-x divide-border/8"
-					: grouped
-						? "gap-2"
-						: "gap-3",
+				variant === "groupedJoined"
+					? "overflow-hidden bg-border/10 divide-x divide-border/8"
+					: joined
+						? "overflow-hidden rounded-lg border border-border/8 bg-surface-subtle divide-x divide-border/8"
+						: grouped
+							? "gap-2"
+							: "gap-3",
 			)}
 		>
 			{CARDS.map((card) => (

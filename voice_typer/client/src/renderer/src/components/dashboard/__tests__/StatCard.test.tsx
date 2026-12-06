@@ -135,6 +135,10 @@ describe("StatCards grouped variant", () => {
 		const grid = container.firstElementChild;
 		const gridTokens = (grid?.className ?? "").split(/\s+/);
 		expect(gridTokens).toContain("divide-x");
+		expect(gridTokens).toContain("bg-border/10");
+		expect(gridTokens).not.toContain("border-border/8");
+		expect(gridTokens).not.toContain("rounded-lg");
+		expect(gridTokens).not.toContain("bg-surface-subtle");
 		expect(gridTokens).not.toContain("gap-3");
 		expect(gridTokens).not.toContain("gap-2");
 		expect(grid?.children).toHaveLength(3);

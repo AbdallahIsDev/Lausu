@@ -517,6 +517,44 @@ describe("ActivityList raisedList surface", () => {
 		expect(tokens).not.toContain("bg-surface");
 	});
 
+	it("flush renders list and empty state bg-border/10 with no border", () => {
+		const { container, rerender } = render(
+			<ActivityList items={[rec(1, localIso(0, 12))]} flush />,
+		);
+		const list = container
+			.querySelector('[data-history-row-id="1"]')
+			?.closest("div");
+		// Row's parent chain reaches the flat list container.
+		let el: HTMLElement | null = screen.getByTestId("activity-row-preview");
+		let flat: HTMLElement | null = null;
+		while (el) {
+			if ((el.className ?? "").split(/\s+/).includes("bg-border/10")) {
+				flat = el;
+				break;
+			}
+			el = el.parentElement;
+		}
+		expect(flat).not.toBeNull();
+		const tokens = (flat?.className ?? "").split(/\s+/);
+		expect(tokens).toContain("divide-y");
+		expect(tokens).not.toContain("border-border/8");
+		expect(tokens).not.toContain("rounded-lg");
+		expect(tokens).not.toContain("bg-surface-subtle");
+		expect(tokens).not.toContain("bg-surface");
+		expect(list).toBeTruthy();
+
+		rerender(<ActivityList items={[]} flush />);
+		const empty = screen.getByText(
+			t("activityList.noRecentActivity"),
+		).parentElement;
+		const emptyTokens = (empty?.className ?? "").split(/\s+/);
+		expect(emptyTokens).toContain("bg-border/10");
+		expect(emptyTokens).not.toContain("border-border/8");
+		expect(emptyTokens).not.toContain("rounded-lg");
+		// Header gets flush padding in both branches.
+		expect(container.firstElementChild?.className).toContain("gap-2");
+	});
+
 	it("raisedList does not change groupByDate sections", () => {
 		const { container } = render(
 			<ActivityList items={[rec(1, localIso(0, 12))]} groupByDate raisedList />,
