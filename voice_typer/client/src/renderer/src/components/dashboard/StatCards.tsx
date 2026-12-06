@@ -68,8 +68,9 @@ interface StatCardsProps {
 	 * `separated` (default) keeps three independent cards with gaps;
 	 * `joined` merges them into ONE bordered surface split by dividers,
 	 * zero spacing, like the reload/share pair next to the activity list.
+	 * `grouped` is accepted ahead of its rendering, which lands in the next task.
 	 */
-	variant?: "separated" | "joined";
+	variant?: "separated" | "joined" | "grouped";
 }
 
 function StatCards({ stats, variant = "separated" }: StatCardsProps) {
