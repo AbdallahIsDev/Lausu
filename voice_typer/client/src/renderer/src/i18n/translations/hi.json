@@ -795,6 +795,8 @@
 		"presetCode": "कोड",
 		"appLanguage": "एप्लिकेशन भाषा",
 		"appLanguageDescription": "{appName} के लिए इंटरफ़ेस भाषा चुनें।",
+		"debugPanel": "डीबग पैनल",
+		"debugPanelDescription": "नीचे-दाएँ कोने में UI वेरिएंट स्विचर के साथ डेवलपर डीबग पैनल दिखाएँ।",
 		"transcriptionLanguage": "ट्रांसक्रिप्शन भाषा",
 		"transcriptionLanguageDescription": "बोली जाने वाली भाषा को स्वचालित रूप से पहचानें, या बेहतर सटीकता के लिए एक चुनें।",
 		"translationEnable": "आउटपुट का अनुवाद करें",

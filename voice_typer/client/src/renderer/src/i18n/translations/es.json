@@ -802,6 +802,8 @@
 		"presetCode": "Código",
 		"appLanguage": "Idioma de la aplicación",
 		"appLanguageDescription": "Elige el idioma de la interfaz para {appName}.",
+		"debugPanel": "Panel de depuración",
+		"debugPanelDescription": "Muestra el panel de depuración de desarrollo (abajo a la derecha) con selectores de variantes de interfaz.",
 		"transcriptionLanguage": "Idioma de transcripción",
 		"transcriptionLanguageDescription": "Detecta automáticamente el idioma hablado, o elige uno para mayor precisión.",
 		"translationEnable": "Traducir salida",

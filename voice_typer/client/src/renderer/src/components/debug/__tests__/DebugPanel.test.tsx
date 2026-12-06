@@ -48,6 +48,30 @@ describe("DebugPanel", () => {
 		expect(screen.getByTestId("debug-panel")).toBeTruthy();
 	});
 
+	it("appears when visibility is enabled after mount", () => {
+		localStorage.removeItem("lausu-ui-debug-panel-visible");
+		render(<DebugPanel />);
+		expect(screen.queryByTestId("debug-panel")).toBeNull();
+		act(() => {
+			localStorage.setItem("lausu-ui-debug-panel-visible", "1");
+			window.dispatchEvent(new Event("lausu-debug-prefs-changed"));
+		});
+		expect(screen.getByTestId("debug-panel")).toBeTruthy();
+	});
+
+	it("reads the preset stats layout on load", () => {
+		localStorage.setItem("lausu-ui-debug-stats-layout", "grouped");
+		render(
+			<>
+				<DebugPanel />
+				<PrefsProbe />
+			</>,
+		);
+		expect(screen.getByTestId("prefs-probe").getAttribute("data-layout")).toBe(
+			"grouped",
+		);
+	});
+
 	it("flips the stats layout and persists the choice", () => {
 		render(
 			<>

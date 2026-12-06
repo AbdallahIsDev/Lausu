@@ -196,6 +196,8 @@
 		"generalDescription": "Configurez la façon dont {appName} démarre, se comporte à la connexion et interagit avec votre système.",
 		"appLanguage": "Langue de l'application",
 		"appLanguageDescription": "Choisissez la langue de l'interface de {appName}.",
+		"debugPanel": "Panneau de débogage",
+		"debugPanelDescription": "Afficher le panneau de débogage développeur (en bas à droite) avec les sélecteurs de variantes d'interface.",
 		"transcriptionLanguage": "Langue de transcription",
 		"transcriptionLanguageDescription": "Détecter automatiquement la langue parlée, ou choisissez-en une pour une meilleure précision.",
 		"translationEnable": "Traduire la sortie",

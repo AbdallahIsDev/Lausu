@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const renderWithProviders = (ui: React.ReactElement) => {
@@ -441,5 +448,41 @@ describe("GeneralSettingsSection, tray click is fixed to open the app", () => {
 		expect(updateConfig).not.toHaveBeenCalledWith(
 			expect.objectContaining({ tray_left_click_action: expect.anything() }),
 		);
+	});
+});
+
+describe("GeneralSettingsSection, debug panel toggle", () => {
+	beforeEach(() => {
+		act(() => {
+			setLocale("en" as Locale);
+		});
+		localStorage.removeItem("lausu-ui-debug-panel-visible");
+	});
+
+	afterEach(() => {
+		act(() => {
+			setLocale("en" as Locale);
+		});
+		localStorage.removeItem("lausu-ui-debug-panel-visible");
+		cleanup();
+	});
+
+	it("writes and clears the debug panel visibility key", () => {
+		renderWithProviders(
+			<GeneralSettingsSection
+				config={makeConfig()}
+				updateConfig={vi.fn()}
+				updateConfigDebounced={vi.fn()}
+				isVisible={alwaysVisible}
+			/>,
+		);
+		const toggle = screen.getByRole("switch", { name: "Debug panel" });
+		expect(toggle).not.toBeChecked();
+		fireEvent.click(toggle);
+		expect(localStorage.getItem("lausu-ui-debug-panel-visible")).toBe("1");
+		expect(toggle).toBeChecked();
+		fireEvent.click(toggle);
+		expect(localStorage.getItem("lausu-ui-debug-panel-visible")).toBeNull();
+		expect(toggle).not.toBeChecked();
 	});
 });

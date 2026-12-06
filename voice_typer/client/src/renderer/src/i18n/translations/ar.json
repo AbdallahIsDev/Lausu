@@ -801,6 +801,8 @@
 		"presetCode": "كود",
 		"appLanguage": "لغة التطبيق",
 		"appLanguageDescription": "اختر لغة واجهة {appName}.",
+		"debugPanel": "لوحة التصحيح",
+		"debugPanelDescription": "إظهار لوحة تصحيح المطوّر (أسفل اليمين) مع مفاتيح تبديل واجهة المستخدم.",
 		"transcriptionLanguage": "لغة الكتابة",
 		"transcriptionLanguageDescription": "الكشف التلقائي عن اللغة المنطوقة، أو اختر لغة للحصول على دقة أفضل.",
 		"translationEnable": "ترجمة المخرجات",

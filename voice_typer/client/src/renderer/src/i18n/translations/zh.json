@@ -795,6 +795,8 @@
 		"presetCode": "代码",
 		"appLanguage": "应用语言",
 		"appLanguageDescription": "选择 {appName} 的界面语言。",
+		"debugPanel": "调试面板",
+		"debugPanelDescription": "在右下角显示带 UI 变体切换的开发者调试面板。",
 		"transcriptionLanguage": "转写语言",
 		"transcriptionLanguageDescription": "自动检测口语，或选择一种以获得更好的准确度。",
 		"translationEnable": "翻译输出",

@@ -801,6 +801,8 @@
 		"presetCode": "Code",
 		"appLanguage": "Sprache der App",
 		"appLanguageDescription": "Wählen Sie die Oberflächensprache für {appName}.",
+		"debugPanel": "Debug-Panel",
+		"debugPanelDescription": "Das Entwickler-Debugpanel (unten rechts) mit UI-Varianten-Schaltern anzeigen.",
 		"transcriptionLanguage": "Transkriptionssprache",
 		"transcriptionLanguageDescription": "Gesprochene Sprache automatisch erkennen oder eine Sprache für bessere Genauigkeit auswählen.",
 		"translationEnable": "Ausgabe übersetzen",

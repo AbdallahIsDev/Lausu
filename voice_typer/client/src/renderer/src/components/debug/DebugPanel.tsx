@@ -1,12 +1,14 @@
-// Owner-only variant switcher. Mounted once in App.tsx; hidden until the owner
-// opts in via localStorage. One surface, divided rows, no nested
+// Owner-only variant switcher. Mounted once in App.tsx; hidden until the
+// owner opts in via Settings → General (writes the localStorage key).
+// One surface, divided rows, no nested
 // cards (C-UI-16), no animation (C-ANIM-3), real Button focus rings (C-FOCUS-1).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PluginsBadgeHue } from "@/components/layout/PluginsNewBadge";
 import { Button } from "@/components/ui/button";
 import {
-	DEBUG_PANEL_VISIBLE_KEY,
+	DEBUG_PREFS_EVENT,
+	readDebugPanelVisible,
 	type StatsLayout,
 	useDebugPrefs,
 } from "@/hooks/useDebugPrefs";
@@ -54,19 +56,23 @@ function ChoiceRow({
 
 export function DebugPanel() {
 	const [open, setOpen] = useState(true);
+	// Exact visibility rule: the panel stays in the code but renders ONLY when
+	// the owner explicitly opts in via the Settings → General switch, which
+	// writes the same localStorage key ("1" exactly). Neither developer_mode
+	// nor a dev build shows it by itself (owner instruction 2026-11-19).
+	const [visible, setVisible] = useState(readDebugPanelVisible);
+	useEffect(() => {
+		const sync = () => setVisible(readDebugPanelVisible());
+		window.addEventListener(DEBUG_PREFS_EVENT, sync);
+		window.addEventListener("storage", sync);
+		return () => {
+			window.removeEventListener(DEBUG_PREFS_EVENT, sync);
+			window.removeEventListener("storage", sync);
+		};
+	}, []);
 	const { statsLayout, badgeHue, setStatsLayout, setBadgeHue, reset } =
 		useDebugPrefs();
-
-	// Exact visibility rule: the panel stays in the code but renders ONLY when
-	// the owner explicitly opts in via localStorage. Neither developer_mode
-	// nor a dev build shows it by itself (owner instruction 2026-11-19).
-	let optedIn = false;
-	try {
-		optedIn = localStorage.getItem(DEBUG_PANEL_VISIBLE_KEY) === "1";
-	} catch {
-		// Storage disabled: stay hidden.
-	}
-	if (!optedIn) return null;
+	if (!visible) return null;
 
 	return (
 		<section

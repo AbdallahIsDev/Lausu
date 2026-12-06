@@ -6,7 +6,7 @@
 // implementation, including the per-row search-filter visibility via the
 // `isVisible` prop and the section-level "hide if no items match" check.
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { SettingRow } from "@/components/common/SettingRow";
 import { SettingsSection } from "@/components/common/SettingsSection";
@@ -20,6 +20,10 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import {
+	readDebugPanelVisible,
+	setDebugPanelVisible,
+} from "@/hooks/useDebugPrefs";
 import {
 	getLocale,
 	getLocaleLabel,
@@ -68,6 +72,9 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 	// F-3: subscribe to locale changes so this section repaints in the
 	// new language without a full page reload.
 	const t = useT();
+	const [debugPanelVisible, setDebugPanelVisibleState] = useState(
+		readDebugPanelVisible,
+	);
 	return (
 		<Skeleton
 			data={config}
@@ -82,6 +89,8 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 				const NOTIFICATIONS_INFO = t("settings.notificationsDescription");
 				const APP_LANGUAGE_LABEL = t("settings.appLanguage");
 				const APP_LANGUAGE_INFO = t("settings.appLanguageDescription");
+				const DEBUG_PANEL_LABEL = t("settings.debugPanel");
+				const DEBUG_PANEL_INFO = t("settings.debugPanelDescription");
 				const FAST_STARTUP_LABEL = t("settings.fastStartup");
 				const FAST_STARTUP_INFO = t("settings.fastStartupDescription");
 				const MODEL_IDLE_UNLOAD_LABEL = t("settings.modelIdleUnload");
@@ -90,6 +99,7 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 				const generalItems = [
 					{ label: LAUNCH_AT_LOGIN_LABEL, info: LAUNCH_AT_LOGIN_INFO },
 					{ label: APP_LANGUAGE_LABEL, info: APP_LANGUAGE_INFO },
+					{ label: DEBUG_PANEL_LABEL, info: DEBUG_PANEL_INFO },
 					{ label: NOTIFICATIONS_LABEL, info: NOTIFICATIONS_INFO },
 					{ label: FAST_STARTUP_LABEL, info: FAST_STARTUP_INFO },
 					{ label: MODEL_IDLE_UNLOAD_LABEL, info: MODEL_IDLE_UNLOAD_INFO },
@@ -105,6 +115,10 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 					updateConfig({ show_notifications: checked });
 				const handleModelIdleUnloadChange = (v: string) =>
 					updateConfig({ model_idle_unload_minutes: Number(v) });
+				const handleDebugPanelChange = (checked: boolean) => {
+					setDebugPanelVisible(checked);
+					setDebugPanelVisibleState(checked);
+				};
 				if (!generalVisible) return null;
 				return (
 					<SettingsSection
@@ -228,6 +242,19 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 										))}
 									</SelectContent>
 								</Select>
+							</SettingRow>
+						)}
+						{isVisible(
+							DEBUG_PANEL_LABEL,
+							DEBUG_PANEL_INFO,
+							generalSectionTitle,
+						) && (
+							<SettingRow label={DEBUG_PANEL_LABEL} info={DEBUG_PANEL_INFO}>
+								<Switch
+									checked={debugPanelVisible}
+									onCheckedChange={handleDebugPanelChange}
+									aria-label={DEBUG_PANEL_LABEL}
+								/>
 							</SettingRow>
 						)}
 					</SettingsSection>

@@ -795,6 +795,8 @@
 		"presetCode": "Код",
 		"appLanguage": "Язык приложения",
 		"appLanguageDescription": "Выберите язык интерфейса {appName}.",
+		"debugPanel": "Панель отладки",
+		"debugPanelDescription": "Показывать панель отладки разработчика (в правом нижнем углу) с переключателями вариантов интерфейса.",
 		"transcriptionLanguage": "Язык расшифровки",
 		"transcriptionLanguageDescription": "Автоматически определять разговорный язык или выберите один для лучшей точности.",
 		"translationEnable": "Переводить вывод",

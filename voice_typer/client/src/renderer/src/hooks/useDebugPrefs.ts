@@ -20,6 +20,24 @@ export interface DebugPrefs {
 
 const DEFAULTS: DebugPrefs = { statsLayout: "separated", badgeHue: "green" };
 
+export function readDebugPanelVisible(): boolean {
+	try {
+		return localStorage.getItem(DEBUG_PANEL_VISIBLE_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
+export function setDebugPanelVisible(v: boolean): void {
+	try {
+		if (v) localStorage.setItem(DEBUG_PANEL_VISIBLE_KEY, "1");
+		else localStorage.removeItem(DEBUG_PANEL_VISIBLE_KEY);
+	} catch {
+		// Best-effort preference: still update this session.
+	}
+	window.dispatchEvent(new Event(DEBUG_PREFS_EVENT));
+}
+
 function readPrefs(): DebugPrefs {
 	try {
 		const layout = localStorage.getItem(DEBUG_STATS_LAYOUT_KEY);

@@ -809,6 +809,8 @@
 		"presetCode": "Code",
 		"appLanguage": "App Language",
 		"appLanguageDescription": "Choose the interface language for {appName}.",
+		"debugPanel": "Debug panel",
+		"debugPanelDescription": "Show the owner debug panel (bottom-right) with UI variant switchers.",
 		"transcriptionLanguage": "Transcription Language",
 		"transcriptionLanguageDescription": "Auto-detect the spoken language, or pick one for better accuracy.",
 		"translationEnable": "Translate Output",
