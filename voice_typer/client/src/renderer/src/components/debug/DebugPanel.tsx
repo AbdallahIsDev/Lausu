@@ -118,6 +118,11 @@ export function DebugPanel() {
 								label: t("debug.grouped"),
 								testId: "debug-stats-grouped",
 							},
+							{
+								value: "groupedJoined",
+								label: t("debug.groupedJoined"),
+								testId: "debug-stats-grouped-joined",
+							},
 						]}
 					/>
 					<ChoiceRow

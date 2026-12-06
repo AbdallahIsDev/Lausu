@@ -159,6 +159,40 @@ describe("Home page", () => {
 		expect(heading.className).not.toContain("text-muted-foreground");
 	});
 
+	it("wraps stats and recent in grouped-joined parents, title-only header, joined surface", async () => {
+		const stats = { count: 5, chars: 250, word_count: 50, duration: 120 };
+		localStorage.setItem("vt_home_stats_cache", JSON.stringify(stats));
+		localStorage.setItem("lausu-ui-debug-stats-layout", "groupedJoined");
+		mockCall.mockImplementation(() => new Promise(() => {}));
+		const { default: Home } = await import("@/pages/Home");
+		render(<TooltipProvider>{<Home />}</TooltipProvider>);
+
+		const statsGroup = screen.getByTestId("home-stats-grouped-joined");
+		const recentGroup = screen.getByTestId("home-recent-grouped-joined");
+		expect(statsGroup.className).toBe(
+			"rounded-lg border border-border/8 bg-surface-subtle p-3",
+		);
+		expect(recentGroup.className).toBe(
+			"rounded-lg border border-border/8 bg-surface-subtle p-3",
+		);
+		expect(statsGroup.firstElementChild?.className).toBe("flex flex-col gap-2");
+		expect(recentGroup.firstElementChild?.className).toBe(
+			"flex flex-col gap-3",
+		);
+		const heading = screen.getByText(/Today's Stats/i);
+		expect(heading.className).toBe("text-xs font-medium text-foreground");
+		expect(heading.className).not.toContain("text-muted-foreground");
+		// Title-only header: RefreshShareActions omitted entirely.
+		expect(screen.queryByRole("button", { name: "Share stats" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Refresh data" })).toBeNull();
+		expect(screen.queryByTestId("last-updated-indicator")).toBeNull();
+		// Joined surface inside the parent.
+		const joined = statsGroup.querySelector(".divide-x");
+		expect(joined).not.toBeNull();
+		expect(joined?.className ?? "").toContain("divide-x");
+		expect(joined?.className ?? "").not.toContain("gap-3");
+	});
+
 	it("renders no grouped parents in the default layout", async () => {
 		const stats = { count: 5, chars: 250, word_count: 50, duration: 120 };
 		localStorage.setItem("vt_home_stats_cache", JSON.stringify(stats));

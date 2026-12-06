@@ -128,6 +128,24 @@ describe("StatCards grouped variant", () => {
 		}
 	});
 
+	it("groupedJoined renders joined (divide-x, no gap-3 grid)", () => {
+		const { container } = render(
+			<StatCards stats={stats} variant="groupedJoined" />,
+		);
+		const grid = container.firstElementChild;
+		const gridTokens = (grid?.className ?? "").split(/\s+/);
+		expect(gridTokens).toContain("divide-x");
+		expect(gridTokens).not.toContain("gap-3");
+		expect(gridTokens).not.toContain("gap-2");
+		expect(grid?.children).toHaveLength(3);
+		for (const card of Array.from(grid?.children ?? [])) {
+			const tokens = card.className.split(/\s+/);
+			// inGroup: parent owns border/background, cell does not redraw them.
+			expect(tokens).not.toContain("border-border/8");
+			expect(tokens).not.toContain("bg-surface-subtle");
+		}
+	});
+
 	it("separated default keeps gap-3 and bg-surface-subtle cards", () => {
 		const { container } = render(<StatCards stats={stats} />);
 		const grid = container.firstElementChild;

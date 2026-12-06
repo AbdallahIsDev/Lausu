@@ -2490,6 +2490,7 @@
 		"separated": "Separated",
 		"joined": "Joined",
 		"grouped": "Grouped",
+		"groupedJoined": "Grouped joined",
 		"badgeColor": "Plugins badge color",
 		"red": "Red",
 		"green": "Green",

@@ -11,7 +11,7 @@ export const DEBUG_PREFS_EVENT = "lausu-debug-prefs-changed";
 /** Debug Panel visibility stays off until the owner explicitly opts in. */
 export const DEBUG_PANEL_VISIBLE_KEY = "lausu-ui-debug-panel-visible";
 
-export type StatsLayout = "separated" | "joined" | "grouped";
+export type StatsLayout = "separated" | "joined" | "grouped" | "groupedJoined";
 
 export interface DebugPrefs {
 	statsLayout: StatsLayout;
@@ -44,7 +44,11 @@ function readPrefs(): DebugPrefs {
 		const hue = localStorage.getItem(DEBUG_BADGE_HUE_KEY);
 		return {
 			statsLayout:
-				layout === "joined" || layout === "grouped" ? layout : "separated",
+				layout === "joined" ||
+				layout === "grouped" ||
+				layout === "groupedJoined"
+					? layout
+					: "separated",
 			badgeHue:
 				hue === "red" || hue === "green" || hue === "primary" ? hue : "green",
 		};

@@ -70,12 +70,13 @@ interface StatCardsProps {
 	 * zero spacing, like the reload/share pair next to the activity list.
 	 * `grouped` keeps independent cards in a tighter `gap-2` grid, each
 	 * with the raised `bg-surface` inner surface.
+	 * `groupedJoined` renders exactly like `joined` (one surface, dividers).
 	 */
-	variant?: "separated" | "joined" | "grouped";
+	variant?: "separated" | "joined" | "grouped" | "groupedJoined";
 }
 
 function StatCards({ stats, variant = "separated" }: StatCardsProps) {
-	const joined = variant === "joined";
+	const joined = variant === "joined" || variant === "groupedJoined";
 	const grouped = variant === "grouped";
 	return (
 		<div

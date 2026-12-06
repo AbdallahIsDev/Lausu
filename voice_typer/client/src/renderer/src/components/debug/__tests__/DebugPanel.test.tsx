@@ -121,6 +121,22 @@ describe("DebugPanel", () => {
 		);
 	});
 
+	it("flips to grouped-joined layout and persists it", () => {
+		render(
+			<>
+				<DebugPanel />
+				<PrefsProbe />
+			</>,
+		);
+		fireEvent.click(screen.getByTestId("debug-stats-grouped-joined"));
+		expect(screen.getByTestId("prefs-probe").getAttribute("data-layout")).toBe(
+			"groupedJoined",
+		);
+		expect(localStorage.getItem("lausu-ui-debug-stats-layout")).toBe(
+			"groupedJoined",
+		);
+	});
+
 	it("changes the badge hue and persists it", () => {
 		render(
 			<>

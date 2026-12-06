@@ -625,7 +625,8 @@ export default function Home() {
 								<div className="flex items-end justify-between">
 									<span
 										className={
-											statsLayout === "grouped"
+											statsLayout === "grouped" ||
+											statsLayout === "groupedJoined"
 												? "text-xs font-medium text-foreground"
 												: "text-xs font-medium text-muted-foreground capitalize tracking-wide"
 										}
@@ -634,21 +635,23 @@ export default function Home() {
 									</span>
 									{/* One control, two actions: the shared component owns
 									    the group surface + radius and both actions. */}
-									<RefreshShareActions
-										agoLabel={agoLabel}
-										onRefresh={handleManualRefresh}
-										refreshing={refreshing}
-										actions={shareActions}
-										stats={shareImageStats}
-										palette={themePalette}
-										shareDisabled={
-											!cfg ||
-											!canShareStats({
-												todayCount: d.count,
-												totalCount: recent.length > 0 ? 1 : 0,
-											})
-										}
-									/>
+									{statsLayout !== "groupedJoined" && (
+										<RefreshShareActions
+											agoLabel={agoLabel}
+											onRefresh={handleManualRefresh}
+											refreshing={refreshing}
+											actions={shareActions}
+											stats={shareImageStats}
+											palette={themePalette}
+											shareDisabled={
+												!cfg ||
+												!canShareStats({
+													todayCount: d.count,
+													totalCount: recent.length > 0 ? 1 : 0,
+												})
+											}
+										/>
+									)}
 								</div>
 								<StatCards stats={d} variant={statsLayout} />
 							</>
@@ -659,6 +662,13 @@ export default function Home() {
 								className="rounded-lg border border-border/8 bg-surface-subtle p-3"
 							>
 								<div className="flex flex-col gap-3">{statsContent}</div>
+							</div>
+						) : statsLayout === "groupedJoined" ? (
+							<div
+								data-testid="home-stats-grouped-joined"
+								className="rounded-lg border border-border/8 bg-surface-subtle p-3"
+							>
+								<div className="flex flex-col gap-2">{statsContent}</div>
 							</div>
 						) : (
 							statsContent
@@ -697,7 +707,9 @@ export default function Home() {
 				{(d) => {
 					const activityList = (
 						<ActivityList
-							{...(statsLayout === "grouped" ? { raisedList: true } : {})}
+							{...(statsLayout === "grouped" || statsLayout === "groupedJoined"
+								? { raisedList: true }
+								: {})}
 							items={d}
 							lineClamp={2}
 							title={t("home.recentActivity")}
@@ -710,6 +722,13 @@ export default function Home() {
 					return statsLayout === "grouped" ? (
 						<div
 							data-testid="home-recent-grouped"
+							className="rounded-lg border border-border/8 bg-surface-subtle p-3"
+						>
+							<div className="flex flex-col gap-3">{activityList}</div>
+						</div>
+					) : statsLayout === "groupedJoined" ? (
+						<div
+							data-testid="home-recent-grouped-joined"
 							className="rounded-lg border border-border/8 bg-surface-subtle p-3"
 						>
 							<div className="flex flex-col gap-3">{activityList}</div>
