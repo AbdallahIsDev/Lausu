@@ -464,6 +464,7 @@ describe("GeneralSettingsSection, debug panel toggle", () => {
 			setLocale("en" as Locale);
 		});
 		localStorage.removeItem("lausu-ui-debug-panel-visible");
+		vi.unstubAllEnvs();
 		cleanup();
 	});
 
@@ -484,5 +485,21 @@ describe("GeneralSettingsSection, debug panel toggle", () => {
 		fireEvent.click(toggle);
 		expect(localStorage.getItem("lausu-ui-debug-panel-visible")).toBeNull();
 		expect(toggle).not.toBeChecked();
+	});
+
+	it("hides the Debug panel row from a production build", () => {
+		vi.stubEnv("DEV", false);
+		renderWithProviders(
+			<GeneralSettingsSection
+				config={makeConfig()}
+				updateConfig={vi.fn()}
+				updateConfigDebounced={vi.fn()}
+				isVisible={alwaysVisible}
+			/>,
+		);
+		expect(screen.queryByRole("switch", { name: "Debug panel" })).toBeNull();
+		expect(screen.queryByText("Debug panel")).toBeNull();
+		// The rest of the section is unaffected.
+		expect(screen.getByText("Launch at Login")).toBeTruthy();
 	});
 });

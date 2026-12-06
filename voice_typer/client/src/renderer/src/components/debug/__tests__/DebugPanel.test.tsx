@@ -48,6 +48,12 @@ describe("DebugPanel", () => {
 		expect(screen.getByTestId("debug-panel")).toBeTruthy();
 	});
 
+	it("is mounted only in dev builds (App.tsx gate)", () => {
+		const srcRoot = resolve(import.meta.dirname, "../../../");
+		const app = readFileSync(resolve(srcRoot, "App.tsx"), "utf-8");
+		expect(app).toContain("{import.meta.env.DEV && <DebugPanel />}");
+	});
+
 	it("appears when visibility is enabled after mount", () => {
 		localStorage.removeItem("lausu-ui-debug-panel-visible");
 		render(<DebugPanel />);

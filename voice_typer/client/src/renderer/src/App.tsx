@@ -324,7 +324,7 @@ export default function App() {
 					</div>
 				</div>
 				<Toaster />
-				<DebugPanel />
+				{import.meta.env.DEV && <DebugPanel />}
 				<ConsentGateDialog />
 				<HelpOverlay
 					open={showHelpOverlay}
