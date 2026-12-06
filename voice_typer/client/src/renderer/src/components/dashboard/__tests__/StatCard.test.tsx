@@ -6,6 +6,7 @@ import { hugeiconsReactMock } from "@/__tests__/helpers/stableMocks";
 vi.mock("@hugeicons/react", () => hugeiconsReactMock());
 
 import { StatCard } from "@/components/dashboard/StatCard";
+import StatCards from "@/components/dashboard/StatCards";
 
 afterEach(() => {
 	cleanup();
@@ -75,6 +76,29 @@ describe("StatCard", () => {
 		expect(cell?.className).not.toContain("bg-surface-subtle");
 	});
 
+	it("uses bg-surface when raised and bg-surface-subtle by default", () => {
+		const { container, rerender } = render(
+			<StatCard label="Recording Time" value="1h 12m" icon={TEST_ICON} />,
+		);
+		let tokens = (container.firstElementChild?.className ?? "").split(/\s+/);
+		expect(tokens).toContain("bg-surface-subtle");
+		expect(tokens).not.toContain("bg-surface");
+
+		rerender(
+			<StatCard
+				raised
+				label="Recording Time"
+				value="1h 12m"
+				icon={TEST_ICON}
+			/>,
+		);
+		tokens = (container.firstElementChild?.className ?? "").split(/\s+/);
+		expect(tokens).toContain("bg-surface");
+		expect(tokens).not.toContain("bg-surface-subtle");
+		expect(tokens).toContain("rounded-lg");
+		expect(tokens).toContain("border-border/8");
+	});
+
 	it("renders the trend indicator with the localized aria-label", () => {
 		renderCard({ trend: { pct: 20, up: true } });
 		expect(screen.getByText("▲")).toBeInTheDocument();
@@ -82,5 +106,38 @@ describe("StatCard", () => {
 		expect(screen.getByRole("img")).toHaveAccessibleName(
 			"20% more than the previous period",
 		);
+	});
+});
+
+describe("StatCards grouped variant", () => {
+	const stats = { count: 1, chars: 10, word_count: 2, duration: 60 };
+
+	it("grouped uses gap-2 with raised independent cards", () => {
+		const { container } = render(<StatCards stats={stats} variant="grouped" />);
+		const grid = container.firstElementChild;
+		const gridTokens = (grid?.className ?? "").split(/\s+/);
+		expect(gridTokens).toContain("gap-2");
+		expect(gridTokens).not.toContain("gap-3");
+		expect(grid?.children).toHaveLength(3);
+		for (const card of Array.from(grid?.children ?? [])) {
+			const tokens = card.className.split(/\s+/);
+			expect(tokens).toContain("bg-surface");
+			expect(tokens).not.toContain("bg-surface-subtle");
+			expect(tokens).toContain("rounded-lg");
+			expect(tokens).toContain("border-border/8");
+		}
+	});
+
+	it("separated default keeps gap-3 and bg-surface-subtle cards", () => {
+		const { container } = render(<StatCards stats={stats} />);
+		const grid = container.firstElementChild;
+		const gridTokens = (grid?.className ?? "").split(/\s+/);
+		expect(gridTokens).toContain("gap-3");
+		expect(gridTokens).not.toContain("gap-2");
+		for (const card of Array.from(grid?.children ?? [])) {
+			const tokens = card.className.split(/\s+/);
+			expect(tokens).toContain("bg-surface-subtle");
+			expect(tokens).not.toContain("bg-surface");
+		}
 	});
 });

@@ -472,7 +472,64 @@ describe("ActivityList star fill and highlight", () => {
 		expect(inactive?.getAttribute("fill")).toBe("none");
 		expect(inactive?.className).not.toContain("text-warning");
 	});
+});
 
+describe("ActivityList raisedList surface", () => {
+	it("raisedList uses bg-surface for the flat list and empty state", () => {
+		const { container, rerender } = render(
+			<ActivityList items={[rec(1, localIso(0, 12))]} raisedList />,
+		);
+		const list = screen
+			.getByTestId("activity-row-preview")
+			.closest("div.rounded-lg");
+		expect(list).not.toBeNull();
+		let tokens = (list?.className ?? "").split(/\s+/);
+		expect(tokens).toContain("bg-surface");
+		expect(tokens).not.toContain("bg-surface-subtle");
+
+		rerender(<ActivityList items={[]} raisedList />);
+		const empty = screen.getByText(
+			t("activityList.noRecentActivity"),
+		).parentElement;
+		tokens = (empty?.className ?? "").split(/\s+/);
+		expect(tokens).toContain("bg-surface");
+		expect(tokens).not.toContain("bg-surface-subtle");
+		expect(container).toBeTruthy();
+	});
+
+	it("default list and empty state keep bg-surface-subtle", () => {
+		const { rerender } = render(
+			<ActivityList items={[rec(1, localIso(0, 12))]} />,
+		);
+		const list = screen
+			.getByTestId("activity-row-preview")
+			.closest("div.rounded-lg");
+		let tokens = (list?.className ?? "").split(/\s+/);
+		expect(tokens).toContain("bg-surface-subtle");
+		expect(tokens).not.toContain("bg-surface");
+
+		rerender(<ActivityList items={[]} />);
+		const empty = screen.getByText(
+			t("activityList.noRecentActivity"),
+		).parentElement;
+		tokens = (empty?.className ?? "").split(/\s+/);
+		expect(tokens).toContain("bg-surface-subtle");
+		expect(tokens).not.toContain("bg-surface");
+	});
+
+	it("raisedList does not change groupByDate sections", () => {
+		const { container } = render(
+			<ActivityList items={[rec(1, localIso(0, 12))]} groupByDate raisedList />,
+		);
+		for (const section of container.querySelectorAll("section")) {
+			const tokens = section.className.split(/\s+/);
+			expect(tokens).toContain("bg-surface-subtle");
+			expect(tokens).not.toContain("bg-surface");
+		}
+	});
+});
+
+describe("ActivityList highlight", () => {
 	it("rings and scrolls the highlighted row into view", () => {
 		const scrollIntoView = vi.fn();
 		Object.defineProperty(Element.prototype, "scrollIntoView", {

@@ -22,6 +22,8 @@ interface StatCardProps {
 	 * them with dividers instead of gaps (C-DESIGN-2).
 	 */
 	inGroup?: boolean;
+	/** Raised inner surface: `bg-surface` instead of `bg-surface-subtle` (ignored when `inGroup`). */
+	raised?: boolean;
 	/**
 	 * Secondary line under the value (e.g. the corrections rate);
 	 * omitted when the cell has no derived sub-metric.
@@ -65,6 +67,7 @@ export function StatCard({
 	icon,
 	trend,
 	inGroup,
+	raised,
 	sublabel,
 }: StatCardProps) {
 	return (
@@ -81,7 +84,10 @@ export function StatCard({
 		<div
 			className={cn(
 				"flex min-h-24 flex-col gap-2 p-3",
-				!inGroup && "rounded-lg border border-border/8 bg-surface-subtle",
+				!inGroup &&
+					(raised
+						? "rounded-lg border border-border/8 bg-surface"
+						: "rounded-lg border border-border/8 bg-surface-subtle"),
 			)}
 		>
 			{/* Label row, icon on the far left, immediately followed

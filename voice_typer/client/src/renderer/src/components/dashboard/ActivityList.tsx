@@ -146,6 +146,8 @@ interface ActivityListProps {
 		original_text?: string;
 	} | null>;
 	hideHeader?: boolean;
+	/** Raised surface: flat list and empty-state containers use `bg-surface` instead of `bg-surface-subtle`. */
+	raisedList?: boolean;
 	/** Row to briefly ring + scroll into view (cross-surface handoff). */
 	highlightId?: number | null;
 }
@@ -364,6 +366,7 @@ function ActivityListInner({
 	onFetchFullText,
 	onFetchFullRecord,
 	hideHeader = false,
+	raisedList = false,
 	highlightId = null,
 }: ActivityListProps) {
 	const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -706,7 +709,12 @@ function ActivityListInner({
 							)}
 						</div>
 					)}
-					<div className="rounded-lg border border-border/8 bg-surface-subtle">
+					<div
+						className={cn(
+							"rounded-lg border border-border/8",
+							raisedList ? "bg-surface" : "bg-surface-subtle",
+						)}
+					>
 						<p className="px-3.5 py-4 text-center text-xs text-muted-foreground">
 							{t("activityList.noRecentActivity")}
 						</p>
@@ -781,7 +789,12 @@ function ActivityListInner({
 						))}
 					</div>
 				) : (
-					<div className="rounded-lg border border-border/8 bg-surface-subtle divide-y divide-border/8">
+					<div
+						className={cn(
+							"rounded-lg border border-border/8 divide-y divide-border/8",
+							raisedList ? "bg-surface" : "bg-surface-subtle",
+						)}
+					>
 						{items.map((item) => renderRow(item, false))}
 					</div>
 				)}
