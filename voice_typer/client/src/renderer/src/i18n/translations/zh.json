@@ -2484,9 +2484,10 @@
 	},
 	"debug": {
 		"title": "调试面板",
-		"statsLayout": "今日统计布局",
+		"statsLayout": "主页布局",
 		"separated": "分离",
 		"joined": "合并",
+		"grouped": "分组卡片",
 		"badgeColor": "插件徽章颜色",
 		"red": "红色",
 		"green": "绿色",

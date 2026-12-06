@@ -2484,9 +2484,10 @@
 	},
 	"debug": {
 		"title": "Debug-Bereich",
-		"statsLayout": "Layout der heutigen Statistik",
+		"statsLayout": "Layout der Startseite",
 		"separated": "Getrennt",
 		"joined": "Verbunden",
+		"grouped": "Gruppiert",
 		"badgeColor": "Farbe des Plugins-Abzeichens",
 		"red": "Rot",
 		"green": "Grün",

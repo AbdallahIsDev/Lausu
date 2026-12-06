@@ -2484,9 +2484,10 @@
 	},
 	"debug": {
 		"title": "Debug panel",
-		"statsLayout": "Today's stats layout",
+		"statsLayout": "Home layout",
 		"separated": "Separated",
 		"joined": "Joined",
+		"grouped": "Grouped",
 		"badgeColor": "Plugins badge color",
 		"red": "Red",
 		"green": "Green",

@@ -2484,9 +2484,10 @@
 	},
 	"debug": {
 		"title": "Panel de depuración",
-		"statsLayout": "Diseño de las estadísticas de hoy",
+		"statsLayout": "Diseño del inicio",
 		"separated": "Separado",
 		"joined": "Unido",
+		"grouped": "Agrupadas",
 		"badgeColor": "Color de la insignia de Plugins",
 		"red": "Rojo",
 		"green": "Verde",

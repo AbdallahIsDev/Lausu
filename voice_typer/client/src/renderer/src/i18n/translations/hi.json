@@ -2484,9 +2484,10 @@
 	},
 	"debug": {
 		"title": "डिबग पैनल",
-		"statsLayout": "आज के आंकड़ों का लेआउट",
+		"statsLayout": "होम लेआउट",
 		"separated": "अलग",
 		"joined": "संयुक्त",
+		"grouped": "समूहीकृत",
 		"badgeColor": "प्लगिन बैज का रंग",
 		"red": "लाल",
 		"green": "हरा",

@@ -69,6 +69,28 @@ describe("DebugPanel", () => {
 		expect(home).toContain("<StatCards stats={d} variant={statsLayout} />");
 	});
 
+	it("flips to grouped layout and persists it", () => {
+		render(
+			<>
+				<DebugPanel />
+				<PrefsProbe />
+			</>,
+		);
+		fireEvent.click(screen.getByTestId("debug-stats-grouped"));
+		expect(screen.getByTestId("prefs-probe").getAttribute("data-layout")).toBe(
+			"grouped",
+		);
+		expect(localStorage.getItem("lausu-ui-debug-stats-layout")).toBe("grouped");
+
+		fireEvent.click(screen.getByTestId("debug-reset"));
+		expect(screen.getByTestId("prefs-probe").getAttribute("data-layout")).toBe(
+			"separated",
+		);
+		expect(localStorage.getItem("lausu-ui-debug-stats-layout")).toBe(
+			"separated",
+		);
+	});
+
 	it("changes the badge hue and persists it", () => {
 		render(
 			<>

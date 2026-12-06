@@ -2484,9 +2484,10 @@
 	},
 	"debug": {
 		"title": "Panneau de débogage",
-		"statsLayout": "Disposition des statistiques du jour",
+		"statsLayout": "Disposition de l'accueil",
 		"separated": "Séparé",
 		"joined": "Joint",
+		"grouped": "Groupées",
 		"badgeColor": "Couleur du badge Plugins",
 		"red": "Rouge",
 		"green": "Vert",
