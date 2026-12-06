@@ -134,6 +134,45 @@ describe("Home page", () => {
 		expect(screen.getByText(/Today's Stats/i)).toBeTruthy();
 	});
 
+	it("wraps stats and recent sections in grouped parents when layout is grouped", async () => {
+		const stats = { count: 5, chars: 250, word_count: 50, duration: 120 };
+		localStorage.setItem("vt_home_stats_cache", JSON.stringify(stats));
+		localStorage.setItem("lausu-ui-debug-stats-layout", "grouped");
+		mockCall.mockImplementation(() => new Promise(() => {}));
+		const { default: Home } = await import("@/pages/Home");
+		render(<TooltipProvider>{<Home />}</TooltipProvider>);
+
+		const statsGroup = screen.getByTestId("home-stats-grouped");
+		const recentGroup = screen.getByTestId("home-recent-grouped");
+		expect(statsGroup.className).toBe(
+			"rounded-lg border border-border/8 bg-surface-subtle p-3",
+		);
+		expect(recentGroup.className).toBe(
+			"rounded-lg border border-border/8 bg-surface-subtle p-3",
+		);
+		expect(statsGroup.firstElementChild?.className).toBe("flex flex-col gap-3");
+		expect(recentGroup.firstElementChild?.className).toBe(
+			"flex flex-col gap-3",
+		);
+		const heading = screen.getByText(/Today's Stats/i);
+		expect(heading.className).toBe("text-xs font-medium text-foreground");
+		expect(heading.className).not.toContain("text-muted-foreground");
+	});
+
+	it("renders no grouped parents in the default layout", async () => {
+		const stats = { count: 5, chars: 250, word_count: 50, duration: 120 };
+		localStorage.setItem("vt_home_stats_cache", JSON.stringify(stats));
+		mockCall.mockImplementation(() => new Promise(() => {}));
+		const { default: Home } = await import("@/pages/Home");
+		render(<TooltipProvider>{<Home />}</TooltipProvider>);
+
+		expect(screen.queryByTestId("home-stats-grouped")).toBeNull();
+		expect(screen.queryByTestId("home-recent-grouped")).toBeNull();
+		expect(screen.getByText(/Today's Stats/i).className).toBe(
+			"text-xs font-medium text-muted-foreground capitalize tracking-wide",
+		);
+	});
+
 	it("navigates to 'history' when the View all button is clicked", async () => {
 		// Pre-populate the recent-records cache so ActivityList renders
 		// with a "View all" button.

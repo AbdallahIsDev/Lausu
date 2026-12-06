@@ -619,33 +619,51 @@ export default function Home() {
 					id="home-stats"
 					label={skeletonLoadingLabel()}
 				>
-					{(d) => (
-						<>
-							<div className="flex items-end justify-between">
-								<span className="text-xs font-medium text-muted-foreground capitalize tracking-wide">
-									{t("home.todayStats")}
-								</span>
-								{/* One control, two actions: the shared component owns
-								    the group surface + radius and both actions. */}
-								<RefreshShareActions
-									agoLabel={agoLabel}
-									onRefresh={handleManualRefresh}
-									refreshing={refreshing}
-									actions={shareActions}
-									stats={shareImageStats}
-									palette={themePalette}
-									shareDisabled={
-										!cfg ||
-										!canShareStats({
-											todayCount: d.count,
-											totalCount: recent.length > 0 ? 1 : 0,
-										})
-									}
-								/>
+					{(d) => {
+						const statsContent = (
+							<>
+								<div className="flex items-end justify-between">
+									<span
+										className={
+											statsLayout === "grouped"
+												? "text-xs font-medium text-foreground"
+												: "text-xs font-medium text-muted-foreground capitalize tracking-wide"
+										}
+									>
+										{t("home.todayStats")}
+									</span>
+									{/* One control, two actions: the shared component owns
+									    the group surface + radius and both actions. */}
+									<RefreshShareActions
+										agoLabel={agoLabel}
+										onRefresh={handleManualRefresh}
+										refreshing={refreshing}
+										actions={shareActions}
+										stats={shareImageStats}
+										palette={themePalette}
+										shareDisabled={
+											!cfg ||
+											!canShareStats({
+												todayCount: d.count,
+												totalCount: recent.length > 0 ? 1 : 0,
+											})
+										}
+									/>
+								</div>
+								<StatCards stats={d} variant={statsLayout} />
+							</>
+						);
+						return statsLayout === "grouped" ? (
+							<div
+								data-testid="home-stats-grouped"
+								className="rounded-lg border border-border/8 bg-surface-subtle p-3"
+							>
+								<div className="flex flex-col gap-3">{statsContent}</div>
 							</div>
-							<StatCards stats={d} variant={statsLayout} />
-						</>
-					)}
+						) : (
+							statsContent
+						);
+					}}
 				</MeasuredSkeleton>
 			)}
 
@@ -676,17 +694,30 @@ export default function Home() {
 				id="home-recent"
 				label={skeletonLoadingLabel()}
 			>
-				{(d) => (
-					<ActivityList
-						items={d}
-						lineClamp={2}
-						title={t("home.recentActivity")}
-						showViewAll
-						onViewAll={handleViewAllHistory}
-						onFetchFullText={handleFetchFullText}
-						onFetchFullRecord={handleFetchFullRecord}
-					/>
-				)}
+				{(d) => {
+					const activityList = (
+						<ActivityList
+							{...(statsLayout === "grouped" ? { raisedList: true } : {})}
+							items={d}
+							lineClamp={2}
+							title={t("home.recentActivity")}
+							showViewAll
+							onViewAll={handleViewAllHistory}
+							onFetchFullText={handleFetchFullText}
+							onFetchFullRecord={handleFetchFullRecord}
+						/>
+					);
+					return statsLayout === "grouped" ? (
+						<div
+							data-testid="home-recent-grouped"
+							className="rounded-lg border border-border/8 bg-surface-subtle p-3"
+						>
+							<div className="flex flex-col gap-3">{activityList}</div>
+						</div>
+					) : (
+						activityList
+					);
+				}}
 			</Skeleton>
 		</div>
 	);
