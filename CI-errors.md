@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-07T20:20:04Z
+> Generated: 2026-12-07T20:23:25Z
 > Data branch commit: `c61648f`
 
 ## Currently failing
@@ -129,9 +129,9 @@
 
 ### 1. CI error collector — failure
 
-- Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
+- Run: [47910024438](https://github.com/AbdallahIsDev/Lausu/actions/runs/47910024438) (attempt 1)
 - Event: workflow_run · Branch: main
-- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
 - Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
 - Step: Generate report from main sources
 - Category: other
@@ -144,7 +144,7 @@
 
 ### 2. CI error collector — failure
 
-- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
 - Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
@@ -162,6 +162,21 @@
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 4. CI error collector — failure
+
+- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
 - Job: Security audit · Leg: n/a
 - Step: (job-level failure)
 - Category: other
@@ -172,7 +187,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. Build installer — failure
+### 5. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -187,7 +202,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 5. Build installer — failure
+### 6. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -202,7 +217,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 7. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -217,27 +232,12 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
-
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
-- Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
-- Step: Run windows shard tests
-- Category: other
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
 ### 8. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
 - Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (windows-2022, 3.13, 1) · Leg: windows-2022, 3.13, 1
+- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
 - Step: Run windows shard tests
 - Category: other
 
@@ -252,6 +252,21 @@
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
 - Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: test (windows-2022, 3.13, 1) · Leg: windows-2022, 3.13, 1
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 10. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
 - Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
 - Step: Run tests with coverage
 - Category: pytest
@@ -262,7 +277,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 10. Build installer — failure
+### 11. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -277,7 +292,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 11. Build installer — failure
+### 12. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -292,7 +307,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 12. Build installer — failure
+### 13. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -307,7 +322,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 13. Build installer — failure
+### 14. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -322,27 +337,12 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 14. Build installer — failure
-
-- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
-- Event: push · Branch: main
-- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
-- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
-- Step: Run tests with coverage
-- Category: pytest
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
 ### 15. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
-- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
 - Step: Run tests with coverage
 - Category: pytest
 
@@ -357,6 +357,21 @@
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 17. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
 - Job: Pre-commit hygiene · Leg: ubuntu-22.04
 - Step: Run pre-commit hygiene hooks
 - Category: pre-commit hygiene
@@ -367,7 +382,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 17. Build installer — failure
+### 18. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -382,7 +397,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 18. Build installer — failure
+### 19. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -397,7 +412,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 19. Build installer — failure
+### 20. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -412,7 +427,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 20. Build installer — failure
+### 21. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -427,7 +442,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 21. Build installer — failure
+### 22. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -442,7 +457,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 22. Build installer — failure
+### 23. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -457,7 +472,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 23. Build installer — failure
+### 24. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -472,7 +487,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 24. Build installer — failure
+### 25. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -487,7 +502,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 25. Build installer — failure
+### 26. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -502,7 +517,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 26. Build installer — failure
+### 27. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -517,7 +532,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 27. Build installer — failure
+### 28. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
