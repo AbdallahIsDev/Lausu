@@ -35,6 +35,8 @@ interface UseMicrophoneTestOptions {
 	selectMicrophoneRef: RefObject<(micId: string | null) => Promise<void>>;
 	meterRef: RefObject<HTMLElement | null>;
 	levelMonitorPaused?: boolean;
+	/** True while a dictation stream is capturing (see session hook). */
+	dictationCapturing?: boolean;
 }
 
 export interface UseMicrophoneTestResult {
@@ -78,6 +80,7 @@ export function useMicrophoneTest({
 	selectMicrophoneRef,
 	meterRef,
 	levelMonitorPaused = false,
+	dictationCapturing = false,
 }: UseMicrophoneTestOptions): UseMicrophoneTestResult {
 	const { call } = usePython();
 	const { showSnack } = useSnackbar();
@@ -147,6 +150,7 @@ export function useMicrophoneTest({
 		stopPlayback: playback.stopPlayback,
 		testRunningRef,
 		selectMicrophoneRef,
+		dictationCapturing,
 	});
 
 	// Trivial UI handlers, pure pass-throughs to ``updateConfig``.

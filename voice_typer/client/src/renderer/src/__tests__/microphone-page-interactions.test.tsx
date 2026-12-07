@@ -72,11 +72,15 @@ const MIC_B = {
 	rate: 44100,
 };
 
-async function renderMicrophonePage(configOverrides = {}) {
+async function renderMicrophonePage(
+	configOverrides = {},
+	statusOverrides: Record<string, unknown> = {},
+) {
 	mockCall.mockImplementation((cmd: string) => {
 		if (cmd === "get_microphones") return Promise.resolve([MIC_A, MIC_B]);
 		if (cmd === "get_config")
 			return Promise.resolve(makeConfig(configOverrides));
+		if (cmd === "get_status") return Promise.resolve(statusOverrides);
 		return Promise.resolve({});
 	});
 	const { default: MicrophonePage } = await import("@/pages/Microphone");
@@ -243,6 +247,56 @@ describe("Microphone page, device-lost recovery via mic switch", () => {
 			);
 			expect(loads.length).toBeGreaterThanOrEqual(2);
 		});
+	});
+});
+
+describe("Microphone page, capturing-device truthfulness (C-UI-15)", () => {
+	beforeEach(() => {
+		resetStableMocks();
+		localStorage.clear();
+		vi.resetModules();
+	});
+
+	afterEach(() => {
+		cleanup();
+	});
+
+	it("shows the capturing device as the header name and the next-recording note when the selection differs", async () => {
+		// Stored selection is Rode (mic-b); the dictation stream is
+		// still capturing Blue Yeti (mic-a) from before the switch.
+		await renderMicrophonePage(
+			{ voice_biometric_consent: true, microphone: "mic-b" },
+			{
+				status: "recording",
+				capturing_microphone_id: "mic-a",
+				capturing_microphone_label: "Blue Yeti X",
+			},
+		);
+
+		await waitFor(() => {
+			expect(screen.getByTestId("mic-capturing-note")).toBeTruthy();
+		});
+		expect(screen.getByTestId("mic-capturing-note").textContent).toContain(
+			"Rode NT-USB",
+		);
+		// Header name is the CAPTURING device (second occurrence of
+		// Blue Yeti X besides its radio row), while Rode appears only
+		// in its radio row (the note is a single containing string).
+		expect(screen.getAllByText("Blue Yeti X").length).toBe(2);
+		expect(screen.getAllByText("Rode NT-USB").length).toBe(1);
+	});
+
+	it("shows no capturing note when idle", async () => {
+		await renderMicrophonePage(
+			{ voice_biometric_consent: true, microphone: "mic-b" },
+			{
+				status: "idle",
+				capturing_microphone_id: null,
+				capturing_microphone_label: null,
+			},
+		);
+
+		expect(screen.queryByTestId("mic-capturing-note")).toBeNull();
 	});
 });
 

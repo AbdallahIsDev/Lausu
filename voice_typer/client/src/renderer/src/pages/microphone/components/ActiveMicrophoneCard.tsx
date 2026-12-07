@@ -85,6 +85,8 @@ export interface ActiveMicrophoneCardProps {
 	onConfigChange: (updates: Partial<LausuConfig>) => void;
 	/** Plain-language note when the chain serves another denoiser (C-UI-15). */
 	denoiserNote?: string | null;
+	/** Next-recording note while dictation captures another device (C-UI-15). */
+	capturingNote?: string | null;
 }
 
 export function ActiveMicrophoneCard({
@@ -124,6 +126,7 @@ export function ActiveMicrophoneCard({
 	onPresetChange,
 	onConfigChange,
 	denoiserNote = null,
+	capturingNote = null,
 }: ActiveMicrophoneCardProps) {
 	return (
 		<DividedCard dividers={false} className="flex flex-col overflow-hidden">
@@ -261,6 +264,16 @@ export function ActiveMicrophoneCard({
 					data-testid="mic-denoiser-fallback"
 				>
 					{denoiserNote}
+				</p>
+			)}
+
+			{capturingNote && (
+				<p
+					className="border-t border-border/8 py-2.5 text-xs text-muted-foreground"
+					role="status"
+					data-testid="mic-capturing-note"
+				>
+					{capturingNote}
 				</p>
 			)}
 

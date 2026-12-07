@@ -59,27 +59,34 @@ def has_collectable_tests(path: Path) -> bool:
     except (OSError, SyntaxError):
         return True
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "__test__" for t in node.targets
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "__test__" for t in node.targets)
+            and isinstance(node.value, ast.Constant)
+            and node.value.value is False
         ):
-            if isinstance(node.value, ast.Constant) and node.value.value is False:
-                return False
+            return False
     for node in tree.body:
-        if isinstance(node, ast.ImportFrom):
-            if any(alias.name.startswith("Test") for alias in node.names):
-                return True
-        if isinstance(node, ast.Import):
-            if any(alias.name.startswith("Test") for alias in node.names):
-                return True
+        if isinstance(node, ast.ImportFrom) and any(
+            alias.name.startswith("Test") for alias in node.names
+        ):
+            return True
+        if isinstance(node, ast.Import) and any(
+            alias.name.startswith("Test") for alias in node.names
+        ):
+            return True
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
             return True
-        if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
-            if any(
+        if (
+            isinstance(node, ast.ClassDef)
+            and node.name.startswith("Test")
+            and any(
                 isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child.name.startswith("test_")
                 for child in ast.walk(node)
-            ):
-                return True
+            )
+        ):
+            return True
     return False
 
 

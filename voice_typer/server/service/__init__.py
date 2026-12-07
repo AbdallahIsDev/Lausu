@@ -45,6 +45,11 @@ class StatusResponse(TypedDict):
     # renderer must print what is actually serving, never the request.
     noise_suppression: dict[str, object]
     level_monitor_noise_suppression: dict[str, object] | None
+    # The device the dictation stream is REALLY capturing, both
+    # ``None`` when idle (C-UI-15): a mid-recording selection change
+    # applies to the next recording, never to the open stream.
+    capturing_microphone_id: str | None
+    capturing_microphone_label: str | None
 
 
 # the four ``DownloadXxx`` TypedDicts + ``DownloadResult`` union
