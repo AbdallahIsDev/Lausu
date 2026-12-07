@@ -1,7 +1,7 @@
 # CI Errors
 
-> Generated: 2026-12-07T19:02:44Z
-> Data branch commit: `d808f12`
+> Generated: 2026-12-07T19:54:08Z
+> Data branch commit: `e8d6ced`
 
 ## Currently failing
 
@@ -127,7 +127,22 @@
 
 ## Recent failures
 
-### 1. Build installer — failure
+### 1. CI error collector — failure
+
+- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -142,7 +157,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. Build installer — failure
+### 3. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -157,27 +172,12 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. Build installer — failure
-
-- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
-- Event: push · Branch: main
-- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
-- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
-- Step: Run tests with coverage
-- Category: pytest
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
 ### 4. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
-- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
 - Step: Run tests with coverage
 - Category: pytest
 
@@ -192,6 +192,21 @@
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 6. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
 - Job: Pre-commit hygiene · Leg: ubuntu-22.04
 - Step: Run pre-commit hygiene hooks
 - Category: pre-commit hygiene
@@ -202,7 +217,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 7. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -217,7 +232,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
+### 8. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -232,7 +247,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 8. Build installer — failure
+### 9. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -247,7 +262,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 9. Build installer — failure
+### 10. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -262,7 +277,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 10. Build installer — failure
+### 11. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -277,7 +292,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 11. Build installer — failure
+### 12. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -292,7 +307,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 12. Build installer — failure
+### 13. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -307,7 +322,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 13. Build installer — failure
+### 14. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -322,7 +337,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 14. Build installer — failure
+### 15. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -337,7 +352,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 15. Build installer — failure
+### 16. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -352,7 +367,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 16. Build installer — failure
+### 17. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
