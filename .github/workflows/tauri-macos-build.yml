@@ -552,10 +552,24 @@ jobs:
         run: python3 scripts/gen_tauri_icons_stub.py --check-icons
 
       # The icons (src-tauri/icons/*) are REAL committed files generated
+      # WR-17: prebuilt tauri-cli 2.12.2 (matches Cargo.lock; inside npm ^2.9.6).
+      # Runner is macos-15 (Apple Silicon) -> aarch64 asset. Failure exits 1 — no fallback.
       - name: Build Tauri universal .app + .dmg
         run: |
+          set -euo pipefail
+          version="2.12.2"
+          asset="cargo-tauri-aarch64-apple-darwin.zip"
+          expected="4a27a61b06e688308a5c17333008b6df52fd5780fa7a313a9ce8fb4a80dfb9ac"
+          url="https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v${version}/${asset}"
+          dest="${RUNNER_TEMP}/tauri-cli-${version}"
+          mkdir -p "$dest" "${RUNNER_TEMP}/dl"
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/dl/${asset}" "$url"
+          echo "${expected}  ${RUNNER_TEMP}/dl/${asset}" | shasum -a 256 -c -
+          unzip -q "${RUNNER_TEMP}/dl/${asset}" -d "$dest"
+          test -x "$dest/cargo-tauri"
+          export PATH="$dest:$PATH"
+          "$dest/cargo-tauri" --version
           cd src-tauri
-          cargo install tauri-cli --version "^2.0"
           # XS-28: apply tauri.macos.conf.json — the base tauri.conf.json
           cargo tauri build --target universal-apple-darwin --config tauri.macos.conf.json
           cd ..
