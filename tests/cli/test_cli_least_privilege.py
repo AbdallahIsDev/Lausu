@@ -14,6 +14,7 @@ import pytest
 from voice_typer.server.cli_endpoint import CONNECTION_ROLE_ATTR, ROLE_CLI, ROLE_HOST
 from voice_typer.server.ipc import cli_policy
 from voice_typer.server.ipc.registry import _CLI_ALLOWED_COMMANDS, _COMMAND_REGISTRY
+from voice_typer.server.log import get_correlation_id
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -188,6 +189,23 @@ class TestDispatcherGate:
         result = ipc_server._dispatch({"type": "toggle_dictation", "id": "r1"}, role="cli")
         assert result["id"] == "r1"
         assert result["data"]["command"] == "toggle_dictation"
+
+    def test_a_denied_dispatch_does_not_leak_its_correlation_id(self, ipc_server):
+        # The denial early return must reset the correlation-id token it set
+        # from the request id, or "r1" stays on this thread's context for life
+        # and every later log line inherits it.
+        assert get_correlation_id() == ""
+        result = ipc_server._dispatch({"type": "toggle_dictation", "id": "r1"}, role="cli")
+        assert result == {
+            "id": "r1",
+            "type": "error",
+            "data": {
+                "code": "endpoint_forbidden",
+                "message": "this command is not available to lausu commands",
+                "command": "toggle_dictation",
+            },
+        }
+        assert get_correlation_id() == ""
 
     def test_allowed_commands_are_not_gated(self, ipc_server):
         # get_status is allowlisted: it must reach its handler (the fake

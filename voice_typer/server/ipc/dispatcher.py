@@ -108,116 +108,117 @@ class DispatcherMixin:
         _req_id = msg.get("id") if isinstance(msg, dict) else None
         if _req_id is not None:
             _corr_token = set_correlation_id(str(_req_id))
-        #  (pyrefly): ``_COMMAND_REGISTRY`` is typed ``dict[str, str]``
-        cmd_key = cmd if isinstance(cmd, str) else ""
-        # Least privilege first, BEFORE handler lookup: a refused command must
-        # not touch a handler, the dispatch lock, or the rate budget.
-        cli_dropped: list[str] = []
-        if role != ROLE_HOST:
-            # ``app`` lives on the server, not on this mixin, so it is read the
-            # way the rest of this file reads cross-mixin state. A missing app
-            # degrades to the CLOSED gate, which is the narrow answer.
-            cli_app: Any = getattr(self, "app", None)
-            denial = self._cli_allowlist_denial(cmd_key, resp)
-            if denial is not None:
-                log.warning("[IPC] refused %s for role=%s (not in the CLI allowlist)", cmd_key or "?", role)
-                return denial
-            # A `set_config` payload is field-wide, so the CLI's key allowlist is
-            # applied HERE rather than in the CLI process: the refused keys never
-            # reach validation or the writer, and they are folded back into the
-            # ack's `rejected` list so the answer is indistinguishable from an
-            # unknown key (§6.5).
-            if cmd_key == "set_config":
-                data, cli_dropped = cli_policy.narrow_config_update(cli_app, data)
-        # resolve the handler via the class-level ``_COMMAND_REGISTRY``
-        handler_name = self._COMMAND_REGISTRY.get(cmd_key)
-        handler: CommandHandler | None = None
-        if handler_name is not None:
-            _resolved = getattr(self, handler_name, None)
-            if callable(_resolved):
-                # the previous ``# type: ignore[assignment]`` suppression
-                handler = typing.cast(CommandHandler, _resolved)
         try:
-            if handler is None:
-                result = self._handle_unknown_command(cmd, data, resp)
-            elif (
-                cmd_key in _READONLY_COMMANDS
-                or cmd_key in _INSTANT_CONTROL_COMMANDS
-                or cmd_key in _SELF_SERIALIZED_COMMANDS
-            ):
-                # Lock-bypass sets: pure reads, instant download controls,
-                # and self-serialized long-running handlers (which carry
-                # their own concurrency guards, so holding the global lock
-                # for a multi-GB transfer would only wedge later commands
-                # behind the give-up budget).
-                if getattr(self, "_cached_shutting_down", False) is True:
-                    result = self._shutting_down_error(msg)
+            #  (pyrefly): ``_COMMAND_REGISTRY`` is typed ``dict[str, str]``
+            cmd_key = cmd if isinstance(cmd, str) else ""
+            # Least privilege first, BEFORE handler lookup: a refused command must
+            # not touch a handler, the dispatch lock, or the rate budget.
+            cli_dropped: list[str] = []
+            if role != ROLE_HOST:
+                # ``app`` lives on the server, not on this mixin, so it is read the
+                # way the rest of this file reads cross-mixin state. A missing app
+                # degrades to the CLOSED gate, which is the narrow answer.
+                cli_app: Any = getattr(self, "app", None)
+                denial = self._cli_allowlist_denial(cmd_key, resp)
+                if denial is not None:
+                    log.warning("[IPC] refused %s for role=%s (not in the CLI allowlist)", cmd_key or "?", role)
+                    return denial
+                # A `set_config` payload is field-wide, so the CLI's key allowlist is
+                # applied HERE rather than in the CLI process: the refused keys never
+                # reach validation or the writer, and they are folded back into the
+                # ack's `rejected` list so the answer is indistinguishable from an
+                # unknown key (§6.5).
+                if cmd_key == "set_config":
+                    data, cli_dropped = cli_policy.narrow_config_update(cli_app, data)
+            # resolve the handler via the class-level ``_COMMAND_REGISTRY``
+            handler_name = self._COMMAND_REGISTRY.get(cmd_key)
+            handler: CommandHandler | None = None
+            if handler_name is not None:
+                _resolved = getattr(self, handler_name, None)
+                if callable(_resolved):
+                    # the previous ``# type: ignore[assignment]`` suppression
+                    handler = typing.cast(CommandHandler, _resolved)
+            try:
+                if handler is None:
+                    result = self._handle_unknown_command(cmd, data, resp)
+                elif (
+                    cmd_key in _READONLY_COMMANDS
+                    or cmd_key in _INSTANT_CONTROL_COMMANDS
+                    or cmd_key in _SELF_SERIALIZED_COMMANDS
+                ):
+                    # Lock-bypass sets: pure reads, instant download controls,
+                    # and self-serialized long-running handlers (which carry
+                    # their own concurrency guards, so holding the global lock
+                    # for a multi-GB transfer would only wedge later commands
+                    # behind the give-up budget).
+                    if getattr(self, "_cached_shutting_down", False) is True:
+                        result = self._shutting_down_error(msg)
+                    else:
+                        result = handler(data, resp)
                 else:
-                    result = handler(data, resp)
-            else:
-                #  + : state-mutating handlers serialize on the
-                # dispatch lock, with bounded acquisition (see above):
-                # a holder stuck past the give-up budget yields a
-                # ``server.busy`` envelope instead of hanging forever.
-                if not self._acquire_dispatch_lock(cmd_key):
-                    result = _error_response(
-                        resp,
-                        "server busy serializing a long-running command; retry shortly",
-                        code=ErrorCodes.SERVER_BUSY,
-                    )
-                else:
-                    try:
-                        if getattr(self, "_cached_shutting_down", False) is True:
-                            result = self._shutting_down_error(msg)
-                        else:
-                            result = handler(data, resp)
-                    finally:
-                        self._release_dispatch_lock()
-        except ConsentRequiredError as exc:
-            # envelope (NOT the generic ``server.internal_error`` toast)
-            resp["type"] = "error"
-            resp["data"] = {
-                "code": "server.consent_required",
-                "message": str(exc),
-                "provider": getattr(exc, "provider", ""),
-                "scope": getattr(exc, "scope", ""),
-            }
-            log.warning(
-                "[IPC] consent required for %s: provider=%s scope=%s",
-                cmd_key,
-                getattr(exc, "provider", ""),
-                getattr(exc, "scope", ""),
-            )
-            result = resp
-        except Exception as exc:
-            # Top-level catch-all so a handler bug (e.g. an uncaught
-            result = _error_response(resp, "internal error", code=ErrorCodes.HANDLER_ERROR)
-            log.error(
-                "[IPC] handler %s raised: %s",
-                cmd_key,
-                exc,
-                exc_info=True,
-            )
+                    #  + : state-mutating handlers serialize on the
+                    # dispatch lock, with bounded acquisition (see above):
+                    # a holder stuck past the give-up budget yields a
+                    # ``server.busy`` envelope instead of hanging forever.
+                    if not self._acquire_dispatch_lock(cmd_key):
+                        result = _error_response(
+                            resp,
+                            "server busy serializing a long-running command; retry shortly",
+                            code=ErrorCodes.SERVER_BUSY,
+                        )
+                    else:
+                        try:
+                            if getattr(self, "_cached_shutting_down", False) is True:
+                                result = self._shutting_down_error(msg)
+                            else:
+                                result = handler(data, resp)
+                        finally:
+                            self._release_dispatch_lock()
+            except ConsentRequiredError as exc:
+                # envelope (NOT the generic ``server.internal_error`` toast)
+                resp["type"] = "error"
+                resp["data"] = {
+                    "code": "server.consent_required",
+                    "message": str(exc),
+                    "provider": getattr(exc, "provider", ""),
+                    "scope": getattr(exc, "scope", ""),
+                }
+                log.warning(
+                    "[IPC] consent required for %s: provider=%s scope=%s",
+                    cmd_key,
+                    getattr(exc, "provider", ""),
+                    getattr(exc, "scope", ""),
+                )
+                result = resp
+            except Exception as exc:
+                # Top-level catch-all so a handler bug (e.g. an uncaught
+                result = _error_response(resp, "internal error", code=ErrorCodes.HANDLER_ERROR)
+                log.error(
+                    "[IPC] handler %s raised: %s",
+                    cmd_key,
+                    exc,
+                    exc_info=True,
+                )
+
+            if role != ROLE_HOST and result is not None:
+                # Same reasoning on the read side: the fields a closed gate hides, and
+                # everything that is a secret or a trust decision, never leave the
+                # process through a CLI connection.
+                if cli_dropped:
+                    result = cli_policy.merge_rejections(result, data, cli_dropped)
+                result = cli_policy.project_response(cmd_key, result, cli_app)
+
+            # client can always read `resp.data` without a defensive guard.
+            if result is not None:
+                result.setdefault("data", {})
+                # envelope so clients using id-based request/response
+                if isinstance(msg, dict) and "id" in msg and "id" not in result:
+                    result["id"] = msg["id"]
+
+            return result
         finally:
             if _corr_token is not None:
                 reset_correlation_id(_corr_token)
-
-        if role != ROLE_HOST and result is not None:
-            # Same reasoning on the read side: the fields a closed gate hides, and
-            # everything that is a secret or a trust decision, never leave the
-            # process through a CLI connection.
-            if cli_dropped:
-                result = cli_policy.merge_rejections(result, data, cli_dropped)
-            result = cli_policy.project_response(cmd_key, result, cli_app)
-
-        # client can always read `resp.data` without a defensive guard.
-        if result is not None:
-            result.setdefault("data", {})
-            # envelope so clients using id-based request/response
-            if isinstance(msg, dict) and "id" in msg and "id" not in result:
-                result["id"] = msg["id"]
-
-        return result
 
     def _acquire_dispatch_lock(self, cmd_key: str) -> bool:
         """Acquire ``_dispatch_lock`` with a bounded wait (see constants).
