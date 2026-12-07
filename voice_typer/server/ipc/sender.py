@@ -100,24 +100,6 @@ class OutputMixin:
         """Send an unsolicited event (no ``id`` field)."""
         self._send(msg)
 
-    def _send_error_envelope(
-        self,
-        code: str,
-        message: str,
-        *,
-        msg: dict | None = None,
-        _client: _TCPLineIO | None = None,
-        _out: TextIO | None = None,
-    ) -> None:
-        """Build + send a structured error envelope (DRY helper)."""
-        err: dict[str, object] = {
-            "type": "error",
-            "data": {"code": code, "message": message},
-        }
-        if isinstance(msg, dict) and "id" in msg:
-            err["id"] = msg["id"]
-        self._send(err, _client=_client, _out=_out)
-
     def _send(
         self,
         msg: dict | None,

@@ -431,7 +431,7 @@ class LoadingMixin:
         except (ModelNotDownloadedError, ModelIntegrityError) as exc:
             _failed_backend = getattr(self._app.config, "asr_backend", "unknown")
             self._notify_model_load_refused(exc, backend=_failed_backend)
-        except Exception as e:
+        except Exception:
             # Include the model name and backend
             _failed_backend = getattr(self._app.config, "asr_backend", "unknown")
             _failed_model = getattr(self._app.config, "model_size", "unknown")
@@ -446,7 +446,7 @@ class LoadingMixin:
                     APP_NAME,
                     i18n.t(
                         "notify.model_manager.load_failed",
-                        error=str(e),
+                        error=i18n.t("errors.unknownBackend"),
                         hotkey=notification_hotkey_label(self._app.config.hotkey),
                     ),
                 )

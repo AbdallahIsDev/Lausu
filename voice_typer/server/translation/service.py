@@ -159,9 +159,7 @@ def _build_chunk_context_block(
     newest end of each side, so a long previous chunk cannot crowd out the
     text that is actually being translated.
     """
-    clean_source, clean_translation = _cap_chunk_context(
-        source, translation, cap_tokens=cap_tokens
-    )
+    clean_source, clean_translation = _cap_chunk_context(source, translation, cap_tokens=cap_tokens)
     if not clean_source and not clean_translation:
         return ""
     return (
@@ -907,9 +905,7 @@ class TranslationService:
             return self._translate_group(
                 groups[0], spans, target, cancel_event, max_tokens, metrics=metrics, group_label="1"
             )
-        with ThreadPoolExecutor(
-            max_workers=min(_SLOT_COUNT, len(groups)), thread_name_prefix="TranslateGroup"
-        ) as pool:
+        with ThreadPoolExecutor(max_workers=min(_SLOT_COUNT, len(groups)), thread_name_prefix="TranslateGroup") as pool:
             futures = [
                 pool.submit(
                     lambda group=group, index=index: self._translate_group(
@@ -1080,11 +1076,7 @@ class TranslationService:
 
         metrics = _TranslationMetrics()
         metrics.groups = 1
-        context = (
-            (context_source, context_translation)
-            if context_source or context_translation
-            else None
-        )
+        context = (context_source, context_translation) if context_source or context_translation else None
         max_tokens = max(1, min(max_input_tokens, SAFE_INPUT_TOKENS))
         try:
             answer = self._translate_group(
@@ -1108,23 +1100,6 @@ class TranslationService:
         if _normal_digits(answer) != expected_digits:
             raise TranslationError("digit guard failed")
         return answer
-
-    def translate_batch(
-        self,
-        texts: list[str],
-        target_code: str,
-        *,
-        cancel_event: threading.Event | None = None,
-    ) -> list[str]:
-        """Translate several already-decided texts through one loaded runtime.
-
-        This is an opt-in helper for callers that own chunking (e.g. the
-        benchmark). The dictation path keeps short text in one call and only
-        groups text that would exceed the context; it never uses this method.
-        """
-        if cancel_event is not None and cancel_event.is_set():
-            raise TranslationCancelledError("batch cancelled before start")
-        return [self.translate(text, target_code, cancel_event=cancel_event) for text in texts]
 
     def stop(self) -> None:
         """Stop the owned runtime; safe to call twice.
@@ -1260,9 +1235,7 @@ def translate_text_outcome(
             _notify_translation_model_missing(app)
         return text, "fallback"
     try:
-        return get_service(config).translate_with_outcome(
-            text, target, cancel_event=cancel_event, notify=notify
-        )
+        return get_service(config).translate_with_outcome(text, target, cancel_event=cancel_event, notify=notify)
     except TranslationCancelledError:
         raise
     except TranslationRuntimeUnavailableError as exc:

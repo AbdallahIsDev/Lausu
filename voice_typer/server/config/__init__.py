@@ -27,7 +27,6 @@ from voice_typer.server._user_data_files import (  # noqa: F401, re-exported
 from voice_typer.server.config._accessors import (  # noqa: F401, re-exported for callers
     _legacy_voice_typer_dir,
     _prune_kept_backups,
-    purge_all_user_data,
     purge_user_data,
 )
 

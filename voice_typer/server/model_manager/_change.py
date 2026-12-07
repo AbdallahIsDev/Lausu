@@ -385,7 +385,10 @@ class ChangeMixin(ChangeEventsMixin):
             log.exception("[MODEL] Model load failed: %s", exc)
             self._app.tray.set_state(
                 AppState.ERROR,
-                i18n.t("state.model_manager.model_failed", error=str(exc)),
+                i18n.t(
+                    "state.model_manager.model_failed",
+                    error=i18n.t("errors.unknownBackend"),
+                ),
             )
             return f"load_active raised: {exc}"
 

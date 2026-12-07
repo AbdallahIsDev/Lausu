@@ -322,19 +322,20 @@ _INITIAL_LABELS: dict[str, str] = {
         "The local speech runtime is not installed. Open Settings to check the offline pack."
     ),
     "notify.model_manager.backend_init_failed": "Could not initialize the {backend} backend.{hint}",
+    "errors.unknownBackend": "Transcription hit an unexpected error. Your data is safe. Try again.",
+    "errors.downloadFailedGeneric": "Download failed. Check the logs for details.",
     "notify.model_manager.load_failed_critical": (
         "Could not load the speech model.\nThe app will keep running. Press {hotkey} to retry loading."
     ),
     "notify.model_manager.load_failed": (
         "Could not load the speech model.\n{error}\n\nThe app will keep running. Press {hotkey} to retry loading."
     ),
+    "notify.model.download_failed": "Failed to download {model}: {error}",
     "notify.model_manager.change_deferred": "Model will change to {model} after current recording",
     "notify.model_manager.backend_change_deferred": "Backend will change to {backend} after current recording.",
     "notify.model_manager.model_not_downloaded": ("No speech model is selected. Open Models to choose one."),
     "notify.model_manager.offline_pack_missing": ("Offline pack is not installed.\nOpen Settings to download it."),
-    "notify.model_manager.offline_pack_downloading": (
-        "Voice pack is still downloading.\nTry again in a moment."
-    ),
+    "notify.model_manager.offline_pack_downloading": ("Voice pack is still downloading.\nTry again in a moment."),
     # no_model_selected: notification twin of the state message above —
     "notify.model_manager.no_model_selected": ("No model selected.\nGo to the models page to select a model."),
     "notify.worker.crashed": ("The speech worker stopped unexpectedly. It will restart automatically."),

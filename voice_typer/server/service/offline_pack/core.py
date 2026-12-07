@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import json
 import logging
@@ -12,6 +11,8 @@ import re
 import subprocess
 from pathlib import Path, PurePosixPath
 from typing import NotRequired, TypedDict, cast
+
+from voice_typer.server._hashing import sha256_file
 
 # Dependency-free sibling leaf: resolving it at call time through the absolute
 # package path would re-import the service facade on a bare interpreter.
@@ -380,17 +381,6 @@ def check_pack_compatibility(
     return {"compatible": True, "reason": ""}
 
 
-def _sha256_file(path: Path, *, chunk_bytes: int = 1 << 20) -> str:
-    """Stream-hash *path* with SHA-256 (1 MB chunks)."""
-    h = hashlib.sha256()
-    with Path(path).open("rb") as fh:
-        while True:
-            buf = fh.read(chunk_bytes)
-            if not buf:
-                break
-            h.update(buf)
-    return h.hexdigest()
-
 
 def verify_offline_pack_or_skip(version: str, *, root: Path | None = None) -> bool:
     """Verify the pack for *version* against ``pack-manifest.json``."""
@@ -428,7 +418,7 @@ def _verify_manifest_files(
             )
             return False
         try:
-            actual = _sha256_file(path)
+            actual = sha256_file(path)
         except OSError:
             log.exception("[PACK] FAIL CLOSED: cannot hash %s", path)
             return False
