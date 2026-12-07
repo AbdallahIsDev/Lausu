@@ -60,7 +60,7 @@ describe("useAsrBackendLoadToast", () => {
 		expect(registered.has("asr_backend_ready")).toBe(true);
 	});
 
-	it("shows an error toast naming the model + failure reason with an Open Models action", () => {
+	it("shows an error toast naming the model with plain words + an Open Models action", () => {
 		renderHook(() => useAsrBackendLoadToast(mockT, onOpenModels));
 		registered.get("asr_backend_load_failed")?.({
 			backend: "whisper",
@@ -73,13 +73,13 @@ describe("useAsrBackendLoadToast", () => {
 			"models.snack.loadFailed(base)",
 			expect.objectContaining({
 				id: "asr-backend-load-failed",
-				description: "load_active returned falsy",
+				description: "errors.unknownBackend",
 				action: { label: "common.openModels", onClick: onOpenModels },
 			}),
 		);
 	});
 
-	it("caps an unbounded failure_reason to the toast-description budget", () => {
+	it("never renders an unbounded failure_reason: plain description only", () => {
 		renderHook(() => useAsrBackendLoadToast(mockT, onOpenModels));
 		const longReason = "x".repeat(TOAST_DESCRIPTION_MAX_CHARS * 5);
 		registered.get("asr_backend_load_failed")?.({
@@ -91,9 +91,7 @@ describe("useAsrBackendLoadToast", () => {
 		expect(toast.error).toHaveBeenCalledTimes(1);
 		const description = (toast.error as ReturnType<typeof vi.fn>).mock
 			.calls[0]?.[1]?.description as string;
-		expect(description.length).toBe(TOAST_DESCRIPTION_MAX_CHARS);
-		expect(description.endsWith("…")).toBe(true);
-		expect(description.startsWith("x")).toBe(true);
+		expect(description).toBe("errors.unknownBackend");
 	});
 
 	it("falls back to the backend name when the payload has no model_size", () => {

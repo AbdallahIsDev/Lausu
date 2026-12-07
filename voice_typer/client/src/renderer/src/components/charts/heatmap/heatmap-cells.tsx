@@ -15,6 +15,8 @@ import { transitionWithDelay } from "../motion-utils";
 import {
 	computeHeatmapEnterFadeDelayMs,
 	HEATMAP_DEFAULT_ENTER_EASE,
+	HEATMAP_INACTIVE_OPACITY,
+	HEATMAP_INACTIVE_TRANSITION,
 	HEATMAP_LOADING_BASE_CELL_OPACITY,
 	HEATMAP_LOADING_CONCEAL_MS,
 	heatmapLoadingCellParticipates,
@@ -36,12 +38,6 @@ import {
 	resolveHeatmapRowOpacity,
 } from "./heatmap-utils";
 
-const HEATMAP_INACTIVE_OPACITY = 0.3;
-/** Smooth tween for inactive opacity + scale on hover. */
-const HEATMAP_INACTIVE_TRANSITION = {
-	duration: 0.22,
-	ease: [0.4, 0, 0.2, 1] as const,
-};
 const HEATMAP_CONCEAL_TRANSITION = {
 	duration: HEATMAP_LOADING_CONCEAL_MS / 1000,
 	ease: HEATMAP_DEFAULT_ENTER_EASE,

@@ -1,5 +1,4 @@
 import { t } from "@/i18n/i18n";
-import hotkeyReserved from "../../data/hotkey_reserved.json";
 import { formatHotkey } from "./hotkey-format";
 import { detectPlatform, isReserved } from "./hotkey-validation";
 
@@ -136,8 +135,6 @@ export const KEY_CODE_TO_PYNPUT: Record<string, string> = {
 	AudioVolumeUp: "volume_up",
 	AudioVolumeDown: "volume_down",
 };
-
-export const MODIFIER_KEYS: readonly string[] = hotkeyReserved.modifiers;
 
 // Resolve a KeyboardEvent to a pynput-style single-character name.
 //

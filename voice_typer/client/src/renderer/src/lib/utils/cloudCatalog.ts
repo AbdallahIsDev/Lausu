@@ -9,8 +9,9 @@
  */
 
 import { t } from "@/i18n/i18n";
+import { formatWer } from "@/lib/format";
 import type { LausuConfig } from "@/types/config";
-import { formatModelDisplayName, formatWer } from "./format";
+import { formatModelDisplayName } from "./format";
 
 export type CloudProviderKey = "openai" | "groq" | "deepgram" | "gemini";
 

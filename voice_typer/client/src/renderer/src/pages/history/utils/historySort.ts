@@ -40,15 +40,3 @@ export function sortRecords(
 			return copy;
 	}
 }
-
-export function parseHistorySortOrder(value: unknown): HistorySortOrder {
-	if (
-		value === "newest" ||
-		value === "oldest" ||
-		value === "az" ||
-		value === "za"
-	) {
-		return value;
-	}
-	return "newest";
-}

@@ -140,3 +140,12 @@ export function heatmapLoadingCellParticipates(
 	const random = seededRandom(heatmapCellSeed(column, row) + 73_133);
 	return random() < randomness;
 }
+
+/** Opacity applied to non-hovered cells/legend entries. */
+export const HEATMAP_INACTIVE_OPACITY = 0.3;
+
+/** Smooth tween for inactive opacity + scale on hover. */
+export const HEATMAP_INACTIVE_TRANSITION = {
+	duration: 0.22,
+	ease: [0.4, 0, 0.2, 1] as const,
+};

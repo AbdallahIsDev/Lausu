@@ -1,5 +1,6 @@
 import { t } from "@/i18n/i18n";
-import { BUBBLE_BUTTON_CLASS, type BubbleMode } from "./constants";
+import { BubbleIconButton } from "./BubbleIconButton";
+import type { BubbleMode } from "./constants";
 
 export function BubbleMicButton({
 	mode,
@@ -13,13 +14,7 @@ export function BubbleMicButton({
 		? t("bubble.micButtonStopAria")
 		: t("bubble.micButtonStartAria");
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			aria-label={label}
-			title={label}
-			className={BUBBLE_BUTTON_CLASS}
-		>
+		<BubbleIconButton label={label} onClick={onClick}>
 			{/* Always the mic glyph: this button only renders outside
 			    recording mode (recording uses the stop button), so the
 			    pill never shows two competing actions at once. */}
@@ -38,6 +33,6 @@ export function BubbleMicButton({
 				<path d="M5 11a7 7 0 0 0 14 0" />
 				<line x1="12" y1="18" x2="12" y2="22" />
 			</svg>
-		</button>
+		</BubbleIconButton>
 	);
 }

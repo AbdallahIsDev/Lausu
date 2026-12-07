@@ -25,7 +25,6 @@ import {
 import type { ChartPhase, ChartStatus } from "./chart-phase";
 import type { ReferenceAreaConfig } from "./reference-area-config";
 import type { ChartSelection } from "./use-chart-interaction";
-import { DEFAULT_Y_AXIS_ID } from "./y-axis-scales";
 import type { YDomain } from "./y-domain-utils";
 
 // CSS variable references for theming
@@ -50,15 +49,6 @@ export const chartCssVars = {
 	brushBorder: "var(--chart-brush-border)",
 	tooltipBackground: "var(--chart-tooltip-background)",
 };
-
-/** Default scatter series colors from the chart palette (`--chart-1` … `--chart-5`). */
-export const defaultScatterColors = [
-	"var(--chart-1)",
-	"var(--chart-2)",
-	"var(--chart-3)",
-	"var(--chart-4)",
-	"var(--chart-5)",
-] as const;
 
 export interface Margin {
 	top: number;
@@ -125,7 +115,7 @@ export interface ChartContextValue extends ChartHoverContextValue {
 
 	// Scales
 	xScale: ScaleTime<number, number>;
-	/** Primary (left) y-scale — alias for `yScales[DEFAULT_Y_AXIS_ID]`. */
+	/** Primary (left) y-scale. */
 	yScale: ScaleLinear<number, number>;
 	/** Per-axis y-scales keyed by `yAxisId`. */
 	yScales: Record<string, ScaleLinear<number, number>>;
@@ -382,16 +372,6 @@ export function useChartStable(): ChartStableContextValue {
 		);
 	}
 	return context;
-}
-
-/** Y-scale for a series axis (`yAxisId` on Line / Area / YAxis). */
-export function useYScale(
-	yAxisId?: string | number,
-): ScaleLinear<number, number> {
-	const { yScales, yScale } = useChartStable();
-	const id =
-		yAxisId == null || yAxisId === "" ? DEFAULT_Y_AXIS_ID : String(yAxisId);
-	return yScales[id] ?? yScale;
 }
 
 /**

@@ -25,8 +25,3 @@ export function activeEngine(cfg: Partial<LausuConfig> | null): ActiveEngine {
 	if (hasActiveSpeechModel(cfg)) return { kind: "local" };
 	return { kind: "none" };
 }
-
-/** True only when a plugin currently owns the hotkey. */
-export function pluginOwnsDictation(cfg: LausuConfig | null): boolean {
-	return activeEngine(cfg).kind === "plugin";
-}

@@ -5,7 +5,7 @@
  * `require_bubble_window` (SEC-016).
  */
 import { t } from "@/i18n/i18n";
-import { BUBBLE_BUTTON_CLASS } from "./constants";
+import { BubbleIconButton } from "./BubbleIconButton";
 
 export function BubbleDismissButton({
 	onClick,
@@ -18,16 +18,10 @@ export function BubbleDismissButton({
 }) {
 	const label = t("bubble.dismissAria");
 	return (
-		<button
-			type="button"
+		<BubbleIconButton
+			label={disabled && disabledLabel ? disabledLabel : label}
 			onClick={onClick}
 			disabled={disabled}
-			aria-label={disabled && disabledLabel ? disabledLabel : label}
-			title={disabled && disabledLabel ? disabledLabel : label}
-			aria-disabled={disabled}
-			// Matches the BubbleMicButton sizing/styling so the two
-			// affordances look like siblings.
-			className={BUBBLE_BUTTON_CLASS}
 		>
 			<svg
 				width="10"
@@ -43,6 +37,6 @@ export function BubbleDismissButton({
 				<line x1="6" y1="6" x2="18" y2="18" />
 				<line x1="18" y1="6" x2="6" y2="18" />
 			</svg>
-		</button>
+		</BubbleIconButton>
 	);
 }

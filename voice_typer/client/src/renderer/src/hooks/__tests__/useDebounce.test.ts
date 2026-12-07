@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createDebouncedCallback,
 	useDebouncedCallback,
-	useDebouncedValue,
 } from "@/hooks/useDebounce";
 
 beforeEach(() => {
@@ -72,22 +71,5 @@ describe("useDebouncedCallback", () => {
 		unmount();
 		await vi.advanceTimersByTimeAsync(500);
 		expect(fn).not.toHaveBeenCalled();
-	});
-});
-
-describe("useDebouncedValue", () => {
-	it("publishes the latest value after the delay", async () => {
-		const { result, rerender } = renderHook(
-			({ value }: { value: string }) => useDebouncedValue(value, 200),
-			{ initialProps: { value: "a" } },
-		);
-		expect(result.current).toBe("a");
-		rerender({ value: "b" });
-		rerender({ value: "c" });
-		expect(result.current).toBe("a");
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(200);
-		});
-		expect(result.current).toBe("c");
 	});
 });

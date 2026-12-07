@@ -1,6 +1,6 @@
 // Unit tests for the client-side history sort.
-// Covers all four HistorySortOrder values (newest / oldest / az / za)
-// plus the parseHistorySortOrder runtime type guard. The locale-aware
+// Covers all four HistorySortOrder values (newest / oldest / az / za).
+// The locale-aware
 // A→Z / Z→A path is exercised against the default "en" locale.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryRecord } from "@/types/ipc";
@@ -10,11 +10,7 @@ vi.mock("@/i18n/i18n", () => ({
 	getLocale: () => "en",
 }));
 
-import {
-	type HistorySortOrder,
-	parseHistorySortOrder,
-	sortRecords,
-} from "../historySort";
+import { type HistorySortOrder, sortRecords } from "../historySort";
 
 const sample = (overrides: Partial<HistoryRecord> = {}): HistoryRecord => ({
 	id: 1,
@@ -114,20 +110,4 @@ describe("sortRecords", () => {
 		const result = sortRecords(withMissing, "az");
 		expect(result).toHaveLength(2);
 	});
-});
-
-describe("parseHistorySortOrder", () => {
-	it.each(["newest", "oldest", "az", "za"] as HistorySortOrder[])(
-		"returns the value verbatim when it is a valid sort order (%s)",
-		(value) => {
-			expect(parseHistorySortOrder(value)).toBe(value);
-		},
-	);
-
-	it.each(["", "unknown", "NEWEST", "newest ", "az ", "random"])(
-		"falls back to 'newest' for unrecognised value %j",
-		(value) => {
-			expect(parseHistorySortOrder(value)).toBe("newest");
-		},
-	);
 });

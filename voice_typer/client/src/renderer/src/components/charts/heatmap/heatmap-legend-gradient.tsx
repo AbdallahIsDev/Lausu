@@ -2,16 +2,12 @@
 
 import { motion } from "motion/react";
 import { memo } from "react";
+import { HEATMAP_INACTIVE_TRANSITION } from "./heatmap-animation";
 import type { HeatmapLevelStyles } from "./heatmap-colors";
 import {
 	buildHeatmapLegendGradient,
 	resolveHeatmapHoverStyle,
 } from "./heatmap-utils";
-
-const HEATMAP_INACTIVE_TRANSITION = {
-	duration: 0.22,
-	ease: [0.4, 0, 0.2, 1] as const,
-};
 
 export interface HeatmapLegendGradientProps {
 	levels: readonly number[];

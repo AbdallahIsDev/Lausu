@@ -203,15 +203,16 @@ describe("Home reloads the hotkey from config_changed instead of status_change",
 		).not.toMatch(/get_config/);
 	});
 
-	it("re-fetches the hotkey from the config_changed handler", () => {
+	it("merges the config_changed partial into the store (hotkey derives from there)", () => {
 		const src = readSrc("pages/Home.tsx");
-		// config_changed fires when Settings saves a new config, that
-		// is the only moment the hotkey can change, so this handler
-		// performs the get_config fallback fetch and updates the
-		// rendered hotkey via setHotkey(...).
+		// The rendered hotkey derives from the shared app-store config
+		// (no local setHotkey state): this handler mirrors the applied
+		// partial into the store + local cfg, and only falls back to a
+		// get_config fetch for payload-less pushes.
 		const block = sliceUsePythonEventBlock(src, "config_changed");
 		expect(block, "config_changed handler not found").not.toBeNull();
-		expect(block).toMatch(/setHotkey\(/);
+		expect(block).toMatch(/mergeConfig\(/);
+		expect(block).not.toMatch(/setHotkey\(/);
 		expect(block).toMatch(/get_config/);
 	});
 });

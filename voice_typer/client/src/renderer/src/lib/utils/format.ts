@@ -109,41 +109,6 @@ export function formatModelSpeed(speed: string | null | undefined): string {
 	return key ? t(key) : capitalizeFirst(speed);
 }
 
-// `voice_typer/client/src`, so there is nothing to wire, the helper
-export function formatVram(mb: number): string {
-	return _formatVram(mb);
-}
-
-/**
- * Re-export of the locale-aware WER percent formatter (see lib/format.ts).
- */
-export function formatWer(wer: number): string {
-	return _formatWer(wer);
-}
-
-/**
- * : format an unknown caught value as a user-friendly string.
- *
- */
-export function formatErrorMessage(
-	err: unknown,
-	fallback: string = t("models.errors.unknown"),
-): string {
-	if (err instanceof Error) {
-		return err.message || fallback;
-	}
-	if (typeof err === "string") {
-		return err || fallback;
-	}
-	if (err && typeof err === "object") {
-		const obj = err as { _error?: unknown; message?: unknown; error?: unknown };
-		if (typeof obj._error === "string" && obj._error) return obj._error;
-		if (typeof obj.message === "string" && obj.message) return obj.message;
-		if (typeof obj.error === "string" && obj.error) return obj.error;
-	}
-	return fallback;
-}
-
 export function formatModelDisplayName(rawId: string): string {
 	return rawId
 		.split("-")

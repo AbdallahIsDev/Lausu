@@ -1,4 +1,4 @@
-import { BUBBLE_BUTTON_CLASS } from "./constants";
+import { BubbleIconButton } from "./BubbleIconButton";
 import { tf } from "./helpers";
 
 export function BubbleStopButton({
@@ -15,15 +15,7 @@ export function BubbleStopButton({
 			? tf("bubble.retryAria", "Retry transcription")
 			: tf("bubble.stopRecordingAria", "Stop recording");
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			aria-label={label}
-			title={label}
-			// Same sizing/styling as BubbleDismissButton so the three
-			// affordances (mic / stop / dismiss) look like siblings.
-			className={BUBBLE_BUTTON_CLASS}
-		>
+		<BubbleIconButton label={label} onClick={onClick}>
 			{mode === "error" ? (
 				// Retry: a circular arrow (Material-style "refresh").
 				<svg
@@ -53,6 +45,6 @@ export function BubbleStopButton({
 					<rect x="5" y="5" width="14" height="14" rx="2" ry="2" />
 				</svg>
 			)}
-		</button>
+		</BubbleIconButton>
 	);
 }

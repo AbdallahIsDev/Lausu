@@ -21,8 +21,6 @@ export const CATEGORIES = [
 	"products",
 ] as const;
 
-export type VocabCategory = (typeof CATEGORIES)[number];
-
 export function findDuplicate(
 	entries: ReadonlyArray<
 		Pick<VocabRow, "original" | "correction" | "category">

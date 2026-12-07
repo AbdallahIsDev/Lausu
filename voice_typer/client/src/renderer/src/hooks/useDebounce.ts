@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useLatestRef } from "@/hooks/useLatestRef";
 
 export interface DebouncedCallback<A extends unknown[]> {
@@ -67,15 +67,4 @@ export function useDebouncedCallback<A extends unknown[]>(
 		};
 	}, []);
 	return handleRef.current;
-}
-
-// Value form: mirrors useState but only publishes after `delay` of no
-// changes; unmount/rapid-change cleanup via the effect return.
-export function useDebouncedValue<T>(value: T, delay: number): T {
-	const [debounced, setDebounced] = useState(value);
-	useEffect(() => {
-		const id = setTimeout(() => setDebounced(value), delay);
-		return () => clearTimeout(id);
-	}, [value, delay]);
-	return debounced;
 }

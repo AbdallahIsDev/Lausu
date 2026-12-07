@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
+import { formatMmSs } from "@/lib/format";
 import { tf } from "./helpers";
-
-function formatElapsed(totalSeconds: number): string {
-	const mins = Math.floor(totalSeconds / 60);
-	const secs = totalSeconds % 60;
-	return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
 
 export function RecordingTimer() {
 	const [elapsed, setElapsed] = useState(0);
@@ -26,7 +21,7 @@ export function RecordingTimer() {
 			aria-label={tf("bubble.recordingTimerAria", "Recording duration")}
 			className="text-[0.625rem] font-medium tabular-nums text-muted-foreground"
 		>
-			{formatElapsed(elapsed)}
+			{formatMmSs(elapsed)}
 		</span>
 	);
 }
