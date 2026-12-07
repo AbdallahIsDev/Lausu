@@ -26,8 +26,13 @@ def _make_mock_app(
         recording_mode=recording_mode,
         esc_cancel_enabled=esc_cancel_enabled,
         repaste_hotkey=repaste_hotkey,
+        # An owning engine, so dictation callbacks actually dispatch.
+        model_size="parakeet",
+        asr_backend="",
+        active_plugin="",
         save=MagicMock(return_value=True),
     )
+    app._shutting_down = False
     app.tray = MagicMock()
     app._stop_dictation = MagicMock()
     app.toggle_dictation = MagicMock()
@@ -75,9 +80,12 @@ def test_restart_success_installs_new_backend_and_stops_old(dispatcher: HotkeyDi
     # OLD backend was stopped
     old_backend.stop.assert_called_once()
 
-    # OLD backend's stop() was called BEFORE NEW backend's
-    assert call_order == ["old_backend.stop", "new_backend.start"], (
-        f"Expected old_backend.stop BEFORE new_backend.start; got {call_order}"
+    # Spawn-then-swap: the NEW backend starts FIRST (its callback drops
+    # events until the generation swap), the OLD backend stops LAST.
+    # The old stop-first order left a window where neither binding was
+    # installed and presses reached the foreground app.
+    assert call_order == ["new_backend.start", "old_backend.stop"], (
+        f"Expected new_backend.start BEFORE old_backend.stop; got {call_order}"
     )
 
     # Tray was notified about the new hotkey
@@ -118,8 +126,9 @@ def test_restart_failure_in_factory_restores_old_hotkey_spec(dispatcher: HotkeyD
 
     dispatcher.restart("<f9>")
 
-    # OLD backend's stop() WAS called (before register)
-    old_backend.stop.assert_called_once()
+    # Spawn-first: the new backend failed to spawn, so NO swap happened
+    # and the OLD backend was never stopped.
+    old_backend.stop.assert_not_called()
 
     # Factory was called twice: once for the new (failing) hotkey,
     assert factory.call_count == 2
@@ -151,14 +160,15 @@ def test_restart_failure_in_factory_with_failed_restore_leaves_no_backend(dispat
 
     dispatcher.restart("<f9>")
 
-    # OLD backend's stop() WAS called (we stop before register).
-    old_backend.stop.assert_called_once()
+    # Spawn-first: no swap happened, so the OLD backend was never
+    # stopped and is still the installed backend.
+    old_backend.stop.assert_not_called()
 
     # Factory was called twice (once for "<f9>", once for "<f2>")
     assert factory.call_count == 2
 
-    # No backend installed, restore also failed.
-    assert dispatcher._hotkey_backend is None
+    # The still-live old backend remains installed.
+    assert dispatcher._hotkey_backend is old_backend
 
     assert dispatcher._app.config.hotkey == "<f2>"
 
@@ -187,8 +197,9 @@ def test_restart_failure_in_start_restores_old_hotkey_spec(dispatcher: HotkeyDis
 
     dispatcher.restart("<f5>")
 
-    # OLD backend's stop() WAS called
-    old_backend.stop.assert_called_once()
+    # Spawn-first: start() failed, so no swap happened and the OLD
+    # backend was never stopped.
+    old_backend.stop.assert_not_called()
 
     # Factory was called twice: once for "<f5>" (returned the broken
     assert factory.call_count == 2
@@ -435,3 +446,141 @@ def test_dispatcher_test_specs_are_valid_on_every_platform():
             for platform in ("win32", "darwin", "linux"):
                 assert platform in meta["platforms"], f"{spec}: {key!r} is not delivered on {platform}"
         assert _validate_hotkey_code(spec)[0] is None, f"{spec} is invalid on the running platform"
+
+
+# ── spawn-then-swap: no dead window, exactly one live generation ─────
+
+
+def _capturing_backend(callbacks: dict, name: str) -> MagicMock:
+    backend = MagicMock(name=name)
+    backend.is_alive.return_value = True
+    backend.start.side_effect = lambda cb: callbacks.__setitem__(name, cb)
+    return backend
+
+
+def _register_old(dispatcher: HotkeyDispatcher, monkeypatch, old_backend: MagicMock) -> None:
+    monkeypatch.setattr(
+        "voice_typer.server.hotkey_dispatcher.create_hotkey_backend",
+        MagicMock(return_value=old_backend),
+    )
+    assert dispatcher.register() is True
+    assert dispatcher._hotkey_backend is old_backend
+
+
+def test_press_during_spawn_dispatches_once_via_old_never_new(dispatcher: HotkeyDispatcher, monkeypatch):
+    """A press while the new backend is spawning dispatches exactly
+    once via the OLD generation; the new backend's events drop until
+    the generation swap. After the swap the new generation owns the
+    key and the old callback is stale."""
+    from voice_typer.server.keyboard_ownership import keyboard_ownership
+
+    keyboard_ownership().set_owner("normal", reason="test")
+    callbacks: dict[str, object] = {}
+    old_backend = _capturing_backend(callbacks, "old")
+    _register_old(dispatcher, monkeypatch, old_backend)
+    old_callback = callbacks["old"]
+
+    new_backend = MagicMock(name="new")
+    new_backend.is_alive.return_value = True
+
+    def start_new(callback) -> None:
+        callbacks["new"] = callback
+        # Spawn window: the old backend must still be running (not yet
+        # stopped) and still be the live generation.
+        old_backend.stop.assert_not_called()
+        old_callback()  # press on the old binding: dispatches
+        callback()  # same press seen by the new backend: drops (not yet armed)
+
+    new_backend.start.side_effect = start_new
+    monkeypatch.setattr(
+        "voice_typer.server.hotkey_dispatcher.create_hotkey_backend",
+        MagicMock(return_value=new_backend),
+    )
+
+    dispatcher.restart("<f3>")
+
+    # Exactly one dispatch during the spawn window (via old).
+    assert dispatcher._app.toggle_dictation.call_count == 1
+    # Swap happened exactly once; old stopped last.
+    assert dispatcher._callback_generation == 1
+    old_backend.stop.assert_called_once()
+    assert dispatcher._hotkey_backend is new_backend
+
+    # After the swap: old-generation events drop, new ones dispatch.
+    old_callback()
+    assert dispatcher._app.toggle_dictation.call_count == 1
+    callbacks["new"]()
+    assert dispatcher._app.toggle_dictation.call_count == 2
+
+
+def test_old_generation_queued_callback_after_swap_is_dropped(dispatcher: HotkeyDispatcher, monkeypatch):
+    """A late line arriving on the old backend after the swap invokes
+    the old-generation callback, which must no-op."""
+    from voice_typer.server.keyboard_ownership import keyboard_ownership
+
+    keyboard_ownership().set_owner("normal", reason="test")
+    callbacks: dict[str, object] = {}
+    old_backend = _capturing_backend(callbacks, "old")
+    _register_old(dispatcher, monkeypatch, old_backend)
+    old_callback = callbacks["old"]
+
+    new_backend = _capturing_backend(callbacks, "new")
+    monkeypatch.setattr(
+        "voice_typer.server.hotkey_dispatcher.create_hotkey_backend",
+        MagicMock(return_value=new_backend),
+    )
+
+    dispatcher.restart("<f3>")
+
+    dispatcher._app.toggle_dictation.reset_mock()
+    old_callback()
+    old_callback()
+    dispatcher._app.toggle_dictation.assert_not_called()
+    # The aux matchers were pulled off the old shared native at swap.
+    old_backend._native.remove_extra_matcher.assert_any_call("esc")
+    old_backend._native.remove_extra_matcher.assert_any_call("repaste")
+
+
+def test_spawn_failure_leaves_old_backend_dispatching(dispatcher: HotkeyDispatcher, monkeypatch):
+    """If the new backend cannot spawn, no swap happens: the old
+    backend is untouched (never stopped) and keeps dispatching."""
+    from voice_typer.server.keyboard_ownership import keyboard_ownership
+
+    keyboard_ownership().set_owner("normal", reason="test")
+    callbacks: dict[str, object] = {}
+    old_backend = _capturing_backend(callbacks, "old")
+    _register_old(dispatcher, monkeypatch, old_backend)
+    old_callback = callbacks["old"]
+
+    factory = MagicMock(side_effect=RuntimeError("binary missing"))
+    monkeypatch.setattr("voice_typer.server.hotkey_dispatcher.create_hotkey_backend", factory)
+
+    dispatcher.restart("<f9>")
+
+    old_backend.stop.assert_not_called()
+    assert dispatcher._hotkey_backend is old_backend
+    assert dispatcher._callback_generation == 0
+    assert dispatcher._app.config.hotkey == "<f2>"
+    old_callback()
+    dispatcher._app.toggle_dictation.assert_called_once()
+
+
+def test_restart_same_spec_reuses_pooled_backend_without_bump(dispatcher: HotkeyDispatcher, monkeypatch):
+    """Restarting to the SAME spec hits the pool fast-path and returns
+    the old backend itself: no stop, no generation bump, and its
+    existing callback keeps dispatching."""
+    from voice_typer.server.keyboard_ownership import keyboard_ownership
+
+    keyboard_ownership().set_owner("normal", reason="test")
+    callbacks: dict[str, object] = {}
+    old_backend = _capturing_backend(callbacks, "old")
+    _register_old(dispatcher, monkeypatch, old_backend)
+    old_callback = callbacks["old"]
+
+    dispatcher.restart("<f2>")
+
+    old_backend.stop.assert_not_called()
+    assert dispatcher._hotkey_backend is old_backend
+    assert dispatcher._callback_generation == 0
+    old_callback()
+    dispatcher._app.toggle_dictation.assert_called_once()
