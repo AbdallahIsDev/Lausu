@@ -340,9 +340,16 @@ class _TranscribeStepMixin:
                     # Pass the (possibly clamped) pin like the worker-backed
                     # branch: the proxy backends froze their language at load
                     # time, so without this a mid-cycle pin change never
-                    # reaches the decode. Every generic backend accepts
-                    # **kwargs (WorkerProxyEngine reads ``language``).
-                    _lang = self._decode_language()
+                    # reaches the decode. Forward only where the engine
+                    # accepts it: a strict-signature backend (protocol
+                    # shape in transcription_load) would raise TypeError
+                    # on the kwarg and lose the whole dictation.
+                    _lang_kwargs: dict[str, Any] = {}
+                    if active is not None:
+                        from voice_typer.server.clipboard_target_safety.target_snapshot import accepts_kwarg
+
+                        if accepts_kwarg(active.transcribe_with_fallback, "language"):
+                            _lang_kwargs = {"language": self._decode_language()}
                     # Route through the registry's busy-flag wrapper so
                     registry = self._app.models.registry
                     with registry.busy_context(registry.active_name):
@@ -350,7 +357,7 @@ class _TranscribeStepMixin:
                             self._audio,
                             audio_stats=self._audio_stats,
                             local_engine=None,
-                            language=_lang,
+                            **_lang_kwargs,
                             **_vad_kwargs,
                         )
                         # Capture the engine's compact quality summary (mean /
