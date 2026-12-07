@@ -1,6 +1,7 @@
 # PINNED ACTION VERSIONS — DO NOT DOWNGRADE (verified 2026-07-24):
-#   actions/checkout@v5    — Node 24 runtime (v4 = Node 20, deprecated)
-#   actions/setup-node@v7  — Node 24 runtime (v4 = Node 20, deprecated)
+#   actions/checkout@v5        — Node 24 runtime (v4 = Node 20, deprecated)
+#   actions/setup-node@v7      — Node 24 runtime (v4 = Node 20, deprecated)
+#   actions/upload-artifact@v6 — Node 24 runtime (v4 = Node 20, deprecated)
 
 name: Client CI
 
@@ -79,6 +80,26 @@ jobs:
       - name: Sound cue distinctness check
         run: python ../../scripts/build/generate_beeps.py --check
 
-      # XS-69: run with --coverage so the vitest.config.ts thresholds
+      # XS-69: coverage (istanbul thresholds in vitest.config.ts) gates merges to
+      # main only: PRs run plain vitest so coverage instrumentation does
+      # not slow every review cycle. There is no schedule trigger, so
+      # main pushes are the coverage gate. The junit reporter (built
+      # into Vitest 5, no extra dep) runs on every event and its XML is
+      # uploaded below — per-file durations for future sharding. Local
+      # `npm run test:coverage` is unchanged (no junit there).
       - name: Test (Vitest + coverage)
-        run: npm run test:coverage
+        if: github.event_name == 'push'
+        run: npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=vitest-junit.xml
+
+      - name: Test (Vitest)
+        if: github.event_name == 'pull_request'
+        run: npm run test -- --reporter=default --reporter=junit --outputFile.junit=vitest-junit.xml
+
+      - name: Upload Vitest JUnit results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: vitest-junit
+          path: voice_typer/client/vitest-junit.xml
+          retention-days: 14
+          if-no-files-found: warn
