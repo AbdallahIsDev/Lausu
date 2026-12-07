@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-07T19:54:08Z
+> Generated: 2026-12-07T20:00:55Z
 > Data branch commit: `e8d6ced`
 
 ## Currently failing
@@ -129,6 +129,21 @@
 
 ### 1. CI error collector — failure
 
+- Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. CI error collector — failure
+
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
@@ -142,7 +157,22 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. Build installer — failure
+### 3. CI error collector — failure
+
+- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Security audit · Leg: n/a
+- Step: (job-level failure)
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 4. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -157,7 +187,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. Build installer — failure
+### 5. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -172,7 +202,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. Build installer — failure
+### 6. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -187,7 +217,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 5. Build installer — failure
+### 7. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -202,7 +232,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 8. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -217,7 +247,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
+### 9. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -232,7 +262,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 8. Build installer — failure
+### 10. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -247,7 +277,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 9. Build installer — failure
+### 11. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -262,7 +292,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 10. Build installer — failure
+### 12. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -277,7 +307,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 11. Build installer — failure
+### 13. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -292,7 +322,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 12. Build installer — failure
+### 14. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -307,7 +337,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 13. Build installer — failure
+### 15. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -322,7 +352,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 14. Build installer — failure
+### 16. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -337,7 +367,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 15. Build installer — failure
+### 17. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -352,7 +382,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 16. Build installer — failure
+### 18. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -367,7 +397,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 17. Build installer — failure
+### 19. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -384,4 +414,34 @@
 
 ## Resolved recently
 
-_None._
+### 1. CI error collector — failure
+
+- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+- Fixed by: [47904755640](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904755640) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. CI error collector — failure
+
+- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Security audit · Leg: n/a
+- Step: (job-level failure)
+- Category: other
+- Fixed by: [47904755640](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904755640) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
