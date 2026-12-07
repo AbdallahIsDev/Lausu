@@ -95,16 +95,15 @@ class TestFailedRebindRestoresPreviousSpecRealPath:
         old_backend = MagicMock()
         old_backend.is_alive.return_value = True
         dispatcher._hotkey_backend = old_backend
+        # Production tracks the live backend in the per-spec pool, so the
+        # restore fast-path returns it instead of spawning a second one.
+        dispatcher._shared_backend_pool["<f2>"] = old_backend
 
-        restored_backend = MagicMock()
-        restored_backend.is_alive.return_value = True
         factory_calls: list[str] = []
 
         def _factory(spec, role=None):
             factory_calls.append(spec)
-            if spec == "<f9>":
-                raise RuntimeError("hotkey claimed by another app")
-            return restored_backend
+            raise RuntimeError("hotkey claimed by another app")
 
         monkeypatch.setattr(
             "voice_typer.server.hotkey_dispatcher.create_hotkey_backend",
@@ -118,12 +117,12 @@ class TestFailedRebindRestoresPreviousSpecRealPath:
         resp = server._handle_set_config({"hotkey": "<f9>"}, {})
 
         assert resp["type"] == "ack"
-        # The failing new spec was tried once, then the PREVIOUS spec was
-        # restored (not the new spec again).
-        assert factory_calls == ["<f9>", "<f2>"]
+        # The failing new spec was tried once; the restore brought back
+        # the PREVIOUS spec's pooled backend (not a retry of the new spec).
+        assert factory_calls == ["<f9>"]
         assert fake_app.config.hotkey == "<f2>"
-        assert dispatcher._hotkey_backend is restored_backend
-        old_backend.stop.assert_called_once()
+        assert dispatcher._hotkey_backend is old_backend
+        old_backend.stop.assert_not_called()
 
         published = server._handle_get_config({}, {})
         assert published["data"]["hotkey"] == "<f2>"
