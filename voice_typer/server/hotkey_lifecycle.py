@@ -42,9 +42,10 @@ class HotkeyLifecycleMixin:
 
         def _cancel_ptt_safety_timer(self) -> None: ...
         def _create_and_start_main_backend(self, hotkey_str: str) -> HotkeyBackend: ...
+        def _force_caps_lock_off_for_spec(self, hotkey_spec: str) -> None: ...
         def _untrack_pooled_backend(self, backend: HotkeyBackend | None) -> None: ...
 
-    def restart(self, hotkey: str) -> None:
+    def restart(self, hotkey: str, previous_hotkey: str | None = None) -> None:
         """Re-register the global hotkey after settings change.
 
         validate hotkey before mutating config.
@@ -100,8 +101,11 @@ class HotkeyLifecycleMixin:
                 ptt_fallback,
             )
             hotkey = ptt_fallback
-        # capture the OLD hotkey spec BEFORE mutating
-        old_hotkey_str = app.config.hotkey
+        # The OLD hotkey spec: the caller captured it before Config was
+        # mutated (the set_config path setattr's the new spec before side
+        # effects run, so ``app.config.hotkey`` here may already be new).
+        # Direct callers pass nothing and get the still-current spec.
+        old_hotkey_str = previous_hotkey if previous_hotkey is not None else app.config.hotkey
         old_backend = self._hotkey_backend
 
         app.config.hotkey = hotkey
@@ -114,6 +118,16 @@ class HotkeyLifecycleMixin:
 
         # stop the OLD backend BEFORE calling register()
         if old_backend is not None:
+            # A push-to-talk recording in flight stops NOW via the old
+            # backend's release wiring; stopping the backend alone would
+            # strand it until the 60s safety timer fired.
+            release_callback = getattr(old_backend, "_on_release_callback", None)
+            recorder = getattr(app, "recorder", None)
+            if recorder is not None and getattr(recorder, "recording", False) and callable(release_callback):
+                try:
+                    release_callback()
+                except Exception:
+                    log.exception("[HOTKEY] PTT release stop on rebind raised")
             # Untrack from the per-spec pool BEFORE stopping so the
             self._untrack_pooled_backend(old_backend)
             try:
@@ -121,6 +135,11 @@ class HotkeyLifecycleMixin:
             except Exception:
                 log.exception("[HOTKEY] Failed to stop previous backend before restart")
             self._hotkey_backend = None
+
+        # Rebinding AWAY from Caps Lock: no listener remains to clear a
+        # leftover OS Caps Lock ON state, and nothing else will.
+        if "caps_lock" in (old_hotkey_str or "").lower():
+            self._force_caps_lock_off_for_spec(old_hotkey_str)
 
         # ``register()`` ALSO calls ``register_esc()`` +
         try:

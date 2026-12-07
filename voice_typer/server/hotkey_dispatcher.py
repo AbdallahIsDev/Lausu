@@ -184,6 +184,8 @@ class HotkeyDispatcher(
         self._esc_pending_capture_exit_event: threading.Event = threading.Event()
         # PTT safety timer. None when not armed (toggle mode,
         self._ptt_safety_timer: threading.Timer | None = None
+        # Cycle identity the armed PTT safety timer is bound to.
+        self._ptt_timer_cycle_token = None
 
     # PTT safety timeout. Push-to-talk starts recording on key-down
     _PTT_SAFETY_TIMEOUT_SECONDS: float = 60.0

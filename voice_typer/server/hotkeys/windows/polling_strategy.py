@@ -220,6 +220,11 @@ def run_polling_loop(self, callback):
             )
     except Exception:
         was_pressed = False
+    # Release fires only for a press this loop observed (ll_hook parity:
+    # ``_ll_armed`` starts False), so a key held at spawn cannot fire its
+    # release even though ``was_pressed`` is seeded True to suppress the
+    # keydown.
+    press_armed = False
     log.info("[HOTKEY] Polling loop started for VK=0x%X modifiers=0x%X", vk, self._modifiers)
     # Pre-fix this ran ``import win32gui`` on every 8ms iteration,
     _pump_messages = None
@@ -256,6 +261,7 @@ def run_polling_loop(self, callback):
             # syscalls per 8ms iteration.
             if self._is_ime_composing_throttled():
                 was_pressed = False
+                press_armed = False
                 if _pump_messages is not None:
                     with contextlib.suppress(Exception):
                         _pump_messages()
@@ -277,6 +283,7 @@ def run_polling_loop(self, callback):
             toggle_on_keyup = getattr(self, "_toggle_on_keyup", False)
             if is_pressed and not was_pressed:
                 log.info("[HOTKEY FIRED] GetAsyncKeyState detected key-down")
+                press_armed = True
                 if is_caps_lock_hotkey:
                     self._suppress_caps_lock_toggle()
                 if is_ptt or not toggle_on_keyup:
@@ -285,7 +292,7 @@ def run_polling_loop(self, callback):
                     except Exception:
                         log.exception("[HOTKEY] Callback raised in polling loop; hotkey still armed for next press")
             if not is_pressed and was_pressed:
-                if is_ptt:
+                if press_armed and is_ptt:
                     log.info("[HOTKEY] Key released (PTT on_release)")
                     # pyrefly not-callable, ``_on_release_callback``
                     if self._on_release_callback is not None:
@@ -293,12 +300,13 @@ def run_polling_loop(self, callback):
                             self._on_release_callback()
                         except Exception:
                             log.exception("[HOTKEY] on_release callback raised in polling loop")
-                elif toggle_on_keyup:
+                elif press_armed and toggle_on_keyup:
                     log.info("[HOTKEY FIRED] GetAsyncKeyState detected key-up (toggle)")
                     try:
                         callback()
                     except Exception:
                         log.exception("[HOTKEY] Callback raised in polling loop; hotkey still armed for next press")
+                press_armed = False
             was_pressed = is_pressed
             if _pump_messages is not None:
                 with contextlib.suppress(Exception):
@@ -349,9 +357,12 @@ def run_modifier_only_polling_loop(self, callback):
     )
 
     # Per-press-cycle state flags (described in the docstring above).
-    modifier_was_pressed = False
+    # Seed from live state like the main loop: a modifier held at spawn is
+    # already "pressed" but never armed, so its release cannot fire.
+    modifier_was_pressed = bool(modifier_vks) and all(self._key_pressed(vk) for vk in modifier_vks)
     other_key_pressed = False
     press_fired = False
+    press_armed = False
 
     # PTT mode is detected by the presence of an on_release callback.
     is_ptt = self._on_release_callback is not None
@@ -371,6 +382,7 @@ def run_modifier_only_polling_loop(self, callback):
                 modifier_was_pressed = False
                 other_key_pressed = False
                 press_fired = False
+                press_armed = False
                 self._kernel32.Sleep(50)
                 continue
 
@@ -381,6 +393,7 @@ def run_modifier_only_polling_loop(self, callback):
                 modifier_was_pressed = True
                 other_key_pressed = False
                 press_fired = False
+                press_armed = True
                 # NOTIFICATION (b): press-and-hold must
                 if is_ptt:
                     # PTT mode: fire the press callback immediately IF
@@ -440,8 +453,9 @@ def run_modifier_only_polling_loop(self, callback):
                             except Exception:
                                 log.exception("[HOTKEY] on_release raised in modifier-only polling loop")
                     else:
-                        # Toggle mode: fire the press callback
-                        if not self._other_modifiers_pressed():
+                        # Toggle mode: fire the press callback (armed only:
+                        # a modifier held at spawn never armed, never fires)
+                        if press_armed and not self._other_modifiers_pressed():
                             log.info(
                                 "[HOTKEY FIRED] Modifier-only press-and-release alone (toggle, mods=0x%X)",
                                 self._modifiers,
@@ -477,6 +491,7 @@ def run_modifier_only_polling_loop(self, callback):
                 modifier_was_pressed = False
                 other_key_pressed = False
                 press_fired = False
+                press_armed = False
 
             # 8ms sleep (~125 Hz) with timeBeginPeriod(8) ensures
 

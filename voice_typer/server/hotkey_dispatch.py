@@ -57,6 +57,7 @@ class HotkeyDispatchMixin:
     if TYPE_CHECKING:
 
         def _shared_native(self) -> Any: ...
+        def _bind_ptt_safety_timer_to_current_cycle(self) -> None: ...
         def _start_ptt_safety_timer(self) -> None: ...
         def _cancel_ptt_safety_timer(self) -> None: ...
 
@@ -92,7 +93,12 @@ class HotkeyDispatchMixin:
             from voice_typer.server import dictation_origin
 
             with dictation_origin.user_action("hotkey"):
-                self._app.toggle_dictation()
+                try:
+                    self._app.toggle_dictation()
+                finally:
+                    # The press just started its cycle (the timer was armed
+                    # before it): bind the timer to that cycle, not the last.
+                    self._bind_ptt_safety_timer_to_current_cycle()
 
         return _dictation_callback
 
@@ -116,7 +122,16 @@ class HotkeyDispatchMixin:
             hotkey = str(getattr(self._app.config, "hotkey", "") or "")
         except Exception:
             return
-        if "caps_lock" not in hotkey.lower():
+        self._force_caps_lock_off_for_spec(hotkey)
+
+    def _force_caps_lock_off_for_spec(self, hotkey_spec: str) -> None:
+        """Clear a leftover Caps Lock ON state for an explicit spec.
+
+        Shared by the pre-dictation clear (current spec) and the rebind
+        clear (previous spec, after the old backend stopped so no hook can
+        swallow the synthetic toggle).
+        """
+        if "caps_lock" not in (hotkey_spec or "").lower():
             return
         try:
             import ctypes

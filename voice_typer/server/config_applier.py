@@ -136,7 +136,9 @@ class ConfigApplier:
             _FilterChainHandler(),
         ]
 
-    def apply_config_side_effects(self, updates: dict) -> SideEffectStatus:
+    def apply_config_side_effects(
+        self, updates: dict, previous_values: dict | None = None
+    ) -> SideEffectStatus:
         """defensive net for handler bugs (``applies()`` raising, etc.)
         Side-effect status dict with the shape::
         """
@@ -154,6 +156,7 @@ class ConfigApplier:
             config=config,
             updates=updates,
             status=side_effect_status,
+            previous_values=dict(previous_values) if previous_values else {},
         )
 
         for handler in self._side_effect_handlers:
@@ -346,7 +349,8 @@ class ConfigApplier:
             set_keys = self._setattr_updates(app, updates)
             self._maybe_invalidate_llm_polisher(app, updates)
             # Apply side effects inside the lock so Config mutations
-            side_effect_status = self.apply_config_side_effects(updates)
+            previous_values = {k: v for k, v in set_keys if v is not _MISSING}
+            side_effect_status = self.apply_config_side_effects(updates, previous_values)
             # ``save_strict`` raises RuntimeError if ``save()`` returned
             self._save_updates_strict(app, updates, set_keys)
             self._maybe_refresh_clipboard(app, updates)

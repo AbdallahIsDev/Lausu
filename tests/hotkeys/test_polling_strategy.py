@@ -292,6 +292,85 @@ class TestPressHoldReleaseNoRepeat:
             thread.join(timeout=2.0)
 
 
+class TestKeyHeldAtSpawn:
+    """A key already held when the polling loop spawns must not fire on its
+    release (``ll_hook_strategy`` parity: disarmed until an in-loop press)."""
+
+    @staticmethod
+    def _held_state_backend(mock_windll, **kwargs):
+        backend = _make_backend(mock_windll, _vk=0x71, _modifiers=0, **kwargs)
+        state = {"value": 1}  # held from before spawn
+        reads: list[int] = []
+
+        def fake_get_async_key_state(vk):
+            if vk != 0x71:
+                return 0
+            value = 0x8000 if state["value"] == 1 else 0
+            reads.append(value)
+            return value
+
+        mock_windll.user32.GetAsyncKeyState.side_effect = fake_get_async_key_state
+        return backend, state, reads
+
+    def test_spawn_held_key_release_does_not_fire_toggle(self, mock_windll):
+        backend, state, reads = self._held_state_backend(mock_windll, _toggle_on_keyup=True)
+        callback = MagicMock()
+        thread = _run_in_thread_and_join(backend._run_polling_loop, args=(callback,))
+        try:
+            # Loop is running and sees the key held; nothing fired yet.
+            _wait_until(lambda: len([r for r in reads if r]) >= 2, timeout=2.0, msg="loop never saw held key")
+            assert callback.call_count == 0
+            state["value"] = 0  # release the spawn-held key
+            # Two post-release reads prove the release transition ran.
+            _wait_until(
+                lambda: len([r for r in reads if not r]) >= 2,
+                timeout=2.0,
+                msg="loop never processed the release",
+            )
+            assert callback.call_count == 0, "release of a spawn-held key fired the toggle"
+            # A real press+release afterwards still fires exactly once.
+            state["value"] = 1
+            held_before_press = len([r for r in reads if r])
+            _wait_until(
+                lambda: len([r for r in reads if r]) >= held_before_press + 2,
+                timeout=2.0,
+                msg="loop missed the real press",
+            )
+            state["value"] = 0
+            _wait_until(lambda: callback.call_count >= 1, timeout=2.0, msg="real toggle-on-release did not fire")
+            assert callback.call_count == 1
+        finally:
+            backend._stop_event.set()
+            thread.join(timeout=2.0)
+
+    def test_spawn_held_key_release_does_not_fire_ptt_on_release(self, mock_windll):
+        backend, state, reads = self._held_state_backend(mock_windll)
+        release_callback = MagicMock()
+        backend._on_release_callback = release_callback
+        callback = MagicMock()
+        thread = _run_in_thread_and_join(backend._run_polling_loop, args=(callback,))
+        try:
+            _wait_until(lambda: len([r for r in reads if r]) >= 2, timeout=2.0, msg="loop never saw held key")
+            state["value"] = 0
+            _wait_until(
+                lambda: len([r for r in reads if not r]) >= 2,
+                timeout=2.0,
+                msg="loop never processed the release",
+            )
+            assert release_callback.call_count == 0, "release of a spawn-held key fired PTT on_release"
+            assert callback.call_count == 0
+            # A real press+release afterwards still drives PTT both ways.
+            state["value"] = 1
+            _wait_until(lambda: callback.call_count >= 1, timeout=2.0, msg="real PTT press did not fire")
+            state["value"] = 0
+            _wait_until(lambda: release_callback.call_count >= 1, timeout=2.0, msg="real PTT release did not fire")
+            assert callback.call_count == 1
+            assert release_callback.call_count == 1
+        finally:
+            backend._stop_event.set()
+            thread.join(timeout=2.0)
+
+
 class TestImeCompositionSuppression:
     """When IME composition is active, the polling loop must skip"""
 

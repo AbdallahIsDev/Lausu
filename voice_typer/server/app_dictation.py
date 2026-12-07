@@ -73,10 +73,25 @@ class AppDictation:
             return None
         return delegate._finalize_audio_quality_report(audio)
 
+    def _cancel_ptt_safety_timer(self) -> None:
+        """Disarm the hotkey PTT safety timer on any dictation stop/cancel.
+
+        The timer guards one push-to-talk cycle; a stop that does not come
+        through the PTT key-up (bubble, tray, ESC) must still disarm it so
+        a stale timer cannot stop a later recording.
+        """
+        cancel = getattr(getattr(self, "hotkeys", None), "_cancel_ptt_safety_timer", None)
+        if callable(cancel):
+            try:
+                cancel()
+            except Exception:
+                log.debug("[APP] PTT safety timer cancel failed (non-fatal)", exc_info=True)
+
     def _stop_dictation(self):
         """this method is now a thin delegate to
         duplicate of ``RecordingController.stop()`` that was missing
         """
+        self._cancel_ptt_safety_timer()
         self.recording.stop()
 
     def _cancel_streaming_session(self):
@@ -123,6 +138,9 @@ class AppDictation:
                 return
         except Exception:  # pragma: no cover - defensive
             log.debug("[CANCEL] keyboard ownership check failed", exc_info=True)
+        # Not capture-paused (that path returned above): this cancel is
+        # real, so the PTT safety timer goes with it.
+        self._cancel_ptt_safety_timer()
         self.recording.cancel()
 
     def _on_volume_crash_restore(self, state) -> None:
