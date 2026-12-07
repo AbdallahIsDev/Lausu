@@ -47,6 +47,7 @@ INERT_REASONS = frozenset(
         "runtime_not_ready",
         "failed",
         "cancelled",
+        "config_changed",
     }
 )
 
@@ -137,11 +138,13 @@ def start_for_dictation(app: Any) -> IncrementalTranslationEngine | None:
                 return 0.0
             return float(estimate_tokens(chunk)) / float(rate)
 
+        glossary = str(getattr(config, "translation_glossary", "") or "")
+        runtime_key = _runtime_key(config)
         engine = IncrementalTranslationEngine(
             translate_fn=_translate_chunk,
             target=target,
-            runtime_key=_runtime_key(config),
-            glossary=str(getattr(config, "translation_glossary", "") or ""),
+            runtime_key=runtime_key,
+            glossary=glossary,
             stability_s=stability,
             remaining_s_fn=_remaining_s,
             path=provider,
@@ -152,7 +155,13 @@ def start_for_dictation(app: Any) -> IncrementalTranslationEngine | None:
         # change, same shared loader).
         _lifecycle.kick_translation_load(config)
         setattr(app, ENGINE_ATTR, engine)
-        setattr(app, _STATE_ATTR, {"target": target, "provider": provider})
+        # Start-captured spec: finish compares the live config against these
+        # so a mid-cycle switch drops the prefix instead of splicing it.
+        setattr(
+            app,
+            _STATE_ATTR,
+            {"target": target, "provider": provider, "glossary": glossary, "runtime_key": runtime_key},
+        )
         return engine
     except Exception:
         log.debug("[TRANSLATE] incremental start failed; continuing without it", exc_info=True)
@@ -172,6 +181,40 @@ def note_snapshot(app: Any, text: str) -> None:
         log.debug("[TRANSLATE] incremental observe failed", exc_info=True)
 
 
+def _stale_reason(app: Any, engine: IncrementalTranslationEngine) -> str | None:
+    """Why the prefix captured at start no longer matches the live config.
+
+    A mid-cycle switch of target language, glossary or translation model
+    changes what the tail would be translated with, so reusing the prefix
+    (built under the old spec) would splice two translators into one
+    dictation. Turning the incremental setting off mid-cycle likewise drops
+    the prefix; the ordinary whole-text path then applies the live config.
+    Manual engines without a captured state fall back to the engine's own
+    target/glossary and skip the runtime check.
+    """
+    config = getattr(app, "config", None)
+    if config is None:
+        return None
+    if not bool(getattr(config, "incremental_translation_enabled", False)):
+        return "setting_off"
+    state = getattr(app, _STATE_ATTR, None)
+    state = state if isinstance(state, dict) else {}
+    captured_target = state.get("target", getattr(engine, "_target", None))
+    if captured_target is not None and str(
+        getattr(config, "translation_target_language", "") or ""
+    ) != str(captured_target):
+        return "config_changed"
+    captured_glossary = state.get("glossary", getattr(engine, "_glossary", None))
+    if captured_glossary is not None and str(getattr(config, "translation_glossary", "") or "") != str(
+        captured_glossary
+    ):
+        return "config_changed"
+    captured_runtime = state.get("runtime_key")
+    if captured_runtime is not None and _runtime_key(config) != str(captured_runtime):
+        return "config_changed"
+    return None
+
+
 def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
     """Reconcile against the authoritative final text and clear the handle."""
     # Annotated: getattr returns Any, and an untyped local would make the
@@ -181,6 +224,15 @@ def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
         log_inert_stop(app)
         return None
     try:
+        stale = _stale_reason(app, engine)
+        if stale is not None:
+            try:
+                engine.cancel()
+                engine.log_summary()
+            except Exception:
+                log.debug("[TRANSLATE] incremental stale-prefix drop failed", exc_info=True)
+            log_inert_stop(app, stale)
+            return None
         result = engine.finalize(final_text)
         engine.log_summary()
         if result is None:
