@@ -1,7 +1,8 @@
 // Fix 14: localized step title for the sr-only <h1>.
 // 4-step essentials flow (2026-09-14): Welcome → Consent → Model →
-// Hotkey. The Microphone / Permissions / Done steps were removed; the
-// final Hotkey step's Continue acts as Finish (apply + complete).
+// Hotkey. Reordered 2026-12-06: Welcome → Consent → Hotkey → Model.
+// The Microphone / Permissions / Done steps were removed; the final
+// Model step's Continue acts as Finish (apply + complete).
 export const STEP_TITLE_KEY: Record<string, string> = {
 	Welcome: "onboarding.welcomeTitle",
 	Consent: "onboarding.consentTitle",
@@ -12,7 +13,7 @@ export const STEP_TITLE_KEY: Record<string, string> = {
 // The final wizard step. Its primary button reads "Get started" and
 // its click runs the apply flow (onboarding_apply) instead of
 // advancing to a removed summary step.
-export const FINAL_STEP_NAME = "Hotkey";
+export const FINAL_STEP_NAME = "Model";
 
 // Fix 17: renderer default must match `OnboardingController.selected_hotkey`
 // The constant itself now lives in `components/hotkey/hotkey-utils.ts`

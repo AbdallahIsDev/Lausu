@@ -2,7 +2,6 @@
 	"theme": {
 		"light": "浅色",
 		"dark": "深色",
-		"system": "系统",
 		"switchTitle": "{mode} → {next}",
 		"switchAriaLabel": "当前主题：{mode}。点击切换到 {next}。",
 		"preset": {
@@ -795,17 +794,11 @@
 		"presetCode": "代码",
 		"appLanguage": "应用语言",
 		"appLanguageDescription": "选择 {appName} 的界面语言。",
-		"debugPanel": "调试面板",
-		"debugPanelDescription": "在右下角显示带 UI 变体切换的开发者调试面板。",
 		"transcriptionLanguage": "转写语言",
-		"transcriptionLanguageDescription": "自动检测口语，或选择一种以获得更好的准确度。",
-		"translationEnable": "翻译输出",
-		"translationEnableInfo": "翻译会在你说完话后增加额外时间；在没有显卡的电脑上可能慢得多——我们测量约比其他电脑慢 10 倍，每段大约 10 秒以上——想要最快的听写请将其关闭。",
+		"transcriptionLanguageDescription": "混说多种语言时使用自动检测；如果主要说一种语言，选择该语言可提高准确率。",
 		"translationTarget": "输出语言",
 		"translationTargetInfo": "将文本翻译成该语言。选择“与原语言相同”会保留原文。",
 		"translationSameAsSpoken": "与原语言相同",
-		"translationGpu": "使用 GPU 翻译",
-		"translationGpuInfo": "在显卡上运行翻译。关闭此选项后，翻译将仅使用处理器，在我们的测试中大约慢 10 倍。",
 		"translationGlossary": "术语表",
 		"translationGlossaryInfo": "每行一个术语，格式为 来源 => 译文。产品和界面名称保持原样。",
 		"translationDownload": "下载翻译模型（1.31 GB）",
@@ -882,9 +875,8 @@
 			"title": "外观",
 			"description": "自定义外观: 配色方案、主题预设和文本大小。",
 			"colorScheme": "配色方案",
-			"colorSchemeInfo": "在浅色、深色或跟随系统设置之间切换。",
+			"colorSchemeInfo": "在浅色和深色之间切换。",
 			"colorSchemeAria": "配色方案",
-			"systemDefault": "系统默认",
 			"light": "浅色",
 			"dark": "深色",
 			"themePreset": "主题预设",
@@ -1719,7 +1711,7 @@
 		"applyFailedTitle": "无法完成设置",
 		"applyFailedDescription": "无法应用你的设置。请重试。",
 		"welcomeTitle": "欢迎使用 {appName}",
-		"welcomeDescription": "{appName} 是一款优质的离线语音转文字工具，运行在系统托盘中。按快捷键、说话，您的话语就会以文字形式出现在任何应用中。让我们设置几项内容以开始使用。",
+		"welcomeDescription": "几个简单的选择，然后即可开始。",
 		"consentTitle": "隐私与同意",
 		"consentDescription": "选择您同意的事项。默认全部关闭: 您可以随时在 设置 → 隐私与同意 中更改。",
 		"hotkeyTitle": "选择您的快捷键",
@@ -1770,8 +1762,7 @@
 		"skipConfirm": "跳过设置",
 		"microphoneReady": "找到 {count} 个麦克风。",
 		"microphoneMissing": "未找到麦克风。请检查系统输入设置或打开“设置 → 麦克风”。",
-		"microphoneCheck": "重新检查",
-		"orientation": "只需做几个选择。之后可在“设置”中随时更改。"
+		"microphoneCheck": "重新检查"
 	},
 	"titleBar": {
 		"minimize": "最小化",
@@ -2483,21 +2474,6 @@
 		"errorUnsupported": "此系统无法安装 GPU 支持。",
 		"errorInternal": "GPU 配置过程中出现错误。",
 		"statusDownloading": "正在下载"
-	},
-	"debug": {
-		"title": "调试面板",
-		"statsLayout": "主页布局",
-		"separated": "分离",
-		"joined": "合并",
-		"grouped": "分组卡片",
-		"groupedJoined": "分组联结",
-		"badgeColor": "插件徽章颜色",
-		"red": "红色",
-		"green": "绿色",
-		"primary": "主色",
-		"reset": "恢复默认",
-		"open": "打开调试面板",
-		"close": "收起调试面板"
 	},
 	"dictionarySnippets": {
 		"title": "词典与片段",

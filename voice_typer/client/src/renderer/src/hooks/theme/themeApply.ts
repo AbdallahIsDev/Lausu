@@ -11,13 +11,13 @@ export function applyThemeToDocument(
 	prefersDarkMatches: boolean,
 ): void {
 	let isDark: boolean;
-	if (mode === "dark") {
-		isDark = true;
-	} else if (mode === "light") {
+	if (mode === "light") {
 		isDark = false;
 	} else {
-		isDark = prefersDarkMatches;
+		// Dark, plus any legacy/unknown value: dark is the fallback.
+		isDark = true;
 	}
+	void prefersDarkMatches;
 	document.documentElement.classList.toggle("dark", isDark);
 
 	applyThemeVars(

@@ -18,6 +18,7 @@ import { CollectionBulkBar } from "@/components/common/CollectionBulkBar";
 import { CollectionListHeader } from "@/components/common/CollectionListHeader";
 import { CollectionToolbar } from "@/components/common/CollectionToolbar";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { DividedCard } from "@/components/common/DividedCard";
 import PageHeading from "@/components/common/PageHeading";
 import { ShowMoreButton } from "@/components/common/ShowMoreButton";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -253,7 +254,7 @@ export default function TemplatesPage({
 												secondaryColumnKey="templates.columnOutput"
 												actionsColumnKey="templates.columnActions"
 											/>
-											<div className="divide-y divide-border/8">
+											<DividedCard variant="plain">
 												{loaded.filteredSortedTemplates
 													.slice(0, displayCount)
 													.map((row) => (
@@ -266,7 +267,7 @@ export default function TemplatesPage({
 															onDelete={instantDeleteTemplate}
 														/>
 													))}
-											</div>
+											</DividedCard>
 										</div>
 										{loaded.filteredSortedTemplates.length > displayCount && (
 											<ShowMoreButton

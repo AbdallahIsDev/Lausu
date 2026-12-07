@@ -77,7 +77,7 @@ afterEach(() => {
 async function renderProbe() {
 	const { useTheme } = await import("@/hooks/useTheme");
 	const captures: {
-		handleThemeChange: (mode: "light" | "dark" | "system") => Promise<void>;
+		handleThemeChange: (mode: "light" | "dark") => Promise<void>;
 	} = {
 		handleThemeChange: () => Promise.resolve(),
 	};
@@ -100,6 +100,7 @@ describe("useTheme, flushPendingThemeSave rejection handling", () => {
 		// second call is the flush-time `set_config` (rejects).
 		callMock
 			.mockResolvedValueOnce({}) // get_config on mount
+			.mockResolvedValueOnce({}) // theme-mode writeback set_config on mount
 			.mockRejectedValueOnce(new Error("backend down")); // set_config on flush
 
 		const { captures, unmount } = await renderProbe();
@@ -151,6 +152,7 @@ describe("useTheme, flushPendingThemeSave rejection handling", () => {
 
 		callMock
 			.mockResolvedValueOnce({}) // get_config on mount
+			.mockResolvedValueOnce({}) // theme-mode writeback set_config on mount
 			.mockRejectedValueOnce(new Error("backend down")); // set_config on flush
 
 		// Silence the expected console.warn so the test output stays clean.

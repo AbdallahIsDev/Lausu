@@ -111,9 +111,7 @@ describe("appStore", () => {
 		});
 
 		it("mergeConfig preserves existing keys not in the update", () => {
-			useAppStore
-				.getState()
-				.setConfig({ hotkey: "<f2>", theme_mode: "system" });
+			useAppStore.getState().setConfig({ hotkey: "<f2>", theme_mode: "dark" });
 			useAppStore.getState().mergeConfig({ theme_mode: "dark" });
 			expect(useAppStore.getState().config).toEqual({
 				hotkey: "<f2>",

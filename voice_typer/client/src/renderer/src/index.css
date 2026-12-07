@@ -367,6 +367,11 @@
 
 	html {
 		@apply font-sans;
+		/* Grayscale antialiasing only: subpixel (LCD/ClearType) smoothing
+		   paints red/blue fringes on glyph edges, worst for light text on
+		   dark surfaces. The packaged Windows app also passes
+		   --disable-lcd-text (tauri.conf.json) for the same effect. */
+		-webkit-font-smoothing: antialiased;
 		/* Window corner radius is owned by the Tauri shell, not the DOM. */
 	}
 
@@ -391,11 +396,11 @@
 	   Full circles and pills explicitly keep their circular caps. */
 	@supports (corner-shape: squircle) {
 		:root {
-			/* 26px. DESIGN-SYSTEM.md §8 documents this value and
+			/* 20px. DESIGN-SYSTEM.md §8 documents this value and
 			   design-system.html mirrors it; `index-css-corner-shape.test.ts`
 			   pins it. Do not edit this in isolation. */
 			/* biome-ignore lint/complexity/noImportantStyles: pinned squircle radius contract (C-DESIGN-5); !important must outrank utility radius declarations. */
-			--radius: 1.625rem !important;
+			--radius: 1.25rem !important;
 		}
 
 		:where(

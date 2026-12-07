@@ -13,13 +13,14 @@
  *
  * The radius VALUE is not duplicated here: `--border-radius` is fed from
  * `--radius-lg` → `--radius`, so the toast follows the token in both
- * branches (1.625rem with native support, 0.625rem without).
+ * branches (1.25rem with native support, 0.625rem without).
  *
  * jsdom has no CSS engine, so `@supports` / `corner-shape` cannot be
  * evaluated — the class↔gate link is asserted as a source shape. The class
  * actually landing on the rendered toast IS observable, and is asserted
  * against real sonner (not the mocked wrapper used by sonner.test.tsx).
  */
+
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, render, waitFor } from "@testing-library/react";

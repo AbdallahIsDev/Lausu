@@ -1,8 +1,9 @@
 // src/renderer/src/components/common/SettingRow.tsx
 
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import { InfoTooltip } from "@/components/feedback/InfoTooltip";
 import { cn } from "@/lib/utils";
+import { DividedCardContext } from "./DividedCard";
 
 interface SettingRowProps {
 	label: string;
@@ -21,6 +22,9 @@ export function SettingRow({
 	align = "center",
 	htmlFor,
 }: SettingRowProps) {
+	// Inside a DividedCard the container owns horizontal padding
+	// (see DividedCardContext); standalone rows keep px-4.
+	const divided = useContext(DividedCardContext);
 	// useId() generates a stable id we put on the visible label
 	// element. Children can grab it via aria-labelledby if they want
 	// to point at the visible label text without duplicating the string.
@@ -87,7 +91,8 @@ export function SettingRow({
 	return (
 		<div
 			className={cn(
-				"flex items-start justify-between gap-6 px-4 py-2.5",
+				"flex items-start justify-between gap-6 py-2.5",
+				divided ? "px-0" : "px-4",
 				align === "center" && "items-center",
 			)}
 		>

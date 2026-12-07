@@ -1,6 +1,7 @@
 import { logIpcFailure } from "@/hooks/connectionStatus";
 import { setSoundFeedbackEnabled } from "@/lib/sound-manager";
 import {
+	detectInitialThemeMode,
 	LS_CUSTOM_THEME,
 	LS_TEXT_SIZE,
 	LS_THEME_MODE,
@@ -37,10 +38,34 @@ export function reloadThemeFromConfig(): Promise<void> {
 			// keys).  Without this, a stale localStorage value
 			// could flash on every launch until the user
 			// manually changes the theme.
+			//
+			// Mode normalization (no live "system" mode remains): when
+			// BOTH sides carry an explicit light/dark the backend wins;
+			// with no explicit local choice (absent or legacy "system")
+			// the OS scheme resolves once and is written back so the
+			// backend converges on an explicit mode.
+			let rawLs: string | null = null;
 			try {
-				if (cfg?.theme_mode) {
-					localStorage.setItem(LS_THEME_MODE, cfg.theme_mode);
-					useThemeStore.getState().setThemeModeState(cfg.theme_mode);
+				rawLs = localStorage.getItem(LS_THEME_MODE);
+			} catch {
+				rawLs = null;
+			}
+			const rawExplicit = rawLs === "light" || rawLs === "dark" ? rawLs : null;
+			const cfgExplicit =
+				cfg?.theme_mode === "light" || cfg?.theme_mode === "dark"
+					? cfg.theme_mode
+					: null;
+			const normalizedMode =
+				rawExplicit && cfgExplicit
+					? cfgExplicit
+					: (rawExplicit ?? detectInitialThemeMode());
+			try {
+				localStorage.setItem(LS_THEME_MODE, normalizedMode);
+				useThemeStore.getState().setThemeModeState(normalizedMode);
+				if (cfgExplicit !== normalizedMode) {
+					void activeCall("set_config", {
+						theme_mode: normalizedMode,
+					}).catch(() => {});
 				}
 				if (cfg?.theme_preset) {
 					localStorage.setItem(LS_THEME_PRESET, cfg.theme_preset);
@@ -67,8 +92,7 @@ export function reloadThemeFromConfig(): Promise<void> {
 				// State setters below still fire so the UI
 				// reflects the backend values for this session.
 				console.warn("[renderer:useTheme] localStorage cache write failed:", e);
-				if (cfg?.theme_mode)
-					useThemeStore.getState().setThemeModeState(cfg.theme_mode);
+				useThemeStore.getState().setThemeModeState(normalizedMode);
 				if (cfg?.theme_preset)
 					useThemeStore.getState().setThemePresetState(cfg.theme_preset);
 				if (cfg?.custom_theme)
@@ -138,7 +162,11 @@ export function handleConfigChanged(
 		store.setTextSizeState(data.text_size);
 	}
 	if (typeof data.theme_mode === "string") {
-		store.setThemeModeState(data.theme_mode as LausuConfig["theme_mode"]);
+		store.setThemeModeState(
+			data.theme_mode === "light" || data.theme_mode === "dark"
+				? data.theme_mode
+				: detectInitialThemeMode(),
+		);
 	}
 	if (typeof data.theme_preset === "string") {
 		store.setThemePresetState(data.theme_preset as LausuConfig["theme_preset"]);

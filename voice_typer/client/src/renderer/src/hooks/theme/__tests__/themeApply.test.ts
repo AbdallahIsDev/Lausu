@@ -36,11 +36,11 @@ describe("themeApply, applyThemeToDocument", () => {
 		expect(document.documentElement.classList.contains("dark")).toBe(false);
 	});
 
-	it("resolves mode 'system' from the caller-supplied system preference", () => {
+	it("falls back to dark for unknown/legacy modes", () => {
 		applyThemeToDocument("system", "default", null, true);
 		expect(document.documentElement.classList.contains("dark")).toBe(true);
 		applyThemeToDocument("system", "default", null, false);
-		expect(document.documentElement.classList.contains("dark")).toBe(false);
+		expect(document.documentElement.classList.contains("dark")).toBe(true);
 	});
 
 	it("passes null custom vars for non-custom presets", () => {

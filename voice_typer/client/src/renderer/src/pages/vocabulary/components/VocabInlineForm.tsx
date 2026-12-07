@@ -14,7 +14,9 @@
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useContext } from "react";
 
+import { DividedCardContext } from "@/components/common/DividedCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t } from "@/i18n/i18n";
@@ -51,11 +53,15 @@ export function VocabInlineForm({
 	submitIcon = Add01Icon,
 	withBottomBorder = true,
 }: VocabInlineFormProps) {
+	// The in-list edit row sits inside the list's DividedCard, which
+	// owns the horizontal inset; the standalone quick-add keeps px-3.5.
+	const divided = useContext(DividedCardContext);
 	return (
 		<div
 			data-testid={testId}
 			className={cn(
-				"grid grid-cols-1 gap-2 bg-surface-subtle px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-center",
+				"grid grid-cols-1 gap-2 bg-surface-subtle py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] sm:items-center",
+				divided ? "px-0" : "px-3.5",
 				// Standalone quick-add row (above the table): full card
 				// treatment, same border, radius, and surface as the
 				// table container so the form reads as part of the same

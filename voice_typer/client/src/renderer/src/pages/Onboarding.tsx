@@ -8,12 +8,13 @@
 //   - onboarding/components/<Step>         → step renderers
 //   - onboarding/lib/{types,constants}.ts  → shared contracts
 // 2026-09-14 onboarding overhaul (user decisions):
-//   - 4-step essentials flow: Welcome → Consent → Model → Hotkey.
+//   - 4-step essentials flow: Welcome → Consent → Hotkey → Model.
 //     The Microphone step (System Default until changed in Settings →
 //     Microphone), the OS-permissions step (keyboard monitoring is
 //     standard app behavior, not a consent gate) and the "You are all
 //     set" summary step were removed.
-//   - Skip was removed in ONB-3 and is now back as a CONFIRMED action:
+//   - Skip was removed in ONB-3 and is now back as a CONFIRMED action
+//     (dev builds only — production users always finish the wizard):
 //     `onboarding_skip` is the backend's second valid completion path, so
 //     a user can finish with defaults without half-applying a step. Init
 //     failures still use the shared themed failure screen.
@@ -37,6 +38,7 @@ import { LevelBar } from "@/components/feedback/LevelBar";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { formatHotkey } from "@/components/hotkey/hotkey-format";
 import { Button } from "@/components/ui/button";
+import { registerNavInterceptors } from "@/hooks/useNavigation";
 import { t } from "@/i18n/i18n";
 import ConsentStep from "./onboarding/components/ConsentStep";
 import HotkeyStep from "./onboarding/components/HotkeyStep";
@@ -85,8 +87,10 @@ export default function OnboardingPage({
 		downloadFailed,
 		handleDownload,
 		modelStatus,
-		microphoneCount,
-		checkMicrophones,
+		transcriptionLanguage,
+		setTranscriptionLanguage,
+		outputLanguage,
+		setOutputLanguage,
 		handleSkip,
 		cloudProvider,
 		setCloudProvider,
@@ -113,6 +117,31 @@ export default function OnboardingPage({
 			initErrorRef.current.focus();
 		}
 	}, [initError]);
+
+	// Title-bar / mouse back-forward belong to the wizard while it is
+	// mounted: back steps the wizard (from step 2 on) instead of
+	// exiting to the previous page; on step 1 it falls through to
+	// route history. Forward is swallowed (no wizard redo; route
+	// forward must not skip steps). Mid-submit both are swallowed.
+	useEffect(() => {
+		if (!step) return;
+		const stepIndex = step.step;
+		return registerNavInterceptors({
+			back: () => {
+				if (submitting) return true;
+				if (stepIndex > 0) {
+					void handlePrev();
+					return true;
+				}
+				return false;
+			},
+			forward: () => true,
+		});
+	}, [step, submitting, handlePrev]);
+
+	// Skip-setup is a developer affordance (complete with defaults
+	// while developing); production users finish the wizard properly.
+	const isDev = import.meta.env.DEV;
 
 	// ── Render: loading ────────────────────────────────────────────
 	if (loading) {
@@ -212,12 +241,12 @@ export default function OnboardingPage({
 	// Localized sr-only h1 + aria-live step announcements.
 	const srTitleKey =
 		STEP_TITLE_KEY[step.step_name] ?? "onboarding.welcomeTitle";
-	// Subtle "Default: <hotkey>" hint on the final step so users know
+	// Subtle "Default: <hotkey>" hint on the hotkey step so users know
 	// they're accepting the default hotkey if they don't change the
 	// Select (suppressed once they pick a different one). Rendered via
 	// the canonical formatter so the label is localized ("Caps Lock").
 	const showDefaultHotkeyHint =
-		isFinalStep && selectedHotkey === HOTKEY_DEFAULT;
+		step.step_name === "Hotkey" && selectedHotkey === HOTKEY_DEFAULT;
 	// Block the Finish button until a model is chosen. The confirmed Skip
 	// action is the explicit "use defaults instead" escape hatch.
 	const isModelStepBlocked = step.step_name === "Model" && !selectedModel;
@@ -274,8 +303,10 @@ export default function OnboardingPage({
 				{step.step_name === "Welcome" && (
 					<WelcomeStep
 						headingRef={headingRef}
-						microphoneCount={microphoneCount}
-						onCheckMicrophones={() => void checkMicrophones()}
+						transcriptionLanguage={transcriptionLanguage}
+						onTranscriptionChange={setTranscriptionLanguage}
+						outputLanguage={outputLanguage}
+						onOutputChange={setOutputLanguage}
 					/>
 				)}
 				{step.step_name === "Consent" && (
@@ -305,7 +336,7 @@ export default function OnboardingPage({
 						setCloudApiKey={setCloudApiKey}
 					/>
 				)}
-				{step.step_name === FINAL_STEP_NAME && (
+				{step.step_name === "Hotkey" && (
 					<HotkeyStep
 						headingRef={headingRef}
 						hotkeyPresets={hotkeyPresets}
@@ -363,19 +394,21 @@ export default function OnboardingPage({
 							</span>
 						)}
 						<div className="flex items-center gap-2">
-							{/* Confirmed Skip: a second valid completion path
-							    on the backend, which marks setup complete with
-							    defaults and preserves first-run semantics. */}
-							<Button
-								type="button"
-								variant="ghost"
-								onClick={() => setSkipConfirmOpen(true)}
-								disabled={submitting}
-								aria-label={t("onboarding.skipAria")}
-								data-testid="onboarding-skip"
-							>
-								{t("onboarding.skip")}
-							</Button>
+							{/* Confirmed Skip (dev only): a second valid completion
+							    path on the backend, which marks setup complete
+							    with defaults. Hidden in production builds. */}
+							{isDev && (
+								<Button
+									type="button"
+									variant="ghost"
+									onClick={() => setSkipConfirmOpen(true)}
+									disabled={submitting}
+									aria-label={t("onboarding.skipAria")}
+									data-testid="onboarding-skip"
+								>
+									{t("onboarding.skip")}
+								</Button>
+							)}
 							<Button
 								type="button"
 								variant="default"

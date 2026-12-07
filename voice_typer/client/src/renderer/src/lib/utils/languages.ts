@@ -46,6 +46,22 @@ export const LANGUAGE_OPTIONS = [
 	{ value: "he", labelKey: "settings.languageHebrew" },
 ] as const;
 
+/**
+ * Output-language targets the local translator supports (ADR-0021 scope
+ * lock: the 8 core locales). Shared by the Settings output-language
+ * select and the onboarding welcome step.
+ */
+export const TRANSLATION_TARGET_CODES: ReadonlySet<string> = new Set([
+	"en",
+	"zh",
+	"hi",
+	"es",
+	"ar",
+	"fr",
+	"ru",
+	"de",
+]);
+
 /** Code → i18n label-key lookup for display (formatLanguage). */
 export const LANGUAGE_LABEL_KEYS: Readonly<Record<string, string>> =
 	Object.fromEntries(

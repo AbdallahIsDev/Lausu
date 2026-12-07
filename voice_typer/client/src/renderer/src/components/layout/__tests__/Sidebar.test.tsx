@@ -140,13 +140,11 @@ describe("Sidebar", () => {
 		// card treatment as every other active page: the shared card
 		// border token + the card surface + primary text at medium
 		// exists.
-		// NOTE: the isSettingsSurface fallback in SidebarInner carries
-		// the roving tab stop (tabIndex=0) to the Settings leaf on every
-		// Settings surface, but aria-current + the active card styling
-		// follow `isActive` (exact page match), which only the hub
-		// ("settings") satisfies, section pages (e.g. "settingsPrivacy")
-		// render the leaf inactive-by-style with the tab stop only (see
-		// Sidebar.settings-leaf.test.tsx).
+		// NOTE: the Settings leaf represents the whole surface, so
+		// `isActive` follows isSettingsSurface: the hub AND every
+		// section page (e.g. "settingsPrivacy") render it active with
+		// aria-current (owner decision 2026-12-07, superseding the
+		// earlier tab-stop-only treatment).
 		expect(cls).toContain("border-border/10");
 		expect(cls).toContain("bg-surface");
 		expect(cls).toContain("text-foreground");
@@ -197,7 +195,7 @@ describe("Sidebar", () => {
 		expect(document.querySelectorAll("aside section").length).toBe(2);
 	});
 
-	it("Home/History/Analytics/Models/Dictionary & Snippets/Media/Microphone are in Main; only Settings is in System", () => {
+	it("Home/History/Analytics/Models/Media/Dictionary & Snippets/Microphone are in Main; only Settings is in System", () => {
 		renderWithProviders(<Sidebar {...baseProps} />);
 		const groupOf = (label: string) =>
 			findNavButton(label).closest("section")?.getAttribute("aria-label");

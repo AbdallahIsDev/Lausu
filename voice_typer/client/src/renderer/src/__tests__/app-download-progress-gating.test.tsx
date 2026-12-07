@@ -49,7 +49,7 @@ vi.mock("@/hooks/useConnection", () => ({
 
 vi.mock("@/hooks/useTheme", () => ({
 	useTheme: () => ({
-		themeMode: "system" as const,
+		themeMode: "dark" as const,
 		handleThemeChange: stable.handleThemeChange,
 		reloadThemeFromConfig: stable.reloadThemeFromConfig,
 		textSize: 14,

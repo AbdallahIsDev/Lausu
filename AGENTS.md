@@ -1781,6 +1781,13 @@ Rationale: The pill could be dropped onto the taskbar, which repaints over an al
 Applies to: All agents, all modes, all sub-agents.
 ```
 
+```
+C-WIN-3
+Rule: Do NOT render sidebar-owned title-bar controls (sidebar toggle, help overlay button) on a sidebar-less screen, and do NOT omit the title bar's bottom rule (`border-b border-border/8`) there. Every sidebar-less screen (onboarding, connection-status/failure/loading) derives both from the one `sidebarVisible` flag in App.tsx; back/forward stay only where a route is showing (hidden with the whole group on status screens, which have no page behind them).
+Rationale: Onboarding hid the toggle but kept help and had no bottom rule, while status screens got the rule and no group at all — two half-rules for one state (owner decision 2026-12-07).
+Applies to: All agents, all modes, all sub-agents.
+```
+
 ## Category: Dictation Concurrency
 
 ```

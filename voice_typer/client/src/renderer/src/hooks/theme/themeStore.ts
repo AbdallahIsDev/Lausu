@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+	detectInitialThemeMode,
 	LS_CUSTOM_THEME,
 	LS_TEXT_SIZE,
 	LS_THEME_MODE,
@@ -16,13 +17,15 @@ import type { LausuConfig } from "@/types/config";
 export function readLsThemeMode(): LausuConfig["theme_mode"] {
 	try {
 		const v = localStorage.getItem(LS_THEME_MODE);
-		if (v === "light" || v === "dark" || v === "system") return v;
+		if (v === "light" || v === "dark") return v;
 	} catch (e) {
 		// localStorage read failure, using default. Common in SSR,
 		// sandboxed renderers, or when storage is disabled.
 		console.warn("[renderer:useTheme] readLsThemeMode failed:", e);
 	}
-	return "system";
+	// No explicit choice (absent or legacy "system"): detect the OS
+	// scheme once; detection failure falls back to dark.
+	return detectInitialThemeMode();
 }
 
 export function readLsThemePreset(): LausuConfig["theme_preset"] {

@@ -389,7 +389,7 @@ export const PrivacySettingsSection = memo(function PrivacySettingsSection({
                                         bordered container as the toggles (visually grouped
                                         with them) but uses a slightly different background
                                         to distinguish it from per-flag rows. */}
-								<div className="flex flex-col gap-3 p-4">
+								<div className="flex flex-col gap-3 py-4">
 									<div className="flex items-start gap-2">
 										<HugeiconsIcon
 											icon={InformationCircleIcon}

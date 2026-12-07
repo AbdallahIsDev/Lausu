@@ -117,7 +117,7 @@ const baseConfig: LausuConfig = {
 	history_retention_count: 100,
 	history_max_entries: 1000,
 	onboarding_completed: true,
-	theme_mode: "system",
+	theme_mode: "dark",
 	theme_preset: "default",
 	custom_theme: null,
 	text_size: 14,

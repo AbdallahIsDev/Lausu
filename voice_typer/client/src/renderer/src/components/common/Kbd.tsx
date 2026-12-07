@@ -2,10 +2,11 @@ import type { ComponentProps, ElementType, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // The plate is palette-independent on purpose (like the caption buttons):
-// neutral-100 reads as a keycap in light, black in dark; text-foreground is
+// neutral-100 reads as a keycap in light; in dark the fill is the border
+// color at 8% (white-at-8% via the token). text-foreground is
 // token-derived so it stays readable across every light/dark/custom preset.
 export const KBD_CHIP_CLASSES =
-	"rounded-md border border-border/30 bg-neutral-100 px-2 py-0.5 font-mono text-xs text-foreground dark:bg-black";
+	"mb-1 rounded-md border border-border/15 bg-neutral-100 px-2 py-0.5 font-mono text-xs text-foreground shadow-[0_4px_0_0_rgb(0_0_0/0.2)] dark:bg-border/8 dark:shadow-[0_4px_0_0_rgb(255_255_255/0.2)]";
 
 interface KbdProps {
 	children: ReactNode;

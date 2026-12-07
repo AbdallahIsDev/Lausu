@@ -42,7 +42,7 @@ describe("Privacy disclosure, rewrite of test_about_page_has_privacy_section", (
 			switch (cmd) {
 				case "get_config":
 					return Promise.resolve({
-						theme_mode: "system",
+						theme_mode: "dark",
 						onboarding_completed: true,
 					});
 				case "get_status":

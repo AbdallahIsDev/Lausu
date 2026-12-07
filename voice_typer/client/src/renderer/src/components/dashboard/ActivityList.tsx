@@ -17,6 +17,7 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
+import { DividedCard } from "@/components/common/DividedCard";
 import { Modal, ModalFooter } from "@/components/common/Modal";
 import {
 	formatRecordTime,
@@ -149,8 +150,11 @@ interface ActivityListProps {
 	/** Raised surface: flat list and empty-state containers use `bg-surface` instead of `bg-surface-subtle`. */
 	raisedList?: boolean;
 	/**
-	 * Flush surface: parent owns border/radius/bg at 5% (`bg-border/5`),
-	 * this surface fills at 10% (`bg-border/10`) with no border/radius.
+	 * Flush surface: this container carries the rows' old padding
+	 * (`px-4 py-2.5`) with a 2px margin frame (no border), filled at 10%
+	 * (solid white in light, `bg-border/7` in dark) inside a borderless
+	 * 10%-filled parent; rows go flat with
+	 * first/middle/last position padding (container carries the rest).
 	 * Wins over `raisedList`.
 	 */
 	flush?: boolean;
@@ -164,6 +168,11 @@ interface ActivityListRowProps {
 	lineClamp: number;
 	grouped: boolean;
 	highlighted: boolean;
+	/**
+	 * Flat row position in a flush list: first = pb only, last = pt only,
+	 * middle = pt+pb, single = neither (container carries outer padding).
+	 */
+	flushPosition?: "first" | "middle" | "last" | "single";
 	onCopy: (item: HistoryRecord) => void;
 	onOpen: (item: HistoryRecord) => void;
 	onDelete?: (id: number) => void;
@@ -176,6 +185,7 @@ const ActivityListRow = memo(function ActivityListRow({
 	lineClamp,
 	grouped,
 	highlighted,
+	flushPosition,
 	onCopy,
 	onOpen,
 	onDelete,
@@ -187,6 +197,14 @@ const ActivityListRow = memo(function ActivityListRow({
 	const sourceTitle = item.source_title?.trim() || item.file_name?.trim() || "";
 	const thumbnail = item.thumbnail_url?.trim() || "";
 	const clampClass = lineClamp >= 3 ? "line-clamp-3" : "line-clamp-2";
+	const flushPadding =
+		flushPosition === "first"
+			? "pb-2.5"
+			: flushPosition === "last"
+				? "pt-2.5"
+				: flushPosition === "middle"
+					? "py-2.5"
+					: "";
 
 	useEffect(() => {
 		if (highlighted) {
@@ -208,9 +226,9 @@ const ActivityListRow = memo(function ActivityListRow({
 		<div
 			ref={rowRef}
 			data-history-row-id={item.id}
-			className={`flex flex-col gap-2 px-4 py-2.5 transition-colors ${
-				highlighted ? "bg-primary/5 ring-1 ring-primary" : ""
-			}`}
+			className={`flex flex-col gap-2 transition-colors ${
+				flushPosition ? flushPadding : "px-4 py-2.5"
+			} ${highlighted ? "bg-primary/5 ring-1 ring-primary" : ""}`}
 		>
 			<div className="flex min-w-0 flex-col gap-1">
 				{/* biome-ignore lint/a11y/useSemanticElements: a native <button> blocks text selection inside the transcript */}
@@ -701,7 +719,7 @@ function ActivityListInner({
 				<div
 					className={
 						flush
-							? "flex w-full flex-col gap-2 [text-wrap:auto]"
+							? "flex w-full flex-col gap-0 [text-wrap:auto]"
 							: "flex w-full flex-col gap-3 [text-wrap:auto]"
 					}
 				>
@@ -709,7 +727,7 @@ function ActivityListInner({
 						<div
 							className={cn(
 								"flex items-end justify-between w-full",
-								flush && "px-3 pt-3",
+								flush && "items-center px-4 py-1.5",
 							)}
 						>
 							<span className="text-xs font-medium text-foreground">
@@ -727,20 +745,22 @@ function ActivityListInner({
 							)}
 						</div>
 					)}
-					<div
-						className={cn(
-							flush
-								? "bg-border/10"
-								: cn(
-										"rounded-lg border border-border/8",
-										raisedList ? "bg-surface" : "bg-surface-subtle",
-									),
-						)}
+					<DividedCard
+						variant={flush ? "inset" : "standard"}
+						paddingX={flush ? "px-4" : ""}
+						paddingY={flush ? "py-2.5" : ""}
+						className={raisedList && !flush ? "bg-surface" : undefined}
 					>
-						<p className="px-3.5 py-4 text-center text-xs text-muted-foreground">
+						<p
+							className={
+								flush
+									? "text-center text-xs text-muted-foreground"
+									: "px-3.5 py-4 text-center text-xs text-muted-foreground"
+							}
+						>
 							{t("activityList.noRecentActivity")}
 						</p>
-					</div>
+					</DividedCard>
 				</div>
 				{modal}
 			</>
@@ -749,7 +769,11 @@ function ActivityListInner({
 
 	const groups = groupByDate ? groupRecordsByDate(items) : null;
 
-	const renderRow = (item: HistoryRecord, grouped: boolean) => (
+	const renderRow = (
+		item: HistoryRecord,
+		grouped: boolean,
+		flushPosition?: ActivityListRowProps["flushPosition"],
+	) => (
 		<ActivityListRow
 			key={item.id}
 			item={item}
@@ -757,6 +781,7 @@ function ActivityListInner({
 			lineClamp={lineClamp}
 			grouped={grouped}
 			highlighted={highlightId === item.id}
+			flushPosition={flushPosition}
 			onCopy={handleCopy}
 			onOpen={openViewer}
 			onDelete={onDelete}
@@ -769,7 +794,7 @@ function ActivityListInner({
 			<div
 				className={
 					flush
-						? "flex w-full flex-col gap-2 [text-wrap:auto]"
+						? "flex w-full flex-col gap-0 [text-wrap:auto]"
 						: "flex w-full flex-col gap-3 [text-wrap:auto]"
 				}
 			>
@@ -777,7 +802,7 @@ function ActivityListInner({
 					<div
 						className={cn(
 							"flex items-end justify-between w-full",
-							flush && "px-3 pt-3",
+							flush && "items-center px-4 py-1.5",
 						)}
 					>
 						<span className="text-xs font-medium text-foreground">{title}</span>
@@ -801,39 +826,73 @@ function ActivityListInner({
 								aria-labelledby={
 									group.label ? `history-date-${group.key}` : undefined
 								}
-								className="rounded-lg border border-border/8 bg-surface-subtle"
+								className={
+									flush
+										? "flex flex-col overflow-hidden rounded-lg bg-border/10 p-0 dark:bg-border/5"
+										: "rounded-lg border-0 border-border/8 bg-border/10 dark:border dark:bg-surface-subtle"
+								}
 							>
 								{group.label && (
-									<div className="px-4 pt-3 pb-1">
+									<div className={flush ? "px-4 py-2.75" : "px-4 pt-3 pb-1"}>
 										<h2
 											id={`history-date-${group.key}`}
-											className="text-xs font-medium tracking-wide text-muted-foreground"
+											className={
+												flush
+													? "text-xs font-medium text-foreground"
+													: "text-xs font-medium tracking-wide text-muted-foreground"
+											}
 										>
 											{group.label}
 										</h2>
 									</div>
 								)}
-								<div className="divide-y divide-border/8">
-									{group.records.map((record) =>
-										renderRow(record, !!group.label),
+								<DividedCard
+									variant={flush ? "inset" : "plain"}
+									paddingX={flush ? "px-4" : ""}
+									paddingY={flush ? "py-2.5" : ""}
+								>
+									{group.records.map((record, idx) =>
+										renderRow(
+											record,
+											!!group.label,
+											flush
+												? group.records.length === 1
+													? "single"
+													: idx === 0
+														? "first"
+														: idx === group.records.length - 1
+															? "last"
+															: "middle"
+												: undefined,
+										),
 									)}
-								</div>
+								</DividedCard>
 							</section>
 						))}
 					</div>
 				) : (
-					<div
-						className={cn(
-							flush
-								? "bg-border/10 divide-y divide-border/8"
-								: cn(
-										"rounded-lg border border-border/8 divide-y divide-border/8",
-										raisedList ? "bg-surface" : "bg-surface-subtle",
-									),
-						)}
+					<DividedCard
+						variant={flush ? "inset" : "standard"}
+						paddingX={flush ? "px-4" : ""}
+						paddingY={flush ? "py-2.5" : ""}
+						className={raisedList && !flush ? "bg-surface" : undefined}
 					>
-						{items.map((item) => renderRow(item, false))}
-					</div>
+						{items.map((item, idx) =>
+							renderRow(
+								item,
+								false,
+								flush
+									? items.length === 1
+										? "single"
+										: idx === 0
+											? "first"
+											: idx === items.length - 1
+												? "last"
+												: "middle"
+									: undefined,
+							),
+						)}
+					</DividedCard>
 				)}
 			</div>
 			{modal}

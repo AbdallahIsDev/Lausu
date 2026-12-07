@@ -1,8 +1,10 @@
 import { PlayIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { DividedCardContext } from "@/components/common/DividedCard";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n/i18n";
+import { cn } from "@/lib/utils";
 
 const RESULT_UNMOUNT_DELAY_MS = 250;
 
@@ -108,6 +110,9 @@ export function TestReviewPanel({
 	onPlayOriginal,
 	onStop,
 }: TestReviewPanelProps) {
+	// Inside the mic card's DividedCard the container owns the
+	// horizontal inset; standalone renders keep p-4.
+	const divided = useContext(DividedCardContext);
 	const [retainedResult, setRetainedResult] =
 		useState<TestResultSnapshot | null>(null);
 
@@ -173,8 +178,13 @@ export function TestReviewPanel({
 			<div inert={!hasTestResult} aria-hidden={!hasTestResult}>
 				{displayedResult && (
 					// Divider section of the parent microphone card. The card's
-					// `divide-y`/`gap` owns inter-section rhythm, so no own margin.
-					<div className="flex flex-col gap-4 border-t border-border/8 bg-surface-subtle p-4">
+					// padding inset owns the horizontal rhythm, so no own margin.
+					<div
+						className={cn(
+							"flex flex-col gap-4 border-t border-border/8 bg-surface-subtle",
+							divided ? "py-4" : "p-4",
+						)}
+					>
 						<header className="flex items-baseline justify-between gap-3">
 							<h2 className="text-sm font-medium text-foreground">
 								{t("microphoneTest.title")}

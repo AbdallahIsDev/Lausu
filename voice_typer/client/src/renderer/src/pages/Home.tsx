@@ -39,7 +39,6 @@ import { MeasuredSkeleton } from "@/components/feedback/MeasuredSkeleton";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { HotkeyChips } from "@/components/hotkey/HotkeyChips";
 import { formatHotkey } from "@/components/hotkey/hotkey-utils";
-import { useDebugPrefs } from "@/hooks/useDebugPrefs";
 import { useLastUpdated } from "@/hooks/useLastUpdated";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { useNavigation } from "@/hooks/useNavigation";
@@ -99,7 +98,12 @@ export default function Home() {
 	const callRef = useLatestRef(call);
 	const celebrateFirstRecording = useFirstRecordingCelebration(call);
 
-	const [hotkey, setHotkey] = useState("F2");
+	// Hotkey chip derives from the shared app-store config: hydrated
+	// once at connect, kept fresh by every config_changed push and by
+	// Settings saves (mergeConfig), so revisiting Home paints the real
+	// hotkey first frame — no per-visit get_config, no chip flash.
+	const storeHotkey = useAppStore((s) => s.config?.hotkey);
+	const hotkey = formatHotkey(storeHotkey ?? HOTKEY_DEFAULT);
 	// The live MM:SS recording timer (elapsed seconds + its 1s interval)
 	// is owned by <RecordingTimer /> (./home/components), keeping the
 	// per-second tick state here re-rendered the whole Home tree every
@@ -120,7 +124,14 @@ export default function Home() {
 	const [initialLoading, setInitialLoading] = useState(
 		() => stats === null && recent.length === 0,
 	);
-	const [cfg, setCfg] = useState<LausuConfig | null>(null);
+	// Seed from the shared store when it already holds a full snapshot
+	// (the same completeness test useConnection uses: `model_size`
+	// is present in a full get_config, never in a partial push), so a
+	// revisit renders config-derived surfaces instantly.
+	const [cfg, setCfg] = useState<LausuConfig | null>(() => {
+		const c = useAppStore.getState().config;
+		return c && c.model_size !== undefined ? (c as LausuConfig) : null;
+	});
 
 	// ── Extracted event-concern hooks (./home/hooks/) ──
 	// root: the download-progress bar, the ephemeral last-
@@ -140,7 +151,6 @@ export default function Home() {
 		markUpdatedRef.current = markUpdated;
 	}, [markUpdated]);
 	const [refreshing, setRefreshing] = useState(false);
-	const { statsLayout } = useDebugPrefs();
 
 	// Pack progress is NOT rendered here: local whisper / Parakeet
 	// transcription degrades silently to "silent download starts,
@@ -265,12 +275,20 @@ export default function Home() {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: callRef is a useLatestRef mirror: reading .current in a stale closure is the hook's documented contract, .current must NOT become a dep
 	useEffect(() => {
 		let cancelled = false;
-		const cfgSettled = callRef
-			.current<LausuConfig>("get_config")
+		// Config comes from the shared store when it already holds a
+		// full snapshot (revisit: no request at all); only an
+		// incomplete store triggers the hydration fetch, whose result
+		// also freshens the store for every other surface.
+		const snapshot = useAppStore.getState().config;
+		const cfgSettled = (
+			snapshot && snapshot.model_size !== undefined
+				? Promise.resolve(snapshot)
+				: callRef.current<LausuConfig>("get_config")
+		)
 			.then((cfg) => {
 				if (cancelled) return;
-				setCfg(cfg);
-				setHotkey(formatHotkey(cfg?.hotkey ?? HOTKEY_DEFAULT));
+				setCfg(cfg as LausuConfig);
+				useAppStore.getState().setConfig(cfg as LausuConfig);
 			})
 			.catch((e) =>
 				console.warn("[renderer:Home] initial get_config failed:", e),
@@ -323,7 +341,7 @@ export default function Home() {
 			if (!mountedRef.current) return;
 			if (cfgTry.status === "fulfilled") {
 				setCfg(cfgTry.value);
-				setHotkey(formatHotkey(cfgTry.value?.hotkey ?? HOTKEY_DEFAULT));
+				useAppStore.getState().setConfig(cfgTry.value);
 			}
 			if (sTry.status === "fulfilled" && sTry.value) {
 				persistStats(cachedStatsRef, sTry.value);
@@ -352,37 +370,43 @@ export default function Home() {
 		return undefined;
 	});
 
-	// config_changed listener, re-fetches the hotkey when the
-	// backend reports that Settings saved a new config (the
-	// `config_changed` event is published by `apply_config` in
-	// `config_handlers.py`). This replaces the per-status_change
-	// `get_config` fetch: the hotkey only changes when Settings
-	// saves, not on every recording-state transition. The initial
-	// hotkey is loaded by the mount-time effect above.
-	// Also refreshes ``cfg`` (the full config snapshot) so the
-	// GDPR ``voice_biometric_consent`` gate in ``handleToggle`` can
-	// never go stale, e.g. consent granted in Settings must unblock
-	// dictation immediately even if Home stays mounted.
-	usePythonEvent("config_changed", (): (() => void) | undefined => {
-		let cancelled = false;
-		const reloadHotkey = async () => {
-			try {
-				const cfg = await call<LausuConfig>("get_config");
-				if (cancelled) return;
-				setHotkey(formatHotkey(cfg?.hotkey ?? HOTKEY_DEFAULT));
-				setCfg(cfg);
-			} catch (e) {
-				console.warn(
-					"[renderer:Home] config_changed reloadHotkey get_config failed:",
-					e,
-				);
+	// config_changed listener: the push payload is the applied partial
+	// config. The app-level handler (themeSync) already merges it into
+	// the shared store — which is where the hotkey chip above reads —
+	// so here we only mirror the same partial into the local ``cfg``
+	// snapshot, keeping the GDPR ``voice_biometric_consent`` gate in
+	// ``handleToggle`` fresh (consent granted in Settings must unblock
+	// dictation immediately even if Home stays mounted). A payload-less
+	// push falls back to the previous full refetch.
+	usePythonEvent(
+		"config_changed",
+		(data: Record<string, unknown> | undefined): (() => void) | undefined => {
+			if (data && Object.keys(data).length > 0) {
+				const partial = data as Partial<LausuConfig>;
+				useAppStore.getState().mergeConfig(partial);
+				setCfg((prev) => (prev ? { ...prev, ...partial } : prev));
+				return undefined;
 			}
-		};
-		reloadHotkey();
-		return () => {
-			cancelled = true;
-		};
-	});
+			let cancelled = false;
+			const reloadCfg = async () => {
+				try {
+					const cfg = await call<LausuConfig>("get_config");
+					if (cancelled) return;
+					setCfg(cfg);
+					useAppStore.getState().setConfig(cfg);
+				} catch (e) {
+					console.warn(
+						"[renderer:Home] config_changed reloadCfg get_config failed:",
+						e,
+					);
+				}
+			};
+			reloadCfg();
+			return () => {
+				cancelled = true;
+			};
+		},
+	);
 
 	// transcription_final: celebrate the first accepted transcription
 	// here (non-empty text only); the data refresh half stays below so
@@ -622,62 +646,39 @@ export default function Home() {
 					{(d) => {
 						const statsContent = (
 							<>
-								<div
-									className={
-										statsLayout === "groupedJoined"
-											? "flex items-end justify-between px-3 pt-3 pb-2"
-											: "flex items-end justify-between"
-									}
-								>
-									<span
-										className={
-											statsLayout === "grouped" ||
-											statsLayout === "groupedJoined"
-												? "text-xs font-medium text-foreground"
-												: "text-xs font-medium text-muted-foreground capitalize tracking-wide"
-										}
-									>
+								<div className="flex items-end justify-between px-4 py-1.5">
+									<span className="text-xs font-medium text-foreground pb-1">
 										{t("home.todayStats")}
 									</span>
 									{/* One control, two actions: the shared component owns
 									    the group surface + radius and both actions. */}
-									{statsLayout !== "groupedJoined" && (
-										<RefreshShareActions
-											agoLabel={agoLabel}
-											onRefresh={handleManualRefresh}
-											refreshing={refreshing}
-											actions={shareActions}
-											stats={shareImageStats}
-											palette={themePalette}
-											shareDisabled={
-												!cfg ||
-												!canShareStats({
-													todayCount: d.count,
-													totalCount: recent.length > 0 ? 1 : 0,
-												})
-											}
-										/>
-									)}
+									<RefreshShareActions
+										compact
+										agoLabel={agoLabel}
+										onRefresh={handleManualRefresh}
+										refreshing={refreshing}
+										actions={shareActions}
+										stats={shareImageStats}
+										palette={themePalette}
+										shareDisabled={
+											!cfg ||
+											!canShareStats({
+												todayCount: d.count,
+												totalCount: recent.length > 0 ? 1 : 0,
+											})
+										}
+									/>
 								</div>
-								<StatCards stats={d} variant={statsLayout} />
+								<StatCards stats={d} />
 							</>
 						);
-						return statsLayout === "grouped" ? (
-							<div
-								data-testid="home-stats-grouped"
-								className="rounded-lg border border-border/8 bg-surface-subtle p-3"
-							>
-								<div className="flex flex-col gap-3">{statsContent}</div>
-							</div>
-						) : statsLayout === "groupedJoined" ? (
+						return (
 							<div
 								data-testid="home-stats-grouped-joined"
-								className="overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0"
+								className="overflow-hidden rounded-lg bg-border/10 p-0 dark:bg-border/5"
 							>
 								<div className="flex flex-col gap-0">{statsContent}</div>
 							</div>
-						) : (
-							statsContent
 						);
 					}}
 				</MeasuredSkeleton>
@@ -713,11 +714,7 @@ export default function Home() {
 				{(d) => {
 					const activityList = (
 						<ActivityList
-							{...(statsLayout === "grouped"
-								? { raisedList: true }
-								: statsLayout === "groupedJoined"
-									? { flush: true }
-									: {})}
+							flush
 							items={d}
 							lineClamp={2}
 							title={t("home.recentActivity")}
@@ -727,22 +724,13 @@ export default function Home() {
 							onFetchFullRecord={handleFetchFullRecord}
 						/>
 					);
-					return statsLayout === "grouped" ? (
-						<div
-							data-testid="home-recent-grouped"
-							className="rounded-lg border border-border/8 bg-surface-subtle p-3"
-						>
-							<div className="flex flex-col gap-3">{activityList}</div>
-						</div>
-					) : statsLayout === "groupedJoined" ? (
+					return (
 						<div
 							data-testid="home-recent-grouped-joined"
-							className="overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0"
+							className="overflow-hidden rounded-lg bg-border/10 p-0 dark:bg-border/5"
 						>
 							<div className="flex flex-col">{activityList}</div>
 						</div>
-					) : (
-						activityList
 					);
 				}}
 			</Skeleton>

@@ -1,8 +1,8 @@
 import { Mic02Icon, TextIcon, Time02Icon } from "@hugeicons/core-free-icons";
 import { memo } from "react";
+import { DividedCard } from "@/components/common/DividedCard";
 import { t } from "@/i18n/i18n";
 import { compactNumber, formatDuration } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import type { TodayStats } from "@/types/ipc";
 import { StatCard } from "./StatCard";
 
@@ -64,45 +64,39 @@ const CARDS: {
 
 interface StatCardsProps {
 	stats: TodayStats;
-	/**
-	 * `separated` (default) keeps three independent cards with gaps;
-	 * `joined` merges them into ONE bordered surface split by dividers,
-	 * zero spacing, like the reload/share pair next to the activity list.
-	 * `grouped` keeps independent cards in a tighter `gap-2` grid, each
-	 * with the raised `bg-surface` inner surface.
-	 * `groupedJoined` renders like `joined` (one surface, dividers) but
-	 * flush: `bg-border/10`, no border/radius of its own — the parent owns them.
-	 */
-	variant?: "separated" | "joined" | "grouped" | "groupedJoined";
 }
 
-function StatCards({ stats, variant = "separated" }: StatCardsProps) {
-	const joined = variant === "joined" || variant === "groupedJoined";
-	const grouped = variant === "grouped";
+// One joined surface inside the Home parent card: dividers split the
+// cells, solid white in light / `bg-border/7` in dark, a 2px margin
+// frame (`m-0.5 mt-0` on the inset variant, no border), and `p-3` on this
+// container (cells keep only their divider-facing horizontal padding)
+// so the dividers stop short of every edge.
+function StatCards({ stats }: StatCardsProps) {
 	return (
-		<div
-			className={cn(
-				"grid grid-cols-3",
-				variant === "groupedJoined"
-					? "overflow-hidden bg-border/10 divide-x divide-border/8"
-					: joined
-						? "overflow-hidden rounded-lg border border-border/8 bg-surface-subtle divide-x divide-border/8"
-						: grouped
-							? "gap-2"
-							: "gap-3",
-			)}
+		<DividedCard
+			variant="inset"
+			axis="x"
+			paddingX="px-3"
+			paddingY="py-3"
+			className="grid grid-cols-3"
 		>
-			{CARDS.map((card) => (
+			{CARDS.map((card, index) => (
 				<StatCard
 					key={card.labelKey}
 					label={t(card.labelKey)}
 					value={card.format(stats[card.key])}
 					icon={card.icon}
-					inGroup={joined}
-					raised={grouped}
+					inGroup
+					flushPosition={
+						index === 0
+							? "first"
+							: index === CARDS.length - 1
+								? "last"
+								: "middle"
+					}
 				/>
 			))}
-		</div>
+		</DividedCard>
 	);
 }
 

@@ -17,7 +17,7 @@ function isLocaleValue(v: unknown): v is Locale {
 
 export function useThemeSync() {
 	const bridge = useBubbleBridge();
-	const themeModeRef = useRef<"light" | "dark" | "system" | null>(null);
+	const themeModeRef = useRef<"light" | "dark" | null>(null);
 	const themePresetRef = useRef<string | null>(null);
 	const customThemeRef = useRef<{
 		light?: Record<string, string>;
@@ -55,7 +55,7 @@ export function useThemeSync() {
 		const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 		const mode = themeModeRef.current;
 		const isDark =
-			mode === "dark" ? true : mode === "light" ? false : prefersDark.matches; // mode === "system" || mode === null
+			mode === "dark" ? true : mode === "light" ? false : prefersDark.matches; // mode === null: not pushed yet, detect OS once
 		document.documentElement.classList.toggle("dark", isDark);
 		// Re-apply theme-preset CSS vars AFTER toggling `.dark` so the
 		// bubble picks up the correct light/dark variant of the preset.
@@ -99,7 +99,7 @@ export function useThemeSync() {
 
 		const off = bridge.on("config", (cfg) => {
 			const mode = cfg.theme_mode;
-			if (mode === "light" || mode === "dark" || mode === "system") {
+			if (mode === "light" || mode === "dark") {
 				themeModeRef.current = mode;
 			} else {
 				themeModeRef.current = null;

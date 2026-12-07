@@ -3,6 +3,7 @@ import { useId } from "react";
 import { InfoTooltip } from "@/components/feedback/InfoTooltip";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { DividedCard } from "./DividedCard";
 
 interface SettingsSectionProps {
 	title: string;
@@ -62,14 +63,7 @@ export function SettingsSection({
 				</div>
 				{action}
 			</div>
-			<div
-				className={cn(
-					"rounded-lg border border-border/8 bg-surface-subtle divide-y divide-border/8",
-					cardClassName,
-				)}
-			>
-				{children}
-			</div>
+			<DividedCard className={cardClassName}>{children}</DividedCard>
 		</section>
 	);
 }

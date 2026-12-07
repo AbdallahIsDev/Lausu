@@ -2,7 +2,6 @@
 	"theme": {
 		"light": "Claro",
 		"dark": "Oscuro",
-		"system": "Sistema",
 		"switchTitle": "{mode} → {next}",
 		"switchAriaLabel": "Tema actual: {mode}. Haz clic para cambiar a {next}.",
 		"preset": {
@@ -802,17 +801,11 @@
 		"presetCode": "Código",
 		"appLanguage": "Idioma de la aplicación",
 		"appLanguageDescription": "Elige el idioma de la interfaz para {appName}.",
-		"debugPanel": "Panel de depuración",
-		"debugPanelDescription": "Muestra el panel de depuración de desarrollo (abajo a la derecha) con selectores de variantes de interfaz.",
 		"transcriptionLanguage": "Idioma de transcripción",
-		"transcriptionLanguageDescription": "Detecta automáticamente el idioma hablado, o elige uno para mayor precisión.",
-		"translationEnable": "Traducir salida",
-		"translationEnableInfo": "La traducción añade tiempo después de que termines de hablar y, en un ordenador sin tarjeta gráfica, puede ser mucho más lenta —en nuestras mediciones, unas 10 veces más lenta, unos 10 segundos o más por párrafo—, así que desactívala para una dictación lo más rápida posible.",
+		"transcriptionLanguageDescription": "Usa la detección automática cuando mezclas idiomas al hablar. Si hablas sobre todo un idioma, selecciónalo para mayor precisión.",
 		"translationTarget": "Idioma de salida",
 		"translationTargetInfo": "Traduce el texto a este idioma. «Igual que el hablado» conserva el texto original.",
 		"translationSameAsSpoken": "Igual que el hablado",
-		"translationGpu": "Usar GPU para traducir",
-		"translationGpuInfo": "Ejecuta la traducción en la tarjeta gráfica. Si lo desactivas, la traducción usa solo el procesador, que en nuestras pruebas es unas 10 veces más lento.",
 		"translationGlossary": "Terminología",
 		"translationGlossaryInfo": "Un término por línea como origen => traducción. Los nombres de producto y UI se mantienen.",
 		"translationDownload": "Descargar modelo de traducción (1,31 GB)",
@@ -889,9 +882,8 @@
 			"title": "Apariencia",
 			"description": "Esquema de color, tema predefinido y tamaño de texto.",
 			"colorScheme": "Esquema de color",
-			"colorSchemeInfo": "Cambia entre claro, oscuro o sigue la configuración del sistema.",
+			"colorSchemeInfo": "Alternar entre claro y oscuro.",
 			"colorSchemeAria": "Esquema de color",
-			"systemDefault": "Predeterminado del sistema",
 			"light": "Claro",
 			"dark": "Oscuro",
 			"themePreset": "Tema predefinido",
@@ -1719,7 +1711,7 @@
 		"applyFailedTitle": "No se pudo completar la configuración",
 		"applyFailedDescription": "No pudimos aplicar tu configuración. Inténtalo de nuevo.",
 		"welcomeTitle": "Bienvenido a {appName}",
-		"welcomeDescription": "{appName} es una utilidad premium sin conexión de voz a texto que se ejecuta en la bandeja del sistema. Presiona un atajo, habla y tus palabras aparecerán como texto en cualquier aplicación. Configuremos algunas cosas para empezar.",
+		"welcomeDescription": "Algunas opciones rápidas y estará listo.",
 		"consentTitle": "Privacidad y consentimiento",
 		"consentDescription": "Elija a qué da su consentimiento. Todo está desactivado por defecto: puede cambiarlo en cualquier momento en Configuración → Privacidad y consentimiento.",
 		"hotkeyTitle": "Elige tu atajo",
@@ -1770,8 +1762,7 @@
 		"skipConfirm": "Omitir configuración",
 		"microphoneReady": "{count} micrófono(s) encontrado(s).",
 		"microphoneMissing": "No se encontró ningún micrófono. Revisa la configuración de entrada del sistema o abre Ajustes → Micrófono.",
-		"microphoneCheck": "Comprobar de nuevo",
-		"orientation": "Unas pocas opciones rápidas. Puedes cambiar todo después en Ajustes."
+		"microphoneCheck": "Comprobar de nuevo"
 	},
 	"titleBar": {
 		"minimize": "Minimizar",
@@ -2483,21 +2474,6 @@
 		"errorUnsupported": "No se puede instalar la compatibilidad con GPU en este sistema.",
 		"errorInternal": "Algo salió mal durante la configuración de la GPU.",
 		"statusDownloading": "Descargando"
-	},
-	"debug": {
-		"title": "Panel de depuración",
-		"statsLayout": "Diseño del inicio",
-		"separated": "Separado",
-		"joined": "Unido",
-		"grouped": "Agrupadas",
-		"groupedJoined": "Agrupado unido",
-		"badgeColor": "Color de la insignia de Plugins",
-		"red": "Rojo",
-		"green": "Verde",
-		"primary": "Principal",
-		"reset": "Restablecer valores",
-		"open": "Abrir panel de depuración",
-		"close": "Contraer panel de depuración"
 	},
 	"dictionarySnippets": {
 		"title": "Diccionario y fragmentos",

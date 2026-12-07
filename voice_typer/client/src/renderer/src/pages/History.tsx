@@ -395,6 +395,7 @@ export default function HistoryPage() {
 											onDelete={handleDelete}
 											onToggleFavorite={handleToggleFavorite}
 											groupByDate={groupByDate}
+											flush
 											onFetchFullText={handleFetchFullText}
 											onFetchFullRecord={handleFetchFullRecord}
 											hideHeader

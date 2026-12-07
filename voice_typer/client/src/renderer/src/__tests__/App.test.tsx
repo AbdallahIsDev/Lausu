@@ -51,7 +51,7 @@ vi.mock("@/hooks/useConnection", () => ({
 // useTheme: stub all returned values so App doesn't make real IPC calls.
 vi.mock("@/hooks/useTheme", () => ({
 	useTheme: () => ({
-		themeMode: "system" as const,
+		themeMode: "dark" as const,
 		handleThemeChange: stable.handleThemeChange,
 		reloadThemeFromConfig: stable.reloadThemeFromConfig,
 		textSize: 14,

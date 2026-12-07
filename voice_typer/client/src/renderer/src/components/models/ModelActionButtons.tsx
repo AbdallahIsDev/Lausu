@@ -13,7 +13,6 @@
  */
 
 import {
-	CircleIcon,
 	Download01Icon,
 	Loading03Icon,
 	PlayIcon,
@@ -117,13 +116,15 @@ export function SelectActionButton({
 			aria-busy={busy}
 			aria-label={ariaLabel}
 		>
-			{/* A neutral circle, never a tick: a tick here would read as
-			    "already selected" rather than "select this". */}
-			<HugeiconsIcon
-				icon={busy ? Loading03Icon : CircleIcon}
-				strokeWidth={2}
-				className={cn(ACTION_ICON_CLASS, busy && "animate-spin")}
-			/>
+			{/* Text-only at rest (centered); the spinner alone marks the
+			    selection in flight. Fixed width keeps the row stable. */}
+			{busy && (
+				<HugeiconsIcon
+					icon={Loading03Icon}
+					strokeWidth={2}
+					className={cn(ACTION_ICON_CLASS, "animate-spin")}
+				/>
+			)}
 			{busy ? t("models.selecting") : t("models.select")}
 		</Button>
 	);

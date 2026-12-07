@@ -119,7 +119,7 @@ describe("ActivityList date grouping", () => {
 		for (const section of sections) {
 			expect(section.className).toContain("rounded-lg");
 			expect(section.className).toContain("border");
-			expect(section.className).toContain("bg-surface-subtle");
+			expect(section.className).toContain("bg-border/10");
 		}
 		expect(sections[0]?.parentElement).toBe(sections[1]?.parentElement);
 		expect(sections[0]?.parentElement?.className).toContain("gap-4");
@@ -517,7 +517,7 @@ describe("ActivityList raisedList surface", () => {
 		expect(tokens).not.toContain("bg-surface");
 	});
 
-	it("flush renders list and empty state bg-border/10 with no border", () => {
+	it("flush renders list and empty state bg-white with 2px margin frame, no border", () => {
 		const { container, rerender } = render(
 			<ActivityList items={[rec(1, localIso(0, 12))]} flush />,
 		);
@@ -528,7 +528,7 @@ describe("ActivityList raisedList surface", () => {
 		let el: HTMLElement | null = screen.getByTestId("activity-row-preview");
 		let flat: HTMLElement | null = null;
 		while (el) {
-			if ((el.className ?? "").split(/\s+/).includes("bg-border/10")) {
+			if ((el.className ?? "").split(/\s+/).includes("bg-white")) {
 				flat = el;
 				break;
 			}
@@ -537,8 +537,13 @@ describe("ActivityList raisedList surface", () => {
 		expect(flat).not.toBeNull();
 		const tokens = (flat?.className ?? "").split(/\s+/);
 		expect(tokens).toContain("divide-y");
-		expect(tokens).not.toContain("border-border/8");
-		expect(tokens).not.toContain("rounded-lg");
+		// Container carries the rows' old padding; margin frame, no border.
+		expect(tokens).toContain("m-0.5");
+		expect(tokens).toContain("mt-0");
+		expect(tokens).not.toContain("border-2");
+		expect(tokens).toContain("rounded-lg");
+		expect(tokens).toContain("px-4");
+		expect(tokens).toContain("py-2.5");
 		expect(tokens).not.toContain("bg-surface-subtle");
 		expect(tokens).not.toContain("bg-surface");
 		expect(list).toBeTruthy();
@@ -548,11 +553,14 @@ describe("ActivityList raisedList surface", () => {
 			t("activityList.noRecentActivity"),
 		).parentElement;
 		const emptyTokens = (empty?.className ?? "").split(/\s+/);
-		expect(emptyTokens).toContain("bg-border/10");
-		expect(emptyTokens).not.toContain("border-border/8");
-		expect(emptyTokens).not.toContain("rounded-lg");
-		// Header gets flush padding in both branches.
-		expect(container.firstElementChild?.className).toContain("gap-2");
+		expect(emptyTokens).toContain("bg-white");
+		expect(emptyTokens).toContain("m-0.5");
+		expect(emptyTokens).toContain("mt-0");
+		expect(emptyTokens).not.toContain("border-2");
+		expect(emptyTokens).toContain("rounded-lg");
+		expect(emptyTokens).toContain("px-4");
+		// Header gets flush padding in both branches; zero outer gap.
+		expect(container.firstElementChild?.className).toContain("gap-0");
 	});
 
 	it("raisedList does not change groupByDate sections", () => {
@@ -561,7 +569,7 @@ describe("ActivityList raisedList surface", () => {
 		);
 		for (const section of container.querySelectorAll("section")) {
 			const tokens = section.className.split(/\s+/);
-			expect(tokens).toContain("bg-surface-subtle");
+			expect(tokens).toContain("bg-border/10");
 			expect(tokens).not.toContain("bg-surface");
 		}
 	});

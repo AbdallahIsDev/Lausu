@@ -15,7 +15,7 @@ interface HelpOverlayProps {
 	open: boolean;
 	/** Called when the user dismisses the overlay (Esc, backdrop click). */
 	onClose: () => void;
-	/** Pre-formatted dictation hotkey label (e.g. "F2", "Caps Lock"). */
+	/** Pre-formatted dictation hotkey label (e.g. "Caps Lock"). */
 	dictationLabel: string;
 	/** Pre-formatted repaste hotkey label (e.g. "Ctrl+Alt+V"). */
 	repasteLabel: string;

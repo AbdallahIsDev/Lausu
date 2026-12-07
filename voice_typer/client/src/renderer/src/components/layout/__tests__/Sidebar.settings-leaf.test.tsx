@@ -129,15 +129,17 @@ describe("Sidebar, Settings is a single leaf (no submenu)", () => {
 		const settings = findNavButton(t("nav.settings"));
 		// The section page itself is NOT a nav item, the isSettingsSurface
 		// fallback hands the roving tab stop to the Settings leaf so
-		// keyboard focus follows the active section.
+		// keyboard focus follows the active section — and the leaf
+		// itself stays in the active state while inside Settings.
 		expect(settings.tabIndex).toBe(0);
+		expect(settings.getAttribute("aria-current")).toBe("page");
 		// Exactly ONE tab stop in the whole nav.
 		expect(allNavButtons().filter((b) => b.tabIndex === 0).length).toBe(1);
 		for (const btn of allNavButtons()) {
 			if (btn !== settings) {
 				expect(btn.tabIndex).toBe(-1);
-				// No nav leaf can claim aria-current for a page that is not
-				// its own destination.
+				// Only the Settings leaf claims aria-current on a section
+				// page (it represents the whole Settings surface).
 				expect(btn.getAttribute("aria-current")).toBeNull();
 			}
 		}

@@ -18,7 +18,6 @@ import { Skeleton } from "skullet/react";
 import { RangeSlider } from "@/components/common/RangeSlider";
 import { SettingRow } from "@/components/common/SettingRow";
 import { SettingsSection } from "@/components/common/SettingsSection";
-import { SunMoonIcon } from "@/components/common/SunMoonIcon";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { SAMPLE_CONFIG } from "@/components/skullet/sampleConfig";
 import { Input } from "@/components/ui/input";
@@ -60,11 +59,6 @@ import {
 // ThemeSwitch in the sidebar.  The aria-label on the radiogroup and the
 // title on each option provide screen-reader context.
 const _THEME_OPTION_KEYS = [
-	{
-		value: "system",
-		icon: SunMoonIcon,
-		labelKey: "settings.appearance.systemDefault",
-	},
 	{ value: "light", icon: Sun03Icon, labelKey: "settings.appearance.light" },
 	{ value: "dark", icon: Moon02Icon, labelKey: "settings.appearance.dark" },
 ] as const;
@@ -286,7 +280,7 @@ export const ThemeSettingsSection = memo(function ThemeSettingsSection({
 					title={sectionTitle}
 					description={t("settings.appearance.description")}
 				>
-					{/* ── Color Scheme (light / dark / system) ───────────── */}
+					{/* ── Color Scheme (light / dark) ────────────────────── */}
 					{isVisible(colorSchemeLabel, colorSchemeInfoSearch, sectionTitle) && (
 						<SettingRow
 							label={colorSchemeLabel}
@@ -399,7 +393,7 @@ export const ThemeSettingsSection = memo(function ThemeSettingsSection({
 					{customDraft && (
 						<div
 							className={cn(
-								"animate-fade-in flex flex-col gap-3 p-4",
+								"animate-fade-in flex flex-col gap-3 py-4",
 								customLocked && "opacity-50",
 							)}
 						>

@@ -6,8 +6,9 @@
 
 import { Delete01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { memo } from "react";
+import { memo, useContext } from "react";
 
+import { DividedCardContext } from "@/components/common/DividedCard";
 import { SelectableRow } from "@/components/common/SelectableRow";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,6 +44,9 @@ export const TemplateListRow = memo(function TemplateListRow({
 	onEdit,
 	onDelete,
 }: TemplateListRowProps) {
+	// Inside the list's DividedCard the container owns horizontal
+	// padding; standalone renders keep the full p-4.
+	const divided = useContext(DividedCardContext);
 	// Colored match-mode label: "exact", neutral/blue,
 	// "contains", amber.  Uses the same color tokens
 	// as the History favorites toggle so the palette
@@ -69,52 +73,59 @@ export const TemplateListRow = memo(function TemplateListRow({
 			data-testid="template-list-row"
 			data-selected={selected ? "true" : "false"}
 			onRowSelect={() => onToggleSelect(row.id)}
-			className={cn(
-				"grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 p-4 transition-colors hover:bg-foreground/5 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_6.25rem]",
-				selected && "bg-accent/10 hover:bg-accent/10",
-			)}
+			className={cn("cursor-pointer", divided ? "py-4" : "p-4")}
 		>
-			{/* Checkbox (col 1), bulk selection. Its own click already
+			{/* Inner hover layer: -mx-4 bleeds hover/selected background
+			    edge-to-edge over the list padding; the row box (and its
+			    divide border) stays inset. */}
+			<div
+				className={cn(
+					"grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 transition-colors hover:bg-foreground/5 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_6.25rem]",
+					divided && "-mx-4 px-4",
+					selected && "bg-accent/10 hover:bg-accent/10",
+				)}
+			>
+				{/* Checkbox (col 1), bulk selection. Its own click already
                             toggles selection; the onClick stops propagation so the
                             row's click-to-toggle handler doesn't double-toggle. */}
-			<Checkbox
-				checked={selected}
-				onCheckedChange={() => onToggleSelect(row.id)}
-				onClick={(e) => e.stopPropagation()}
-				aria-label={t("templates.selectEntry", { name: row.trigger })}
-				className="self-start pt-0.5 sm:self-center sm:pt-0"
-			/>
-			{/* Trigger (col 2), the phrase that fires the template, with
+				<Checkbox
+					checked={selected}
+					onCheckedChange={() => onToggleSelect(row.id)}
+					onClick={(e) => e.stopPropagation()}
+					aria-label={t("templates.selectEntry", { name: row.trigger })}
+					className="self-start pt-0.5 sm:self-center sm:pt-0"
+				/>
+				{/* Trigger (col 2), the phrase that fires the template, with
                             the match-mode label right beside it. */}
-			<div className="flex min-w-0 flex-col items-start gap-1">
-				<span
-					title={row.trigger}
-					className="min-w-0 truncate text-sm font-medium text-foreground"
-				>
-					{row.trigger}
-				</span>
-				<output
-					className={
-						"text-[11px] rounded-full px-2 py-0.5 font-medium " +
-						(isContains
-							? "bg-amber-400/15 text-amber-700 dark:text-amber-400"
-							: "bg-accent/15 text-accent")
-					}
-					aria-label={t("templates.matchModeAria", {
-						mode: matchModeLabel,
-					})}
-				>
-					{matchModeLabel}
-				</output>
-			</div>
-			{/* Expansion (col 3 on sm+; row 2 on mobile), the body the
+				<div className="flex min-w-0 flex-col items-start gap-1">
+					<span
+						title={row.trigger}
+						className="min-w-0 truncate text-sm font-medium text-foreground"
+					>
+						{row.trigger}
+					</span>
+					<output
+						className={
+							"text-[11px] rounded-full px-2 py-0.5 font-medium " +
+							(isContains
+								? "bg-amber-400/15 text-amber-700 dark:text-amber-400"
+								: "bg-accent/15 text-accent")
+						}
+						aria-label={t("templates.matchModeAria", {
+							mode: matchModeLabel,
+						})}
+					>
+						{matchModeLabel}
+					</output>
+				</div>
+				{/* Expansion (col 3 on sm+; row 2 on mobile), the body the
                             trigger expands to. */}
-			<div className="col-start-2 flex min-w-0 items-center sm:col-start-auto">
-				<p className="min-w-0 truncate text-xs text-muted-foreground">
-					{row.expansion}
-				</p>
-			</div>
-			{/* Actions (col 4 on sm+; col 3 on mobile, same row as the
+				<div className="col-start-2 flex min-w-0 items-center sm:col-start-auto">
+					<p className="min-w-0 truncate text-xs text-muted-foreground">
+						{row.expansion}
+					</p>
+				</div>
+				{/* Actions (col 4 on sm+; col 3 on mobile, same row as the
                             checkbox): Delete, Edit, the app-wide action-icon
                             convention puts the edit pencil RIGHTMOST in the group
                             (same rule as the Vocabulary rows) so the edit affordance
@@ -126,41 +137,42 @@ export const TemplateListRow = memo(function TemplateListRow({
                             and the aria-labels carry the accessible names, the
                             unified row-button language is icon-xs + text-only
                             hovers + no tooltips on BOTH pages. */}
-			<div className="flex shrink-0 items-center justify-self-end gap-0.5">
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					onClick={(e) => {
-						e.stopPropagation();
-						onDelete(row);
-					}}
-					className="text-muted-foreground transition-colors hover:text-destructive"
-					aria-label={t("templates.deleteAria", { name: row.trigger })}
-				>
-					<HugeiconsIcon
-						icon={Delete01Icon}
-						strokeWidth={2.25}
-						aria-hidden="true"
-						className="size-4"
-					/>
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					onClick={(e) => {
-						e.stopPropagation();
-						onEdit(row);
-					}}
-					className="text-muted-foreground transition-colors hover:text-foreground"
-					aria-label={t("templates.editAria", { name: row.trigger })}
-				>
-					<HugeiconsIcon
-						icon={PencilEdit02Icon}
-						strokeWidth={2.25}
-						aria-hidden="true"
-						className="size-4"
-					/>
-				</Button>
+				<div className="flex shrink-0 items-center justify-self-end gap-0.5">
+					<Button
+						variant="ghost"
+						size="icon-xs"
+						onClick={(e) => {
+							e.stopPropagation();
+							onDelete(row);
+						}}
+						className="text-muted-foreground transition-colors hover:text-destructive"
+						aria-label={t("templates.deleteAria", { name: row.trigger })}
+					>
+						<HugeiconsIcon
+							icon={Delete01Icon}
+							strokeWidth={2.25}
+							aria-hidden="true"
+							className="size-4"
+						/>
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon-xs"
+						onClick={(e) => {
+							e.stopPropagation();
+							onEdit(row);
+						}}
+						className="text-muted-foreground transition-colors hover:text-foreground"
+						aria-label={t("templates.editAria", { name: row.trigger })}
+					>
+						<HugeiconsIcon
+							icon={PencilEdit02Icon}
+							strokeWidth={2.25}
+							aria-hidden="true"
+							className="size-4"
+						/>
+					</Button>
+				</div>
 			</div>
 		</SelectableRow>
 	);

@@ -28,6 +28,7 @@ import { CollectionBulkBar } from "@/components/common/CollectionBulkBar";
 import { CollectionListHeader } from "@/components/common/CollectionListHeader";
 import { CollectionToolbar } from "@/components/common/CollectionToolbar";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { DividedCard } from "@/components/common/DividedCard";
 import PageHeading from "@/components/common/PageHeading";
 import { ShowMoreButton } from "@/components/common/ShowMoreButton";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -399,7 +400,7 @@ export default function VocabularyPage({
 												secondaryColumnKey="vocabulary.columnCorrected"
 												actionsColumnKey="vocabulary.columnActions"
 											/>
-											<div className="divide-y divide-border/8">
+											<DividedCard variant="plain">
 												{loaded.filteredSorted
 													.slice(0, displayCount)
 													.map((entry) =>
@@ -440,7 +441,7 @@ export default function VocabularyPage({
 															/>
 														),
 													)}
-											</div>
+											</DividedCard>
 										</div>
 										{loaded.filteredSorted.length > displayCount && (
 											<ShowMoreButton

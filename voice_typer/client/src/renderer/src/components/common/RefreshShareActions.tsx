@@ -23,6 +23,12 @@ export interface RefreshShareActionsProps {
 	palette: StatsThemePalette;
 	shareDisabled?: boolean;
 	className?: string;
+	/**
+	 * Bare ghost icon buttons with a gap between them — no group surface
+	 * or border (grouped-joined experiment header, title-bar style).
+	 * Keeps a wide 28px touch box per button.
+	 */
+	compact?: boolean;
 }
 
 export function RefreshShareActions({
@@ -35,15 +41,17 @@ export function RefreshShareActions({
 	palette,
 	shareDisabled = false,
 	className,
+	compact = false,
 }: RefreshShareActionsProps) {
-	return (
-		<ActionButtonsGroup className={className}>
+	const buttons = (
+		<>
 			{showRefresh && (
 				<LastUpdatedIndicator
 					agoLabel={agoLabel}
 					onRefresh={onRefresh}
 					refreshing={refreshing}
 					segmented
+					compact={compact}
 				/>
 			)}
 			<ShareStatsDialog
@@ -51,8 +59,16 @@ export function RefreshShareActions({
 				stats={stats}
 				palette={palette}
 				segmented
+				compact={compact}
 				disabled={shareDisabled}
 			/>
-		</ActionButtonsGroup>
+		</>
+	);
+
+	if (compact) {
+		return <div className="flex items-center gap-1">{buttons}</div>;
+	}
+	return (
+		<ActionButtonsGroup className={className}>{buttons}</ActionButtonsGroup>
 	);
 }

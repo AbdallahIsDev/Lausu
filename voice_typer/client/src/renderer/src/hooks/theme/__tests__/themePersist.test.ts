@@ -39,13 +39,13 @@ describe("themePersist, scheduleThemeSave (debounced write path)", () => {
 		setActiveBridge(callMock, vi.fn());
 		scheduleThemeSave({ theme_mode: "dark" });
 		scheduleThemeSave({ theme_mode: "light" });
-		scheduleThemeSave({ text_size: 18, theme_mode: "system" });
+		scheduleThemeSave({ text_size: 18, theme_mode: "dark" });
 
 		await vi.advanceTimersByTimeAsync(300);
 
 		expect(callMock).toHaveBeenCalledOnce();
 		expect(callMock).toHaveBeenCalledWith("set_config", {
-			theme_mode: "system",
+			theme_mode: "dark",
 			text_size: 18,
 		});
 	});
@@ -168,7 +168,7 @@ describe("themePersist, syncThemeCacheToLocalStorage", () => {
 
 	it("removes the custom-theme key when the custom map is null", () => {
 		localStorage.setItem("lausu-custom-theme", '{"stale":true}');
-		syncThemeCacheToLocalStorage("system", "default", null, 14);
+		syncThemeCacheToLocalStorage("dark", "default", null, 14);
 		expect(localStorage.getItem("lausu-custom-theme")).toBeNull();
 	});
 

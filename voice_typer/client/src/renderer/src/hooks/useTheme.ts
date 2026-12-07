@@ -105,27 +105,14 @@ export function useTheme(
 
 		const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
 
-		// Apply current theme.
+		// Apply current theme. There is no live system mode: the OS
+		// scheme is consulted only to resolve the initial choice.
 		applyThemeToDocument(
 			themeMode,
 			themePreset,
 			customTheme,
 			prefersDark.matches,
 		);
-
-		// Listen for system changes when in 'system' mode
-		const handler = () => {
-			if (themeMode === "system") {
-				applyThemeToDocument(
-					"system",
-					themePreset,
-					customTheme,
-					prefersDark.matches,
-				);
-			}
-		};
-		prefersDark.addEventListener("change", handler);
-		return () => prefersDark.removeEventListener("change", handler);
 	}, [themeMode, themePreset, customTheme, hasInitialReloadCompleted]);
 
 	useEffect(() => {

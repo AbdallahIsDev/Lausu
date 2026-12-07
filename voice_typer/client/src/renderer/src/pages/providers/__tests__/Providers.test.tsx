@@ -156,6 +156,11 @@ describe("Providers page", () => {
 		const card = routing.querySelector(".divide-y");
 		expect(card?.className).toContain("border-border/8");
 		expect(card?.className).toContain("bg-surface-subtle");
+
+		// Text Polish (LLM) lives on Providers now, below routing.
+		expect(
+			await screen.findByRole("heading", { name: "Text Polish (Beta)" }),
+		).toBeTruthy();
 	});
 
 	it("leaves Dictation without a switch to disable it", async () => {

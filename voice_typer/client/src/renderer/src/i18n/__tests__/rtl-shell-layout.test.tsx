@@ -20,7 +20,7 @@ vi.mock("@/hooks/useConnection", () => ({
 }));
 vi.mock("@/hooks/useTheme", () => ({
 	useTheme: () => ({
-		themeMode: "system" as const,
+		themeMode: "dark" as const,
 		handleThemeChange: () => {},
 		reloadThemeFromConfig: () => {},
 		textSize: 14,
@@ -61,7 +61,6 @@ vi.mock("sonner", () => ({
 vi.mock("next-themes", () => ({
 	useTheme: () => ({ theme: "light" as const }),
 }));
-vi.mock("@/components/debug/DebugPanel", () => ({ DebugPanel: () => null }));
 vi.mock("@/components/consent/ConsentGateDialog", () => ({
 	default: () => null,
 }));

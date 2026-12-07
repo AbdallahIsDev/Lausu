@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type Ref, useState } from "react";
+import { DividedCard } from "@/components/common/DividedCard";
 import { LevelBar } from "@/components/feedback/LevelBar";
 import { FamilyLogo } from "@/components/models/FamilyLogo";
 import {
@@ -446,9 +447,13 @@ export function ModelStep({
 														</div>
 													</AccordionTrigger>
 													<AccordionContent className="px-4 pb-2">
-														<div className="flex flex-col divide-y divide-border/8">
+														<DividedCard
+															variant="plain"
+															paddingX=""
+															className="flex flex-col"
+														>
 															{family.models.map((m) => renderModelRow(m))}
-														</div>
+														</DividedCard>
 													</AccordionContent>
 												</AccordionItem>
 											))}
@@ -477,9 +482,13 @@ export function ModelStep({
 										</div>
 									</AccordionTrigger>
 									<AccordionContent className="px-4 pb-2">
-										<div className="flex flex-col divide-y divide-border/8">
+										<DividedCard
+											variant="plain"
+											paddingX=""
+											className="flex flex-col"
+										>
 											{family.models.map((m) => renderModelRow(m))}
-										</div>
+										</DividedCard>
 									</AccordionContent>
 								</AccordionItem>
 							))}

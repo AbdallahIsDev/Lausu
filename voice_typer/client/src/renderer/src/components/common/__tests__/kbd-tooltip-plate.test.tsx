@@ -13,9 +13,9 @@ afterEach(cleanup);
 describe("Kbd plate is global", () => {
 	it("paints the plate in the shared base classes for both schemes", () => {
 		expect(KBD_CHIP_CLASSES).toContain("bg-neutral-100");
-		expect(KBD_CHIP_CLASSES).toContain("dark:bg-black");
+		expect(KBD_CHIP_CLASSES).toContain("dark:bg-border/8");
 		expect(KBD_CHIP_CLASSES).toContain("text-foreground");
-		expect(KBD_CHIP_CLASSES).toContain("border-border/30");
+		expect(KBD_CHIP_CLASSES).toContain("border-border/15");
 		expect(KBD_CHIP_CLASSES).toContain("font-mono");
 	});
 
@@ -33,7 +33,7 @@ describe("Kbd plate is global", () => {
 		expect(chips).toHaveLength(4);
 		for (const chip of chips) {
 			expect(chip.classList.contains("bg-neutral-100")).toBe(true);
-			expect(chip.classList.contains("dark:bg-black")).toBe(true);
+			expect(chip.classList.contains("dark:bg-border/8")).toBe(true);
 			expect(chip.classList.contains("font-mono")).toBe(true);
 		}
 	});

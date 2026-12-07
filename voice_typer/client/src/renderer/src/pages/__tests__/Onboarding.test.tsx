@@ -33,14 +33,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import OnboardingPage from "@/pages/Onboarding";
 
 /** The server's 4-step layout (voice_typer/server/onboarding.py). */
-const STEP_NAMES = ["Welcome", "Consent", "Model", "Hotkey"] as const;
+const STEP_NAMES = ["Welcome", "Consent", "Hotkey", "Model"] as const;
 
 /** Localized step headings (en.json), used as step-render gates. */
 const STEP_HEADINGS: string[] = [
 	"Welcome to Lausu",
 	"Privacy & Consent",
-	"Choose Your Model",
 	"Choose Your Hotkey",
+	"Choose Your Model",
 ];
 
 function mockWizard(
@@ -192,7 +192,7 @@ describe("Onboarding loading sample visibility", () => {
 			| undefined;
 		mockCall.mockImplementation((type: string) => {
 			if (type === "onboarding_start") {
-				return Promise.resolve({ step: 2, total_steps: 4, step_name: "Model" });
+				return Promise.resolve({ step: 3, total_steps: 4, step_name: "Model" });
 			}
 			if (type === "onboarding_get_hotkey_presets") {
 				return new Promise<{ presets: string[] }>((resolve) => {
@@ -233,8 +233,8 @@ describe("Onboarding loading sample visibility", () => {
 });
 
 describe("Model step gating + selection", () => {
-	it("Continue is DISABLED when no model is selected (no default model)", async () => {
-		mockWizard({ startStep: 2, cfg: { model_size: "" } });
+	it("Get started is DISABLED when no model is selected (no default model)", async () => {
+		mockWizard({ startStep: 3, cfg: { model_size: "" } });
 
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
@@ -244,13 +244,13 @@ describe("Model step gating + selection", () => {
 			);
 		});
 		const continueBtn = await screen.findByRole("button", {
-			name: "Continue",
+			name: "Get started",
 		});
 		expect(continueBtn.hasAttribute("disabled")).toBe(true);
 	});
 
-	it("Continue is ENABLED when a model is selected", async () => {
-		mockWizard({ startStep: 2, cfg: { model_size: "large-v3-turbo" } });
+	it("Get started is ENABLED when a model is selected", async () => {
+		mockWizard({ startStep: 3, cfg: { model_size: "large-v3-turbo" } });
 
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
@@ -260,14 +260,14 @@ describe("Model step gating + selection", () => {
 			);
 		});
 		const continueBtn = await screen.findByRole("button", {
-			name: "Continue",
+			name: "Get started",
 		});
 		expect(continueBtn.hasAttribute("disabled")).toBe(false);
 	});
 
 	it("resumes the saved cloud provider/model without exposing or overwriting its API key", async () => {
 		mockWizard({
-			startStep: 2,
+			startStep: 3,
 			cfg: {
 				asr_backend: "cloud",
 				cloud_provider: "groq",
@@ -279,7 +279,7 @@ describe("Model step gating + selection", () => {
 
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		const cloudTab = screen.getByRole("tab", { name: "Cloud API" });
 		expect(cloudTab.getAttribute("aria-selected")).toBe("true");
 		const provider = screen.getByTestId(
@@ -291,7 +291,7 @@ describe("Model step gating + selection", () => {
 		) as HTMLInputElement;
 		expect(apiKey.value).toBe("");
 
-		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 		await waitFor(() => {
 			const activation = mockCall.mock.calls.find(
 				(c: unknown[]) =>
@@ -308,8 +308,8 @@ describe("Model step gating + selection", () => {
 		});
 	});
 
-	it("selecting an accordion row fires onboarding_set_model + onboarding_set_backend on Continue", async () => {
-		mockWizard({ startStep: 2, cfg: { model_size: "" } });
+	it("selecting an accordion row fires onboarding_set_model + onboarding_set_backend on Get started", async () => {
+		mockWizard({ startStep: 3, cfg: { model_size: "" } });
 
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
@@ -323,7 +323,7 @@ describe("Model step gating + selection", () => {
 		fireEvent.click(
 			screen.getByTestId("onboarding-model-select-large-v3-turbo"),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 
 		await waitFor(() => {
 			const setModel = mockCall.mock.calls.find(
@@ -338,14 +338,24 @@ describe("Model step gating + selection", () => {
 	});
 });
 
-describe("Final step (Hotkey) apply flow", () => {
+describe("Final step (Model) apply flow", () => {
 	it("Get started persists the hotkey BEFORE onboarding_apply", async () => {
-		mockWizard({ startStep: 3 });
+		const wizard = mockWizard({ startStep: 2 });
 
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
 		await waitFor(() => {
 			expect(screen.getAllByText("Choose Your Hotkey").length).toBeGreaterThan(
+				0,
+			);
+		});
+
+		// Hotkey step first: Continue persists the hotkey selection, then
+		// the final Model step's Get started applies.
+		wizard.advance();
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await waitFor(() => {
+			expect(screen.getAllByText("Choose Your Model").length).toBeGreaterThan(
 				0,
 			);
 		});
@@ -392,7 +402,7 @@ describe("Final step (Hotkey) apply flow", () => {
 		renderWithProviders(<OnboardingPage onComplete={onComplete} />);
 
 		await waitFor(() => {
-			expect(screen.getAllByText("Choose Your Hotkey").length).toBeGreaterThan(
+			expect(screen.getAllByText("Choose Your Model").length).toBeGreaterThan(
 				0,
 			);
 		});

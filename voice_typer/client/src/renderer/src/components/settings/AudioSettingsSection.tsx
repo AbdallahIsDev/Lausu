@@ -11,6 +11,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AudioFilterChain } from "@/components/audio/AudioFilterChain";
+import { DividedCard } from "@/components/common/DividedCard";
 import { RangeSlider } from "@/components/common/RangeSlider";
 import { SettingRow } from "@/components/common/SettingRow";
 import { SettingsSection } from "@/components/common/SettingsSection";
@@ -325,7 +326,11 @@ export const AudioSettingsSection = memo(function AudioSettingsSection({
                                 previously the section-level check showed the entire
                                 section (including all rows) when ANY row matched,
                                 which defeated the purpose of in-section search. */}
-					<div className="animate-fade-in flex flex-col gap-0 divide-y divide-border/8">
+					<DividedCard
+						variant="plain"
+						paddingX=""
+						className="animate-fade-in flex flex-col gap-0"
+					>
 						{/* ── ADR 0007: Microphone Quality master Switch (first row) ──
                                     Enabling unlocks the preset picker row below;
                                     "off" lives ONLY behind this Switch, never in
@@ -549,7 +554,7 @@ export const AudioSettingsSection = memo(function AudioSettingsSection({
 								</Button>
 							</SettingRow>
 						)}
-					</div>
+					</DividedCard>
 				</SettingsSection>
 			)}
 		</Skeleton>

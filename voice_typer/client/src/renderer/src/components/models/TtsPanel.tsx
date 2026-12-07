@@ -17,6 +17,7 @@ import { Delete01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DividedCard } from "@/components/common/DividedCard";
 import { LevelBar } from "@/components/feedback/LevelBar";
 import {
 	ActiveActionButton,
@@ -363,11 +364,8 @@ export const TtsPanel = memo(function TtsPanel() {
 	const selectedLanguage = status?.language ?? "";
 
 	return (
-		<section
-			aria-label={t("tts.title")}
-			className="rounded-lg border border-border/8 bg-surface-subtle"
-		>
-			<div className="border-b border-border/8 px-4 py-2.5">
+		<DividedCard as="section" aria-label={t("tts.title")}>
+			<div className="py-2.5">
 				<h2 className="text-sm font-medium text-foreground">
 					{t("tts.title")}
 				</h2>
@@ -376,7 +374,7 @@ export const TtsPanel = memo(function TtsPanel() {
 				</p>
 			</div>
 
-			<div className="flex items-center justify-between gap-3 border-b border-border/8 px-4 py-2.5">
+			<div className="flex items-center justify-between gap-3 py-2.5">
 				<div className="min-w-0">
 					<p className="text-sm font-medium text-foreground">
 						{t("tts.enabled")}
@@ -392,7 +390,7 @@ export const TtsPanel = memo(function TtsPanel() {
 				/>
 			</div>
 
-			<div className="divide-y divide-border/8">
+			<DividedCard variant="plain" paddingX="">
 				{engineIds.map((engine) => {
 					const info = engines[engine];
 					const label = info?.label ?? engine;
@@ -471,7 +469,7 @@ export const TtsPanel = memo(function TtsPanel() {
 							/>
 
 							{isPreparing && prepareProgress?.engine === engine ? (
-								<div className="flex flex-col gap-1 border-t border-border/8 px-4 py-2.5">
+								<div className="flex flex-col gap-1 border-t border-border/8 py-2.5">
 									<LevelBar
 										level={prepareProgress.percent / 100}
 										playing={false}
@@ -487,7 +485,7 @@ export const TtsPanel = memo(function TtsPanel() {
 							) : null}
 
 							{isActive ? (
-								<div className="flex flex-col gap-3 border-t border-border/8 px-4 py-3">
+								<div className="flex flex-col gap-3 border-t border-border/8 py-3">
 									{engine === "audio8" ? (
 										<p className="text-xs text-muted-foreground">
 											{t("tts.audio8Capability")}
@@ -571,13 +569,13 @@ export const TtsPanel = memo(function TtsPanel() {
 						</div>
 					);
 				})}
-			</div>
+			</DividedCard>
 
 			{active === "off" ? (
-				<p className="border-t border-border/8 px-4 py-2.5 text-xs text-muted-foreground">
+				<p className="border-t border-border/8 py-2.5 text-xs text-muted-foreground">
 					{t("tts.selectEngineHint")}
 				</p>
 			) : null}
-		</section>
+		</DividedCard>
 	);
 });

@@ -10,8 +10,8 @@
 //   1. Reads the last-known theme state from ``localStorage`` (the same
 //      keys ``useTheme`` uses to seed its ``useState`` initializers).
 //   2. Applies the ``.dark`` class to ``document.documentElement``
-//      based on ``theme_mode`` (or the system preference when mode is
-//      ``"system"``).
+//      based on ``theme_mode`` (OS-detected once when no explicit
+//      light/dark choice is stored; dark when detection fails).
 //   3. Calls ``loadThemePreset(preset)`` to dynamically
 //      ``import()`` the preset module and populate the ``THEMES`` entry
 //      in place, THEN calls ``applyThemeVars()`` so the preset CSS
@@ -44,6 +44,7 @@
 // wrapped in try/catch.
 
 import {
+	detectInitialThemeMode,
 	LS_CUSTOM_THEME,
 	LS_THEME_MODE,
 	LS_THEME_PRESET,
@@ -69,13 +70,13 @@ import { lazyThemeLoaders, loadThemePreset } from "@/themes/index";
 function readLsThemeMode(): ThemeMode {
 	try {
 		const v = localStorage.getItem(LS_THEME_MODE);
-		if (v === "light" || v === "dark" || v === "system") return v;
+		if (v === "light" || v === "dark") return v;
 	} catch (e) {
 		// localStorage may be unavailable (SSR, sandboxed renderer).
-		// Non-fatal, fall through to the default "system" mode.
+		// Non-fatal, fall through to OS detection.
 		console.warn("[renderer:theme-bootstrap] readLsThemeMode failed:", e);
 	}
-	return "system";
+	return detectInitialThemeMode();
 }
 
 function readLsThemePreset(): string {
@@ -116,22 +117,8 @@ function readLsCustomTheme(): CustomThemeData | null {
 }
 
 function resolveIsDark(mode: ThemeMode): boolean {
-	if (mode === "dark") return true;
-	if (mode === "light") return false;
-	// system
-	try {
-		if (typeof window !== "undefined" && window.matchMedia) {
-			return window.matchMedia("(prefers-color-scheme: dark)").matches;
-		}
-	} catch (e) {
-		// matchMedia may throw in some sandboxed renderers.
-		// Non-fatal, fall through to light mode (default).
-		console.warn(
-			"[renderer:theme-bootstrap] resolveIsDark matchMedia failed:",
-			e,
-		);
-	}
-	return false;
+	// Only light/dark exist now; anything else falls back to dark.
+	return mode !== "light";
 }
 
 export async function applyBootstrapTheme(): Promise<void> {
@@ -196,60 +183,4 @@ for (const id of Object.keys(lazyThemeLoaders)) {
 		// here prevents an unhandled-rejection warning if the
 		// background pre-fetch fails.
 	});
-}
-
-// invalidate the cached theme when prefers-color-scheme changes.
-// original FOUC fix: this module reads the cached theme mode
-// from localStorage ONCE at module-import time and applies it before
-// React mounts. When the user OS switches between light/dark while
-// the app is running (e.g. auto mode on macOS, scheduled dark mode
-// at sunset), the browser fires a prefers-color-scheme change
-// event on window.matchMedia. Without a listener, the cached
-// system mode would NOT track the OS change, the renderer
-// restarted the app.
-// The listener re-applies the bootstrap (which re-reads resolveIsDark
-// against the now-current matchMedia result) on every change.
-// The listener is installed ONCE at module import and lives for the
-// lifetime of the renderer process. It is a no-op in tests / SSR
-// (the typeof window === undefined / window.matchMedia
-// guards short-circuit).
-// applyBootstrapTheme is async (it awaits loadThemePreset).
-// The listener fire-and-forgets the async call, the OS theme change
-// is not time-critical (the user already has a rendered UI; a brief
-// async delay re-applying the preset vars is invisible). For the
-// default / custom presets the call is instant; for lazy presets the
-// cache is already warm (pre-fetched above).
-
-if (typeof window !== "undefined" && window.matchMedia) {
-	try {
-		const mql = window.matchMedia("(prefers-color-scheme: dark)");
-		// Check for addEventListener first, older Safari
-		// versions (< 14) only support the deprecated
-		// addListener API. The cast through unknown is
-		// deliberate: TS MediaQueryList type only exposes
-		// addEventListener (the standard API), but the
-		// runtime object on old Safari has addListener
-		// instead.
-		if (typeof mql.addEventListener === "function") {
-			mql.addEventListener("change", () => {
-				void applyBootstrapTheme();
-			});
-		} else if (
-			typeof (mql as unknown as { addListener?: unknown }).addListener ===
-			"function"
-		) {
-			(
-				mql as unknown as {
-					addListener: (cb: () => void) => void;
-				}
-			).addListener(() => {
-				void applyBootstrapTheme();
-			});
-		}
-	} catch (e) {
-		console.warn(
-			"[renderer:theme-bootstrap] failed to install prefers-color-scheme change listener:",
-			e,
-		);
-	}
 }

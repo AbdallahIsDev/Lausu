@@ -104,19 +104,6 @@ describe("useSettingsSearch, auto-switch navigation", () => {
 		// navigation.
 		rerender({ query: "appearance", activeSection: "settingsGeneral" });
 		expect(nav).not.toHaveBeenCalled();
-
-		// A genuine query change navigates normally.
-		rerender({ query: "text polish", activeSection: "settingsGeneral" });
-		expect(nav).toHaveBeenCalledTimes(1);
-		const [page] = nav.mock.calls[0] ?? [];
-		// Text Polish lives on the Text Enhancement page (settingsTranscription).
-		expect(page).toBe("settingsTranscription");
-
-		// The legacy "LLM Polish" alias routes to the same page.
-		rerender({ query: "llm polish", activeSection: "settingsGeneral" });
-		expect(nav).toHaveBeenCalledTimes(2);
-		const [aliasPage] = nav.mock.calls[1] ?? [];
-		expect(aliasPage).toBe("settingsTranscription");
 	});
 
 	it("prefers Settings section titles over longer matching disclosure copy", () => {

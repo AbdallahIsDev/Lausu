@@ -437,7 +437,7 @@ export const DiagnosticsSettingsSection = memo(
 							label={loadedViaLabel}
 							value={<LiveValue present>{loadedVia}</LiveValue>}
 						/>
-						<p className="px-3.5 pb-2.5 text-xs text-muted-foreground">
+						<p className="pb-2.5 text-xs text-muted-foreground">
 							{t("about.loadedViaHint")}
 						</p>
 					</>

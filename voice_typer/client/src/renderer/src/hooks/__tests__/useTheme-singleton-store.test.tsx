@@ -148,10 +148,10 @@ describe("useTheme, singleton store: dual-instance shares state", () => {
 		}
 		const utils2 = render(<Probe2 />);
 
-		// Initially both consumers see the same themeMode (default
-		// "system", read from the empty localStorage stub).
-		expect(captures1.current?.themeMode).toBe("system");
-		expect(captures2.current?.themeMode).toBe("system");
+		// Initially both consumers see the same themeMode (no stored
+		// choice: OS-detected once, jsdom matchMedia reports light here).
+		expect(captures1.current?.themeMode).toBe("light");
+		expect(captures2.current?.themeMode).toBe("light");
 
 		// Change themeMode via consumer 1's setter.
 		const handleThemeChange = captures1.current?.handleThemeChange as (
@@ -342,7 +342,7 @@ describe("useTheme, singleton store: dual-instance shares state", () => {
 		await act(async () => {
 			await handleThemeChange("dark");
 			await handleThemeChange("light");
-			await handleThemeChange("system");
+			await handleThemeChange("dark");
 		});
 
 		// No set_config yet, the debounce timer is still pending.
@@ -366,7 +366,7 @@ describe("useTheme, singleton store: dual-instance shares state", () => {
 		const setConfigCall = mocks.callMock.mock.calls.find(
 			(c) => c[0] === "set_config",
 		);
-		expect(setConfigCall?.[1]).toEqual({ theme_mode: "system" });
+		expect(setConfigCall?.[1]).toEqual({ theme_mode: "dark" });
 
 		vi.useRealTimers();
 	});

@@ -48,7 +48,7 @@ import { StatsShareImage } from "@/components/dashboard/StatsShareImage";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { HotkeyChips } from "@/components/hotkey/HotkeyChips";
-import { formatHotkey } from "@/components/hotkey/hotkey-utils";
+import { formatHotkey, HOTKEY_DEFAULT } from "@/components/hotkey/hotkey-utils";
 // amber banner shown when the OS has not granted the
 // keyboard-monitoring (Accessibility / input-group) permission. Mirrors
 // the MicrophonePermissionBanner placement on the Microphone page.
@@ -267,7 +267,7 @@ export default function DashboardPage() {
 					title={t("analytics.noDataTitle")}
 					description={renderNoDataDescription(
 						t("analytics.noDataDescription", { hotkey: NO_DATA_HOTKEY_MARKER }),
-						formatHotkey(configRaw?.hotkey || "F2"),
+						formatHotkey(configRaw?.hotkey || HOTKEY_DEFAULT),
 					)}
 					actionLabel={t("analytics.startDictation")}
 					actionIcon={SpeechToTextIcon}

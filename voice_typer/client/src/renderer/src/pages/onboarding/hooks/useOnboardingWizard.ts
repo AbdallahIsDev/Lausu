@@ -124,9 +124,12 @@ export interface UseOnboardingWizardResult {
 	downloadFailed: boolean;
 	/** Per-model disk truth from `get_model_status` (shared is-installed logic). */
 	modelStatus: Record<string, { downloaded: boolean }>;
-	/** Input devices from `onboarding_get_microphones` (0 = show recovery). */
-	microphoneCount: number;
-	checkMicrophones: () => Promise<void>;
+	// Welcome step: transcription + output language choices, persisted
+	// immediately via set_config (mirrors setConsentField).
+	transcriptionLanguage: string;
+	setTranscriptionLanguage: (v: string) => void;
+	outputLanguage: string;
+	setOutputLanguage: (v: string) => void;
 	/** Finish with backend defaults through the existing skip completion path. */
 	handleSkip: () => Promise<void>;
 	/** Request a per-model download. Opens the point-of-use
@@ -183,7 +186,9 @@ export function useOnboardingWizard(
 	const [modelStatus, setModelStatus] = useState<
 		Record<string, { downloaded: boolean }>
 	>({});
-	const [microphoneCount, setMicrophoneCount] = useState(0);
+	const [transcriptionLanguage, setTranscriptionLanguageState] =
+		useState("auto");
+	const [outputLanguage, setOutputLanguageState] = useState("same");
 	// Cloud panel: the provider + its API key. Consent is not stored here,
 	// it lives in `consents` under the provider's own field (see
 	// `guardCloudConsent`), so the wizard has exactly ONE source for every
@@ -243,22 +248,43 @@ export function useOnboardingWizard(
 		// as stable and flags listing it as a dep as unnecessary.
 	}, [call]);
 
-	const headingRef = useRef<HTMLHeadingElement | null>(null);
+	// Welcome-step language choices persist immediately (same pattern as
+	// setConsentField: optimistic set, revert on persistence failure).
+	// Picking an output language turns translation on; "same" turns it off.
+	const setTranscriptionLanguage = useCallback(
+		(v: string) => {
+			const prev = transcriptionLanguage;
+			setTranscriptionLanguageState(v);
+			call("set_config", { language: v === "auto" ? "" : v }).catch((e) => {
+				console.error(
+					"[renderer:useOnboardingWizard] set_config language failed:",
+					e,
+				);
+				setTranscriptionLanguageState(prev);
+			});
+		},
+		[call, transcriptionLanguage],
+	);
 
-	/** Re-probe input devices from the existing onboarding IPC. Read-only;
-	 *  a failure means "unknown", never a claim that a mic is missing. */
-	const checkMicrophones = useCallback(async () => {
-		try {
-			const reply = await call<{ microphones?: unknown[] }>(
-				"onboarding_get_microphones",
-			);
-			setMicrophoneCount(
-				Array.isArray(reply?.microphones) ? reply.microphones.length : 0,
-			);
-		} catch (err) {
-			console.warn("[renderer:useOnboardingWizard] mic probe failed:", err);
-		}
-	}, [call]);
+	const setOutputLanguage = useCallback(
+		(v: string) => {
+			const prev = outputLanguage;
+			setOutputLanguageState(v);
+			call("set_config", {
+				translation_target_language: v === "same" ? "" : v,
+				translation_enabled: v !== "same",
+			}).catch((e) => {
+				console.error(
+					"[renderer:useOnboardingWizard] set_config output language failed:",
+					e,
+				);
+				setOutputLanguageState(prev);
+			});
+		},
+		[call, outputLanguage],
+	);
+
+	const headingRef = useRef<HTMLHeadingElement | null>(null);
 
 	const retryInit = useCallback(() => {
 		setInitError(null);
@@ -313,7 +339,6 @@ export function useOnboardingWizard(
 					modelsOutcome,
 					catalogOutcome,
 					statusOutcome,
-					micOutcome,
 				] = await Promise.allSettled([
 					callRef.current<LausuConfig>("get_config").catch((e) => {
 						console.warn(
@@ -336,9 +361,6 @@ export function useOnboardingWizard(
 							"get_model_status",
 						)
 						.catch(() => ({})),
-					callRef
-						.current<{ microphones?: unknown[] }>("onboarding_get_microphones")
-						.catch(() => ({ microphones: [] })),
 				]);
 				if (cancelled) return;
 				// `get_config` never rejects (its inline .catch
@@ -386,6 +408,8 @@ export function useOnboardingWizard(
 						savedConsents[f] = cfg[f] === true;
 					}
 					setConsents(savedConsents);
+					setTranscriptionLanguageState(cfg.language || "auto");
+					setOutputLanguageState(cfg.translation_target_language || "same");
 				}
 				// Unwrap each content result in the original
 				// apply order, re-throwing the first rejection
@@ -410,13 +434,6 @@ export function useOnboardingWizard(
 				const modelState =
 					statusOutcome.status === "fulfilled" ? statusOutcome.value : {};
 				setModelStatus(modelState ?? {});
-				const micReply =
-					micOutcome.status === "fulfilled" ? micOutcome.value : null;
-				setMicrophoneCount(
-					Array.isArray(micReply?.microphones)
-						? micReply.microphones.length
-						: 0,
-				);
 			} catch (err) {
 				if (cancelled) return;
 				// Already finished: go Home silently, no card and no toast.
@@ -749,8 +766,10 @@ export function useOnboardingWizard(
 		downloadFailed,
 		handleDownload,
 		modelStatus,
-		microphoneCount,
-		checkMicrophones,
+		transcriptionLanguage,
+		setTranscriptionLanguage,
+		outputLanguage,
+		setOutputLanguage,
 		handleSkip,
 		cloudProvider,
 		setCloudProvider,

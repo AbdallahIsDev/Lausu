@@ -180,7 +180,7 @@ vi.mock("@/hooks/useNavigation", () => ({
 
 vi.mock("@/hooks/useTheme", () => ({
 	useTheme: () => ({
-		themeMode: "system" as const,
+		themeMode: "dark" as const,
 		handleThemeChange: stable.handleThemeChange,
 		reloadThemeFromConfig: stable.reloadThemeFromConfig,
 		textSize: 14,
@@ -408,7 +408,7 @@ function makeStubConfig(): LausuConfig {
 		history_retention_count: 100,
 		history_max_entries: 1000,
 		onboarding_completed: true,
-		theme_mode: "system",
+		theme_mode: "dark",
 		theme_preset: "default",
 		custom_theme: { light: {}, dark: {} },
 		text_size: 14,

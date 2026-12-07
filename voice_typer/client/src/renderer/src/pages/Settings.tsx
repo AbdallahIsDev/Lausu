@@ -22,7 +22,6 @@ import { BugReportModal } from "@/components/settings/BugReportModal";
 import { DiagnosticsSettingsSection } from "@/components/settings/DiagnosticsSettingsSection";
 import { GeneralSettingsSection } from "@/components/settings/GeneralSettingsSection";
 import { LinuxWindowButtonsSettingsSection } from "@/components/settings/LinuxWindowButtonsSettingsSection";
-import { LlmPolishingSettingsSection } from "@/components/settings/LlmPolishingSettingsSection";
 import OfflinePackSection from "@/components/settings/OfflinePackSection";
 import { OverlaySettingsSection } from "@/components/settings/OverlaySettingsSection";
 import { PostProcessingSettingsSection } from "@/components/settings/PostProcessingSettingsSection";
@@ -290,15 +289,7 @@ export default function SettingsPage({ page = "settings" }: SettingsPageProps) {
 			case "settingsHotkeys":
 				return <RecordingSettingsSection {...props} />;
 			case "settingsTranscription":
-				return (
-					<>
-						<PostProcessingSettingsSection {...props} />
-						{/* Text Polish belongs with the text-enhancement controls it
-						    feeds (it is the AI pass after cleanup/punctuation), not
-						    on the troubleshooting page. */}
-						<LlmPolishingSettingsSection {...props} />
-					</>
-				);
+				return <PostProcessingSettingsSection {...props} />;
 			case "settingsAudio":
 				return <AudioSettingsSection {...props} />;
 			case "settingsAppearance":

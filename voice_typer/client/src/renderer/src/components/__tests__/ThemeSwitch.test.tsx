@@ -50,12 +50,6 @@ describe("ThemeSwitch", () => {
 		expect(screen.getByTestId("hugeicon").getAttribute("data-name")).toBe(
 			"Moon02Icon",
 		);
-
-		rerender(<ThemeSwitch themeMode="system" onThemeChange={vi.fn()} />);
-		// The system mode uses the CUSTOM SunMoonIcon (a raw IconSvgElement,
-		// not a named hugeicons export), so the hugeicons mock's data-name
-		// is undefined, the absence of a hugeicons name IS the assertion.
-		expect(screen.getByTestId("hugeicon").getAttribute("data-name")).toBe(null);
 	});
 
 	it("calls onThemeChange with 'dark' when clicked in light mode", () => {
@@ -66,17 +60,9 @@ describe("ThemeSwitch", () => {
 		expect(onThemeChange).toHaveBeenCalledWith("dark");
 	});
 
-	it("calls onThemeChange with 'system' when clicked in dark mode", () => {
+	it("calls onThemeChange with 'light' when clicked in dark mode", () => {
 		const onThemeChange = vi.fn();
 		render(<ThemeSwitch themeMode="dark" onThemeChange={onThemeChange} />);
-		fireEvent.click(screen.getByRole("button"));
-		expect(onThemeChange).toHaveBeenCalledTimes(1);
-		expect(onThemeChange).toHaveBeenCalledWith("system");
-	});
-
-	it("calls onThemeChange with 'light' when clicked in system mode", () => {
-		const onThemeChange = vi.fn();
-		render(<ThemeSwitch themeMode="system" onThemeChange={onThemeChange} />);
 		fireEvent.click(screen.getByRole("button"));
 		expect(onThemeChange).toHaveBeenCalledTimes(1);
 		expect(onThemeChange).toHaveBeenCalledWith("light");
@@ -92,12 +78,7 @@ describe("ThemeSwitch", () => {
 
 		rerender(<ThemeSwitch themeMode="dark" onThemeChange={vi.fn()} />);
 		expect(
-			screen.getByLabelText("Current theme: Dark. Click to switch to System."),
-		).toBeTruthy();
-
-		rerender(<ThemeSwitch themeMode="system" onThemeChange={vi.fn()} />);
-		expect(
-			screen.getByLabelText("Current theme: System. Click to switch to Light."),
+			screen.getByLabelText("Current theme: Dark. Click to switch to Light."),
 		).toBeTruthy();
 	});
 
@@ -113,19 +94,14 @@ describe("ThemeSwitch", () => {
 
 		rerender(<ThemeSwitch themeMode="dark" onThemeChange={vi.fn()} />);
 		expect(screen.getByRole("button").getAttribute("title")).toBe(
-			"Dark → System",
-		);
-
-		rerender(<ThemeSwitch themeMode="system" onThemeChange={vi.fn()} />);
-		expect(screen.getByRole("button").getAttribute("title")).toBe(
-			"System → Light",
+			"Dark → Light",
 		);
 	});
 
 	it("drops the native title when a cluster tooltip owns hover", () => {
 		render(
 			<ThemeSwitch
-				themeMode="system"
+				themeMode="dark"
 				onThemeChange={vi.fn()}
 				clusterBind={{
 					onMouseEnter: () => {},
@@ -136,7 +112,7 @@ describe("ThemeSwitch", () => {
 		);
 		expect(screen.getByRole("button").getAttribute("title")).toBeNull();
 		expect(
-			screen.getByLabelText("Current theme: System. Click to switch to Light."),
+			screen.getByLabelText("Current theme: Dark. Click to switch to Light."),
 		).toBeTruthy();
 	});
 

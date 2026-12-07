@@ -552,7 +552,7 @@ describe("TitleBar, theme control (icon-only, moved from sidebar)", () => {
 			</TooltipProvider>,
 		);
 		expect(
-			screen.getByLabelText("Current theme: Dark. Click to switch to System."),
+			screen.getByLabelText("Current theme: Dark. Click to switch to Light."),
 		).toBeTruthy();
 	});
 

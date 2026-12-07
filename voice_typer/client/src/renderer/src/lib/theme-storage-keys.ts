@@ -16,7 +16,26 @@
 // so it stays in sync automatically.
 
 /** Effective colour-scheme mode the user has selected. */
-export type ThemeMode = "light" | "dark" | "system";
+export type ThemeMode = "light" | "dark";
+
+/**
+ * First-run resolution when no explicit light/dark choice is stored:
+ * follow the OS colour scheme once; if detection is unavailable or
+ * fails, fall back to dark. There is no live "system" mode — the
+ * resolved value becomes the stored explicit choice.
+ */
+export function detectInitialThemeMode(): ThemeMode {
+	try {
+		if (typeof window !== "undefined" && window.matchMedia) {
+			return window.matchMedia("(prefers-color-scheme: dark)").matches
+				? "dark"
+				: "light";
+		}
+	} catch {
+		// matchMedia may throw in some sandboxed renderers.
+	}
+	return "dark";
+}
 
 /** localStorage key for the persisted ``ThemeMode`` value. */
 export const LS_THEME_MODE = "lausu-theme-mode";

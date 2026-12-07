@@ -42,6 +42,14 @@ export function connectionFailureKey(token: string): string {
 }
 
 const MODEL_SIZE_NORMALIZER = /^(?:~|≈)?\s*(\d+(?:[.,]\d+)?)\s*([A-Za-z]+)$/;
+const MODEL_SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
+
+function formatSizeMantissa(value: number): string {
+	if (value >= 100) return String(Math.round(value));
+	const oneDecimal = value.toFixed(1);
+	return oneDecimal.endsWith(".0") ? oneDecimal.slice(0, -2) : oneDecimal;
+}
+
 export function formatModelSize(size: string): string {
 	const trimmed = size.trim();
 	if (trimmed === "Variable") return t("models.variable");
@@ -50,7 +58,26 @@ export function formatModelSize(size: string): string {
 	// optional, hence the explicit guard before formatting).
 	const [, number, unit] = match;
 	if (number === undefined || unit === undefined) return trimmed;
-	return `${number} ${unit.toUpperCase()}`;
+	const unitIndex = MODEL_SIZE_UNITS.indexOf(
+		unit.toUpperCase() as (typeof MODEL_SIZE_UNITS)[number],
+	);
+	if (unitIndex < 0) return `${number} ${unit.toUpperCase()}`;
+	// Promote units so the number never exceeds three digits
+	// ("1297 MB" -> "1.3 GB"); the largest unit keeps its mantissa.
+	let value = Number(number.replace(",", "."));
+	let idx = unitIndex;
+	while (value >= 1000 && idx < MODEL_SIZE_UNITS.length - 1) {
+		value /= 1024;
+		idx += 1;
+	}
+	let mantissa = formatSizeMantissa(value);
+	// Rounding up to 1000 (e.g. 999.6) earns one more promotion.
+	if (mantissa === "1000" && idx < MODEL_SIZE_UNITS.length - 1) {
+		value /= 1024;
+		idx += 1;
+		mantissa = formatSizeMantissa(value);
+	}
+	return `${mantissa} ${MODEL_SIZE_UNITS[idx]}`;
 }
 
 const SPEED_I18N_MAP: Record<string, string> = {

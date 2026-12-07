@@ -16,6 +16,8 @@ interface LastUpdatedIndicatorProps {
 	className?: string;
 	/** Render the trigger as a bare member of `ActionButtonsGroup`. */
 	segmented?: boolean;
+	/** Bare 28px box + 16px icon, title-bar style (grouped-joined header). */
+	compact?: boolean;
 }
 
 export function LastUpdatedIndicator({
@@ -24,6 +26,7 @@ export function LastUpdatedIndicator({
 	refreshing = false,
 	className,
 	segmented = false,
+	compact = false,
 }: LastUpdatedIndicatorProps) {
 	return (
 		<div
@@ -65,6 +68,7 @@ export function LastUpdatedIndicator({
 				className={cn(
 					"text-muted-foreground hover:text-foreground",
 					segmented && SEGMENTED_ACTION_BUTTON,
+					compact && "h-7 w-7 rounded-lg",
 				)}
 			>
 				<HugeiconsIcon

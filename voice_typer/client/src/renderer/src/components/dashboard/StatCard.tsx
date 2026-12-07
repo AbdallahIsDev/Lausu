@@ -22,8 +22,13 @@ interface StatCardProps {
 	 * them with dividers instead of gaps (C-DESIGN-2).
 	 */
 	inGroup?: boolean;
-	/** Raised inner surface: `bg-surface` instead of `bg-surface-subtle` (ignored when `inGroup`). */
-	raised?: boolean;
+	/**
+	 * Position-aware horizontal padding inside the joined surface:
+	 * first cell drops left padding, last drops right padding (the
+	 * container's own padding provides the outer inset), middle keeps
+	 * both so text clears the dividers. Only meaningful with `inGroup`.
+	 */
+	flushPosition?: "first" | "middle" | "last";
 	/**
 	 * Secondary line under the value (e.g. the corrections rate);
 	 * omitted when the cell has no derived sub-metric.
@@ -67,7 +72,7 @@ export function StatCard({
 	icon,
 	trend,
 	inGroup,
-	raised,
+	flushPosition,
 	sublabel,
 }: StatCardProps) {
 	return (
@@ -83,11 +88,15 @@ export function StatCard({
 		// otherwise only as tall as its content.
 		<div
 			className={cn(
-				"flex min-h-24 flex-col gap-2 p-3",
-				!inGroup &&
-					(raised
-						? "rounded-lg border border-border/8 bg-surface"
-						: "rounded-lg border border-border/8 bg-surface-subtle"),
+				"flex min-h-24 flex-col gap-2",
+				flushPosition === "first"
+					? "ps-0 pe-3"
+					: flushPosition === "last"
+						? "ps-3 pe-0"
+						: flushPosition === "middle"
+							? "px-3"
+							: "p-3",
+				!inGroup && "rounded-lg border border-border/8 bg-surface-subtle",
 			)}
 		>
 			{/* Label row, icon on the far left, immediately followed

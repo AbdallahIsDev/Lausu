@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { useContext } from "react";
 import { cn } from "@/lib/utils";
+import { DividedCardContext } from "./DividedCard";
 
 type ReadonlyRowVariant = "value-emphasized" | "label-emphasized";
 
@@ -20,10 +22,14 @@ export function ReadonlyRow({
 	variant = "value-emphasized",
 }: ReadonlyRowProps) {
 	const labelEmphasized = variant === "label-emphasized";
+	// Inside a DividedCard the container owns horizontal padding;
+	// standalone rows keep px-4 (same contract as SettingRow).
+	const divided = useContext(DividedCardContext);
 	return (
 		<div
 			className={cn(
-				"flex items-center justify-between px-4 py-2.5",
+				"flex items-center justify-between py-2.5",
+				divided ? "px-0" : "px-4",
 				labelEmphasized ? "gap-6" : "gap-4",
 			)}
 		>

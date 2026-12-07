@@ -112,6 +112,8 @@ describe("themeSync, ensureThemeSideEffects (initOnce guard)", () => {
 
 describe("themeSync, reloadThemeFromConfig", () => {
 	it("seeds the store + localStorage from the backend config", async () => {
+		// Explicit stored choice present: backend value wins on reload.
+		localStorage.setItem("lausu-theme-mode", "dark");
 		armBridge();
 		callMock.mockResolvedValueOnce({
 			theme_mode: "dark",

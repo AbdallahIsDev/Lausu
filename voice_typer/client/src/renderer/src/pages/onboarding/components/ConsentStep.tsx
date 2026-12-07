@@ -7,14 +7,15 @@
 // wizard hook owns the persistence); the user can revoke any consent
 // later in Settings → Privacy (GDPR Art. 7(3), revocation stays as
 // easy as granting).
-// Layout contract (2026-09-14 redesign): the rows are FULL-WIDTH and
-// separated by standard dividing borders (the Settings / Models page
-// pattern, `divide-y` on the rows container + border-b between
-// siblings) — the previous per-row `rounded-lg border p-4` boxes
+// Layout contract (2026-09-14 redesign): the rows sit in the shared
+// DividedCard (plain variant — the container owns the horizontal
+// inset so dividers stop short of the edges) — the previous per-row
+// `rounded-lg border p-4` boxes
 // nested a card inside the step card. Descriptions moved out of the
 // card view behind the shared InfoTooltip (C-MIC-11 pattern).
 
 import type { Ref } from "react";
+import { DividedCard } from "@/components/common/DividedCard";
 import { InfoTooltip } from "@/components/feedback/InfoTooltip";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -109,11 +110,10 @@ export default function ConsentStep({
 				</Button>
 			</div>
 
-			{/* Full-width consent rows separated by standard dividing
-			    borders (Settings / Models page pattern). NO inner-card
-			    padding boxes: the rows span the container edge-to-edge.
+			{/* Consent rows in the shared DividedCard: the container owns
+			    the horizontal padding, rows carry vertical padding only.
 			    Descriptions live behind the per-row `?` InfoTooltip. */}
-			<div className="flex flex-col divide-y divide-border/8">
+			<DividedCard variant="plain" className="flex flex-col">
 				{CONSENT_STEP_FIELDS.map(({ field, labelKey, infoKey }) => {
 					const label = t(labelKey);
 					return (
@@ -136,7 +136,7 @@ export default function ConsentStep({
 						</div>
 					);
 				})}
-			</div>
+			</DividedCard>
 		</>
 	);
 }

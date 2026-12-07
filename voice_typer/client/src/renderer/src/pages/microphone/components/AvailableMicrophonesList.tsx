@@ -13,6 +13,7 @@
 
 import { Mic02Icon, MicOff01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { DividedCard } from "@/components/common/DividedCard";
 import {
 	RADIO_GROUP_ITEM_SELECTOR,
 	SelectableRow,
@@ -75,7 +76,7 @@ export function AvailableMicrophonesList({
 				{/* native <ul>/<li> list semantics around the radio rows, the
 				    implicit list/listitem ARIA roles come from the elements
 				    themselves (biome's noRedundantRoles + ARIA-in-HTML agree). */}
-				<ul className="divide-y divide-border/8">
+				<DividedCard as="ul" variant="plain" paddingX="">
 					<li className={testRunning ? "opacity-50" : undefined}>
 						{/* The a11y pair (nested RadioGroupItem is the accessible
 							    control; row click is pointer-only convenience) + the
@@ -84,10 +85,8 @@ export function AvailableMicrophonesList({
 							    in MicrophoneListItem. */}
 						<SelectableRow
 							className={
-								"flex items-center gap-3 px-4 py-2.5 transition-colors" +
-								(testRunning || activeMicId === null
-									? ""
-									: " cursor-pointer hover:bg-foreground/5")
+								"py-2.5 transition-colors" +
+								(testRunning || activeMicId === null ? "" : " cursor-pointer")
 							}
 							ignoreClicksFrom={[RADIO_GROUP_ITEM_SELECTOR]}
 							onRowSelect={() => {
@@ -96,24 +95,34 @@ export function AvailableMicrophonesList({
 							}}
 							data-testid="system-default-row"
 						>
-							<HugeiconsIcon
-								icon={Mic02Icon}
-								strokeWidth={2}
-								className="h-4 w-4 shrink-0 text-muted-foreground"
-							/>
-							<div className="flex flex-col flex-1 min-w-0 gap-1">
-								<p className="text-sm font-medium text-foreground">
-									{t("microphone.systemDefault")}
-								</p>
-								<p className="text-xs text-muted-foreground">
-									{t("microphone.systemDefaultDesc")}
-								</p>
+							{/* Inner hover layer: -mx-4 bleeds hover edge-to-edge. */}
+							<div
+								className={
+									"-mx-4 flex items-center gap-3 px-4 transition-colors" +
+									(testRunning || activeMicId === null
+										? ""
+										: " hover:bg-foreground/5")
+								}
+							>
+								<HugeiconsIcon
+									icon={Mic02Icon}
+									strokeWidth={2}
+									className="h-4 w-4 shrink-0 text-muted-foreground"
+								/>
+								<div className="flex flex-col flex-1 min-w-0 gap-1">
+									<p className="text-sm font-medium text-foreground">
+										{t("microphone.systemDefault")}
+									</p>
+									<p className="text-xs text-muted-foreground">
+										{t("microphone.systemDefaultDesc")}
+									</p>
+								</div>
+								<RadioGroupItem
+									value={SYSTEM_DEFAULT_MIC_VALUE}
+									disabled={testRunning}
+									aria-label={t("microphone.systemDefault")}
+								/>
 							</div>
-							<RadioGroupItem
-								value={SYSTEM_DEFAULT_MIC_VALUE}
-								disabled={testRunning}
-								aria-label={t("microphone.systemDefault")}
-							/>
 						</SelectableRow>
 					</li>
 					{sorted.map((mic) => (
@@ -133,7 +142,7 @@ export function AvailableMicrophonesList({
 							/>
 						</li>
 					))}
-				</ul>
+				</DividedCard>
 			</RadioGroup>
 		</SettingsSection>
 	);

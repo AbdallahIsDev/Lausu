@@ -8,12 +8,13 @@
 // `lib/utils/audioPresets.ts`; the canonical preset → filter mapping lives
 // in `voice_typer/server/audio_presets.py` and is applied by the backend.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AudioFilterChain } from "@/components/audio/AudioFilterChain";
 import {
 	filterFactoryDefaults,
 	MIC_ADVANCED_ROW_KEYS,
 } from "@/components/audio/audioFilterRowDescriptors";
+import { DividedCardContext } from "@/components/common/DividedCard";
 import { SelectableRow } from "@/components/common/SelectableRow";
 import { InfoTooltip } from "@/components/feedback/InfoTooltip";
 import { Button } from "@/components/ui/button";
@@ -104,6 +105,9 @@ export function PresetAccordionSelector({
 	onSaveCustomPreset = () => {},
 	onRestoreMicDefaults = () => {},
 }: PresetAccordionSelectorProps) {
+	// Inside the mic card's DividedCard the container owns the
+	// horizontal inset; standalone renders keep p-4.
+	const divided = useContext(DividedCardContext);
 	const presetOptions = useMemo(
 		() => getPresetOptions(customPresets),
 		[customPresets],
@@ -194,7 +198,12 @@ export function PresetAccordionSelector({
 		!matchesRestored;
 
 	return (
-		<section className="flex flex-col gap-3 border-t border-border/8 bg-surface-subtle p-4">
+		<section
+			className={cn(
+				"flex flex-col gap-3 border-t border-border/8 bg-surface-subtle",
+				divided ? "py-4" : "p-4",
+			)}
+		>
 			<div className="flex items-center gap-3">
 				<div className="flex items-center gap-2 min-w-0">
 					<span className="text-sm font-medium text-foreground">

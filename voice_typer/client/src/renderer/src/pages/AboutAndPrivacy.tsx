@@ -30,6 +30,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { APP_NAME } from "@/branding";
+import { DividedCard } from "@/components/common/DividedCard";
 import PageHeading from "@/components/common/PageHeading";
 import { Logo } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/button";
@@ -205,12 +206,12 @@ export default function AboutAndPrivacyPage({
 			    No marketing copy, no hero section: identity, capability
 			    split, version + update check. */}
 			{showIdentity && (
-				<div
+				<DividedCard
+					dividers={false}
 					data-settings-row-label={t("about.productTagline")}
-					className="rounded-lg border border-border/8 bg-surface-subtle"
 				>
 					{/* Identity row: logo + name + capability summary. */}
-					<div className="flex items-center gap-3 px-4 pt-4">
+					<div className="flex items-center gap-3 pt-4">
 						<Logo size={40} className="shrink-0" />
 						<div className="min-w-0">
 							<h2 className="text-lg font-medium tracking-tight text-foreground">
@@ -222,7 +223,7 @@ export default function AboutAndPrivacyPage({
 						</div>
 					</div>
 
-					<p className="p-4 text-sm leading-relaxed text-muted-foreground">
+					<p className="py-4 text-sm leading-relaxed text-muted-foreground">
 						{t("about.productDesc", { appName: APP_NAME })}
 					</p>
 
@@ -270,7 +271,7 @@ export default function AboutAndPrivacyPage({
 			    right edge via justify-between. The check is user-initiated
 			    against the release manifest (C-DATA-1 category-2 allowed
 			    update check; fires ONLY on button click, never on mount). */}
-					<div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/8 p-4">
+					<div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/8 py-4">
 						<div className="flex items-baseline gap-2">
 							<span className="text-sm font-medium text-foreground">
 								{t("about.version")}
@@ -295,7 +296,7 @@ export default function AboutAndPrivacyPage({
 							role="status"
 							aria-live="polite"
 							data-testid="update-check-outcome"
-							className={`border-t border-border/8 px-4 py-2.5 text-xs ${
+							className={`border-t border-border/8 py-2.5 text-xs ${
 								packOutcome === "failed"
 									? "text-destructive"
 									: "text-muted-foreground"
@@ -304,19 +305,19 @@ export default function AboutAndPrivacyPage({
 							{t(`about.updateOutcome.${packOutcome}`)}
 						</p>
 					)}
-				</div>
+				</DividedCard>
 			)}
 
 			{/* The privacy disclosure, five topic rows with thin dividers (the
                             section card's divide-y supplies them). Icons render
                             directly (no chip), in the standard muted icon tone. */}
 			{visibleTopics.length > 0 && (
-				<div className="divide-y divide-border/8 rounded-lg border border-border/8 bg-surface-subtle">
+				<DividedCard>
 					{visibleTopics.map((topic) => (
 						<div
 							key={topic.title}
 							data-settings-row-label={t(topic.title)}
-							className="flex gap-3 px-4 py-4"
+							className="flex gap-3 py-4"
 						>
 							<HugeiconsIcon
 								icon={topic.icon}
@@ -339,7 +340,7 @@ export default function AboutAndPrivacyPage({
 							</div>
 						</div>
 					))}
-				</div>
+				</DividedCard>
 			)}
 
 			{/* Third-party notices ship as an application resource; this row is

@@ -10,7 +10,7 @@ import type { LausuConfig } from "@/types/config";
 // samples render in production loading states.
 export const SAMPLE_CONFIG: LausuConfig = {
 	schema_version: 3,
-	hotkey: "F2",
+	hotkey: "<caps_lock>",
 	sample_rate: 16000,
 	microphone: null,
 
@@ -94,7 +94,7 @@ export const SAMPLE_CONFIG: LausuConfig = {
 
 	onboarding_completed: true,
 
-	theme_mode: "system",
+	theme_mode: "dark",
 	theme_preset: "default",
 	custom_theme: null,
 

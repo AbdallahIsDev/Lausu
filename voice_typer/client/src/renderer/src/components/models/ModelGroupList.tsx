@@ -1,4 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
+import { useContext } from "react";
+import {
+	DividedCard,
+	DividedCardContext,
+} from "@/components/common/DividedCard";
 import {
 	Accordion,
 	AccordionContent,
@@ -78,11 +83,8 @@ export function ModelGroupContent({
 	...props
 }: ComponentProps<typeof AccordionContent>) {
 	return (
-		<AccordionContent
-			className={cn("px-0 pb-0 divide-y divide-border/8", className)}
-			{...props}
-		>
-			{children}
+		<AccordionContent className={cn("px-0 pb-0", className)} {...props}>
+			<DividedCard variant="plain">{children}</DividedCard>
 		</AccordionContent>
 	);
 }
@@ -111,9 +113,17 @@ export function ModelVariantRow({
 	meta,
 	actions,
 }: ModelVariantRowProps) {
+	// Inside a DividedCard the container owns horizontal padding;
+	// standalone renders keep px-4.
+	const divided = useContext(DividedCardContext);
 	const Heading = headingLevel === 3 ? "h3" : "h4";
 	return (
-		<div className="flex items-center gap-3 px-4 py-2.5">
+		<div
+			className={cn(
+				"flex items-center gap-3 py-2.5",
+				divided ? "px-0" : "px-4",
+			)}
+		>
 			<div className="flex min-w-0 flex-1 flex-col gap-1">
 				<div className="flex items-center gap-2">
 					<Heading
@@ -155,7 +165,7 @@ export function MetadataPair({
 	return (
 		<span className="inline-flex items-baseline gap-1">
 			<span className="text-muted-foreground">{label}</span>
-			<span className="text-foreground">: {value}</span>
+			<span className="text-muted-foreground">: {value}</span>
 		</span>
 	);
 }

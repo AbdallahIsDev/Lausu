@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { A11yLiveRegions } from "@/components/common/A11yLiveRegions";
 import ConsentGateDialog from "@/components/consent/ConsentGateDialog";
-import { DebugPanel } from "@/components/debug/DebugPanel";
 import { ErrorBoundary } from "@/components/feedback/ErrorBoundary";
 import { HelpOverlay } from "@/components/help/HelpOverlay";
 import { configHotkeyLabels } from "@/components/hotkey/hotkey-utils";
@@ -266,6 +265,10 @@ export default function App() {
 					// as sidebarVisible, which owns the identical invariant
 					// for the sidebar.
 					showPageControls={sidebarVisible}
+					// Sidebar-less screens (onboarding + status): the bar
+					// gains its bottom rule and sidebar-owned controls
+					// (toggle, help) hide with the sidebar.
+					sidebarVisible={sidebarVisible}
 					// Status screens keep a visible bar (drag / theme /
 					// window buttons) but drop everything else, plus a
 					// card-colored bottom rule. Exactly the states where
@@ -324,7 +327,6 @@ export default function App() {
 					</div>
 				</div>
 				<Toaster />
-				{import.meta.env.DEV && <DebugPanel />}
 				<ConsentGateDialog />
 				<HelpOverlay
 					open={showHelpOverlay}

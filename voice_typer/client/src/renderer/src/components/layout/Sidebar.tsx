@@ -53,8 +53,8 @@ const MAIN_NAV_ITEMS: NavItem[] = [
 	{ id: "history", icon: HistoryIcon },
 	{ id: "analytics", icon: Analytics01Icon },
 	{ id: "models", icon: AiBrain03Icon },
-	{ id: "dictionarySnippets", icon: BookOpen02Icon },
 	{ id: "media", icon: Film01Icon },
+	{ id: "dictionarySnippets", icon: BookOpen02Icon },
 	{ id: "microphone", icon: Mic02Icon },
 ];
 
@@ -191,7 +191,6 @@ function SidebarInner({
 			className={cn(
 				"flex shrink-0 flex-col",
 				"overflow-hidden",
-				"bg-sidebar",
 				"transition-[width] duration-200 ease-out",
 				collapsed ? "w-12" : "w-55",
 			)}
@@ -271,7 +270,12 @@ function NavLeaf({
 	onNavigate,
 	tabIndex,
 }: NavLeafProps) {
-	const isActive = currentPage === item.id;
+	// Settings stays active on its section subpages (settingsGeneral
+	// etc. are not nav items): the leaf represents the whole surface.
+	const isActive =
+		item.id === "settings"
+			? isSettingsSurface(currentPage)
+			: currentPage === item.id;
 	const navLabel = t(`nav.${item.id}`);
 	return (
 		<HotkeyTooltip

@@ -315,8 +315,10 @@ describe("Settings page, PERF-002 batched config writes", () => {
 		const row = screen.getByTestId("settings-hub-row-settingsPrivacy");
 		expect(row.textContent).toContain("Privacy & Consent");
 		// Exactly one text node: the title. No description/current-value
-		// summary remains on the row.
-		expect(row.children).toHaveLength(3);
+		// summary remains on the row. The row's single child is the inner
+		// hover layer; icon/title/chevron live inside it.
+		expect(row.children).toHaveLength(1);
+		expect(row.firstElementChild?.children).toHaveLength(3);
 	});
 
 	it("filters embedded About & Privacy disclosures using the Settings search query", async () => {
@@ -727,16 +729,12 @@ describe("Settings section placement, Text Polish", () => {
 		renderWithProviders(<SettingsPage page={page} />);
 	};
 
-	it("renders Text Polish under the Text Enhancement section card", async () => {
+	it("no longer renders Text Polish on the Transcription page (moved to Providers)", async () => {
 		await renderSection("settingsTranscription");
-		const enhancement = await screen.findByRole("heading", {
-			name: "Text Enhancement",
-		});
-		const polish = screen.getByRole("heading", { name: "Text Polish (Beta)" });
+		await screen.findByRole("heading", { name: "Text Enhancement" });
 		expect(
-			enhancement.compareDocumentPosition(polish) &
-				Node.DOCUMENT_POSITION_FOLLOWING,
-		).toBeTruthy();
+			screen.queryByRole("heading", { name: "Text Polish (Beta)" }),
+		).toBeNull();
 	});
 
 	it("is no longer on the Advanced page", async () => {

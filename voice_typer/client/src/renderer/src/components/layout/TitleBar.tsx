@@ -106,6 +106,14 @@ interface TitleBarProps {
 	 *  status card below. App.tsx sets this whenever the main column
 	 *  shows ConnectionStatusScreen instead of a page. Defaults false. */
 	minimalChrome?: boolean;
+	/** False on every sidebar-less screen (onboarding and the
+	 *  connection-status screens): the bar gains the border-b rule
+	 *  and sidebar-owned controls (sidebar toggle, help button)
+	 *  hide with the sidebar. Back/forward stay — they belong to
+	 *  route history, which onboarding still has; status screens
+	 *  hide the whole group via minimalChrome instead. App.tsx
+	 *  passes its single sidebarVisible flag. Defaults true. */
+	sidebarVisible?: boolean;
 	/** Per-page middle-strip controls (search, models tabs, analytics
 	 *  range) render only while the routed page is actually visible.
 	 *  App.tsx sets this false whenever the main column shows the
@@ -138,6 +146,7 @@ function TitleBarInner({
 	currentPage,
 	showPageControls = true,
 	minimalChrome = false,
+	sidebarVisible = true,
 }: TitleBarProps) {
 	const t = useT();
 	// When the window is unfocused (user clicked another app), the
@@ -146,7 +155,8 @@ function TitleBarInner({
 	const windowFocused = useWindowFocused();
 	// Labels for the shared toolbar tooltip. The row renders its own buttons
 	// (icons only), so the cluster needs the localized copy up front; the
-	// sidebar entry is dropped while onboarding hides that button.
+	// sidebar-owned entries (sidebar, help) drop whenever the sidebar
+	// itself is hidden.
 	const toolbarEntries = [
 		{
 			id: TOOLBAR_IDS.back,
@@ -168,7 +178,10 @@ function TitleBarInner({
 			label: t("help.openHelp"),
 			keys: SHORTCUTS.openHelp.keys,
 		},
-	].filter((entry) => currentPage !== "onboarding" || entry.id !== "sidebar");
+	].filter(
+		(entry) =>
+			sidebarVisible || (entry.id !== "sidebar" && entry.id !== "help"),
+	);
 	// Compact current → next label for the cluster tooltip. The button's
 	// aria-label keeps the full sentence for screen readers.
 	const themeTooltip = t("theme.switchTitle", {
@@ -279,10 +292,11 @@ function TitleBarInner({
 			{...(isTauri() ? { "data-tauri-drag-region": "" } : {})}
 			className={cn(
 				"drag-region flex w-full shrink-0 items-center select-none h-9 transition-opacity duration-150",
-				// Minimal chrome (status screens): a card-colored bottom
-				// rule (C-DESIGN-2 8% default) separates the bar from the
-				// status card, same border the cards themselves wear.
-				minimalChrome && "border-b border-border/8",
+				// Sidebar-less screens (status screens, onboarding): a
+				// card-colored bottom rule (C-DESIGN-2 8% default)
+				// separates the bar from the content below, same border
+				// the cards themselves wear.
+				(minimalChrome || !sidebarVisible) && "border-b border-border/8",
 				// Native OS title bars dim the WHOLE bar while the window
 				// is unfocused, every element (sidebar toggle, back,
 				// forward, help, and all three window controls) tones
@@ -347,12 +361,11 @@ function TitleBarInner({
 								clusterBind={bind(TOOLBAR_IDS.forward)}
 							/>
 
-							{/* ONB-3: the onboarding wizard is a focused, mandatory flow —
-							    the sidebar is hidden entirely for that page, so the
-							    toggle must not render (toggling would collapse a
-							    sidebar that isn't visible and desync the persisted
-							    rail state). */}
-							{currentPage !== "onboarding" && (
+							{/* Sidebar-owned controls hide with the sidebar
+							    (onboarding, status screens): toggling would
+							    collapse a sidebar that isn't visible and
+							    desync the persisted rail state. */}
+							{sidebarVisible && (
 								<ToolbarButton
 									onClick={onToggleSidebar}
 									ariaLabel={t("a11y.toggleSidebarWithShortcut", {
@@ -371,20 +384,23 @@ function TitleBarInner({
 
 							{/* discoverable "?" help button. Mirrors the "?" keyboard
 							    shortcut (handled in App.tsx) so mouse users and AT
-							    users can also open the keyboard-shortcut overlay. */}
-							<ToolbarButton
-								onClick={onOpenHelp}
-								ariaLabel={t("help.openHelp")}
-								ariaKeyshortcuts={SHORTCUTS.openHelp.ariaKeyshortcuts}
-								{...bind(TOOLBAR_IDS.help)}
-							>
-								<span
-									aria-hidden
-									className="text-xs-plus font-medium leading-none"
+							    users can also open the keyboard-shortcut overlay.
+							    Sidebar-owned: hidden on sidebar-less screens. */}
+							{sidebarVisible && (
+								<ToolbarButton
+									onClick={onOpenHelp}
+									ariaLabel={t("help.openHelp")}
+									ariaKeyshortcuts={SHORTCUTS.openHelp.ariaKeyshortcuts}
+									{...bind(TOOLBAR_IDS.help)}
 								>
-									?
-								</span>
-							</ToolbarButton>
+									<span
+										aria-hidden
+										className="text-xs-plus font-medium leading-none"
+									>
+										?
+									</span>
+								</ToolbarButton>
+							)}
 						</>
 					)}
 				</ToolbarClusterTooltip>

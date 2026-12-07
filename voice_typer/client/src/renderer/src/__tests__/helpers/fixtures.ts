@@ -143,7 +143,7 @@ export const DEFAULT_CONFIG: LausuConfig = {
 
 	onboarding_completed: true,
 
-	theme_mode: "system",
+	theme_mode: "dark",
 	theme_preset: "default",
 	custom_theme: null,
 

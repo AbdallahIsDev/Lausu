@@ -60,7 +60,7 @@ function renderWithProviders(ui: React.ReactElement) {
 }
 
 /** The server's 4-step layout (voice_typer/server/onboarding.py). */
-const STEP_NAMES = ["Welcome", "Consent", "Model", "Hotkey"] as const;
+const STEP_NAMES = ["Welcome", "Consent", "Hotkey", "Model"] as const;
 
 const MODEL_OPTIONS = [
 	{
@@ -212,7 +212,7 @@ describe("Onboarding 4-step essentials flow", () => {
 
 	afterEach(() => cleanup());
 
-	it("renders the 4-step wizard: total_steps 4 and step names Welcome/Consent/Model/Hotkey", async () => {
+	it("renders the 4-step wizard: total_steps 4 and step names Welcome/Consent/Hotkey/Model", async () => {
 		mockStartAtStep(0);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
@@ -226,8 +226,8 @@ describe("Onboarding 4-step essentials flow", () => {
 		const expected: string[] = [
 			"Welcome to Lausu",
 			"Privacy & Consent",
-			"Choose Your Model",
 			"Choose Your Hotkey",
+			"Choose Your Model",
 		];
 		let i = 0;
 		for (const heading of expected) {
@@ -313,10 +313,12 @@ describe("Onboarding 4-step essentials flow", () => {
 		});
 	});
 
-	it("the final step persists the hotkey via onboarding_set_hotkey before applying", async () => {
-		mockStartAtStep(3);
+	it("the hotkey step persists via onboarding_set_hotkey before applying", async () => {
+		mockStartAtStep(2);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
+		await screen.findByText("Step 3 of 4");
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 		await screen.findByText("Step 4 of 4");
 		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 
@@ -366,16 +368,16 @@ describe("Model step rebuild (ONB-5)", () => {
 	afterEach(() => cleanup());
 
 	it("selecting a model row fires onboarding_set_model and advancing persists the backend choice", async () => {
-		mockStartAtStep(2);
+		mockStartAtStep(3);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 
 		// Pick large-v3-turbo via its accordion row.
 		fireEvent.click(
 			screen.getByTestId("onboarding-model-select-large-v3-turbo"),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 
 		await waitFor(() => {
 			const setModel = mockCall.mock.calls.find(
@@ -390,10 +392,10 @@ describe("Model step rebuild (ONB-5)", () => {
 	});
 
 	it("per-item Download fires download_model for that model; no standalone Download button or HF checkbox exists", async () => {
-		mockStartAtStep(2);
+		mockStartAtStep(3);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 
 		// No duplicate consent / standalone-download affordances.
 		expect(screen.queryByTestId("onboarding-hf-consent")).toBeNull();
@@ -452,7 +454,7 @@ describe("Model step rebuild (ONB-5)", () => {
 			switch (type) {
 				case "onboarding_start":
 					return Promise.resolve({
-						step: 2,
+						step: 3,
 						total_steps: 4,
 						step_name: "Model",
 					});
@@ -498,7 +500,7 @@ describe("Model step rebuild (ONB-5)", () => {
 		});
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		// Qwen family rendered via normalized catalog entry, no crash.
 		expect(
 			screen.getByTestId("onboarding-model-select-qwen3-1.7b"),
@@ -530,7 +532,7 @@ describe("Model step activation parity with the Models page (ONB-6)", () => {
 	/** Reach the Model step's Cloud branch with `provider` selected and a
 	 *  key typed, then click Continue. */
 	async function leaveCloudStep(provider: string, key: string) {
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		fireEvent.click(screen.getByRole("tab", { name: "Cloud API" }));
 		fireEvent.change(screen.getByTestId("onboarding-cloud-provider"), {
 			target: { value: provider },
@@ -538,11 +540,11 @@ describe("Model step activation parity with the Models page (ONB-6)", () => {
 		fireEvent.change(screen.getByTestId("onboarding-cloud-api-key"), {
 			target: { value: key },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 	}
 
 	it("cloud: leaving the step opens the provider's consent gate instead of activating", async () => {
-		mockStartAtStep(2);
+		mockStartAtStep(3);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
 		await leaveCloudStep("gemini", "AIza-test");
@@ -563,14 +565,12 @@ describe("Model step activation parity with the Models page (ONB-6)", () => {
 			mockCall.mock.calls.some((c: unknown[]) => c[0] === "set_config"),
 		).toBe(false);
 		expect(
-			mockCall.mock.calls.some(
-				(c: unknown[]) => c[0] === "onboarding_next_step",
-			),
+			mockCall.mock.calls.some((c: unknown[]) => c[0] === "onboarding_apply"),
 		).toBe(false);
 	});
 
 	it("cloud: Allow grants, advances, and writes the same triple the Models page writes", async () => {
-		mockStartAtStep(2);
+		mockStartAtStep(3);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
 		await leaveCloudStep("gemini", "AIza-test");
@@ -586,9 +586,7 @@ describe("Model step activation parity with the Models page (ONB-6)", () => {
 
 		await waitFor(() => {
 			expect(
-				mockCall.mock.calls.some(
-					(c: unknown[]) => c[0] === "onboarding_next_step",
-				),
+				mockCall.mock.calls.some((c: unknown[]) => c[0] === "onboarding_apply"),
 			).toBe(true);
 		});
 		// (The store entry is cleared by ConsentGateDialog's own `close()`
@@ -615,31 +613,29 @@ describe("Model step activation parity with the Models page (ONB-6)", () => {
 	});
 
 	it("cloud: an already-granted provider consent advances without opening the gate", async () => {
-		mockStartAtStep(2, { cloud_gemini_consent: true });
+		mockStartAtStep(3, { cloud_gemini_consent: true });
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
 		await leaveCloudStep("gemini", "AIza-test");
 
 		await waitFor(() => {
 			expect(
-				mockCall.mock.calls.some(
-					(c: unknown[]) => c[0] === "onboarding_next_step",
-				),
+				mockCall.mock.calls.some((c: unknown[]) => c[0] === "onboarding_apply"),
 			).toBe(true);
 		});
 		expect(useConsentGateStore.getState().request).toBeNull();
 	});
 
 	it("local: writes the (asr_backend, model_size) pair for the chosen family", async () => {
-		mockStartAtStep(2);
+		mockStartAtStep(3);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		// Only the first family (whisper) starts expanded, so the parakeet
 		// row has to be revealed through its own family header first.
 		fireEvent.click(screen.getByRole("button", { name: "NVIDIA" }));
 		fireEvent.click(screen.getByTestId("onboarding-model-select-parakeet"));
-		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 
 		await waitFor(() => {
 			const activation = mockCall.mock.calls.find(
@@ -658,12 +654,12 @@ describe("Model step activation parity with the Models page (ONB-6)", () => {
 	});
 
 	it("local: an entry without a backend falls back to whisper", async () => {
-		mockStartAtStep(2);
+		mockStartAtStep(3);
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		fireEvent.click(screen.getByTestId("onboarding-model-select-tiny"));
-		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 
 		await waitFor(() => {
 			const activation = mockCall.mock.calls.find(
@@ -883,13 +879,13 @@ describe("Model step recommended card (ONB-1)", () => {
 		expect(root?.getAttribute("data-open")).toBe("true");
 	});
 
-	it("choosing the Ultra card enables Continue and persists the parakeet pair", async () => {
-		mockRecommendedStartAtStep(2, { model_size: "" });
+	it("choosing the Ultra card enables Get started and persists the parakeet pair", async () => {
+		mockRecommendedStartAtStep(3, { model_size: "" });
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		const continueBtn = await screen.findByRole("button", {
-			name: "Continue",
+			name: "Get started",
 		});
 		expect(continueBtn.hasAttribute("disabled")).toBe(true);
 
@@ -918,13 +914,13 @@ describe("Model step recommended card (ONB-1)", () => {
 	});
 
 	it("download waits for HF consent and does not fire download_model first", async () => {
-		mockRecommendedStartAtStep(2, {
+		mockRecommendedStartAtStep(3, {
 			model_size: "",
 			huggingface_consent: false,
 		});
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		fireEvent.click(screen.getByTestId("onboarding-download-button-parakeet"));
 
 		await waitFor(() => {
@@ -936,16 +932,18 @@ describe("Model step recommended card (ONB-1)", () => {
 	});
 
 	it("back navigation preserves the recommended selection", async () => {
-		mockRecommendedStartAtStep(2, { model_size: "" });
+		mockRecommendedStartAtStep(3, { model_size: "" });
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
 
-		await screen.findByText("Step 3 of 4");
+		await screen.findByText("Step 4 of 4");
 		fireEvent.click(screen.getByTestId("onboarding-model-select-parakeet"));
-		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		fireEvent.click(screen.getByRole("button", { name: "Get started" }));
 		await screen.findByText("Step 4 of 4");
 
 		fireEvent.click(screen.getByRole("button", { name: "Go back" }));
 		await screen.findByText("Step 3 of 4");
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+		await screen.findByText("Step 4 of 4");
 		const select = screen.getByTestId("onboarding-model-select-parakeet");
 		expect(select.getAttribute("aria-pressed")).toBe("true");
 	});

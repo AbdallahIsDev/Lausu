@@ -48,10 +48,10 @@ describe("corner shape design token", () => {
 		const gate = blockAfter(css, gateStart);
 		const gateEnd = blockEndAfter(css, gateStart);
 		expect(gate).toMatch(
-			/:root\s*\{[^}]*--radius:\s*1\.625rem(\s*!important)?;/s,
+			/:root\s*\{[^}]*--radius:\s*1\.25rem(\s*!important)?;/s,
 		);
 		expect(css.slice(0, gateStart) + css.slice(gateEnd)).not.toMatch(
-			/--radius:\s*1\.625rem(\s*!important)?;/,
+			/--radius:\s*1\.25rem(\s*!important)?;/,
 		);
 		expect(showcase).toMatch(/--radius:\s*0\.625rem;/);
 		const showcaseGateStart = showcase.indexOf(
@@ -59,10 +59,10 @@ describe("corner shape design token", () => {
 		);
 		const showcaseGate = blockAfter(showcase, showcaseGateStart);
 		const showcaseGateEnd = blockEndAfter(showcase, showcaseGateStart);
-		expect(showcaseGate).toMatch(/:root\s*\{[^}]*--radius:\s*1\.625rem/s);
+		expect(showcaseGate).toMatch(/:root\s*\{[^}]*--radius:\s*1\.25rem/s);
 		expect(
 			showcase.slice(0, showcaseGateStart) + showcase.slice(showcaseGateEnd),
-		).not.toMatch(/--radius:\s*1\.625rem/);
+		).not.toMatch(/--radius:\s*1\.25rem/);
 	});
 
 	it("applies the shared token to radius utilities and resets full circles", () => {

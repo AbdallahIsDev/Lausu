@@ -284,7 +284,7 @@ export default function OfflinePackSection({
 					<ReadonlyRow label={versionLabel} value={versionValue} />
 				)}
 				{(action !== null || canCancel) && (
-					<div className="flex flex-wrap items-center justify-end gap-2 p-4">
+					<div className="flex flex-wrap items-center justify-end gap-2 py-4">
 						{action !== null && (
 							<Button
 								variant="outline"
@@ -312,7 +312,7 @@ export default function OfflinePackSection({
 					<p
 						role="status"
 						aria-live="polite"
-						className="px-4 py-3 text-xs-plus text-muted-foreground"
+						className="py-3 text-xs-plus text-muted-foreground"
 					>
 						{helpText}
 					</p>

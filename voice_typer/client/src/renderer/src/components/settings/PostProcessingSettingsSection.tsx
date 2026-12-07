@@ -17,23 +17,12 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n/i18n";
-import { LANGUAGE_OPTIONS } from "@/lib/utils/languages";
+import {
+	LANGUAGE_OPTIONS,
+	TRANSLATION_TARGET_CODES,
+} from "@/lib/utils/languages";
 import { TranslationModelDownloadRow } from "./TranslationModelDownloadRow";
 import type { SettingsSectionSharedProps } from "./types";
-
-// ADR-0021 scope lock: the translator only supports the 8 core locales.
-// LANGUAGE_OPTIONS has 28 ASR codes; offering the extras here lets the UI
-// choose a target the backend validator silently rejects.
-const TRANSLATION_TARGET_CODES = new Set([
-	"en",
-	"zh",
-	"hi",
-	"es",
-	"ar",
-	"fr",
-	"ru",
-	"de",
-]);
 
 export const PostProcessingSettingsSection = memo(
 	function PostProcessingSettingsSection({
@@ -51,12 +40,13 @@ export const PostProcessingSettingsSection = memo(
 			updateConfig({ auto_punctuation: checked });
 		const handleTextCleanupChange = (checked: boolean) =>
 			updateConfig({ text_cleanup_enabled: checked });
-		const handleTranslationChange = (checked: boolean) =>
-			updateConfig({ translation_enabled: checked });
+		// The output-language select is the single translation control:
+		// picking a language enables translation, "same" disables it.
 		const handleTranslationTargetChange = (v: string) =>
-			updateConfig({ translation_target_language: v === "same" ? "" : v });
-		const handleTranslationGpuChange = (checked: boolean) =>
-			updateConfig({ translation_gpu_enabled: checked });
+			updateConfig({
+				translation_target_language: v === "same" ? "" : v,
+				translation_enabled: v !== "same",
+			});
 		const handleIncrementalTranslationChange = (checked: boolean) =>
 			updateConfig({ incremental_translation_enabled: checked });
 
@@ -71,16 +61,8 @@ export const PostProcessingSettingsSection = memo(
 				info: t("settings.transcriptionLanguageDescription"),
 			},
 			{
-				label: t("settings.translationEnable"),
-				info: t("settings.translationEnableInfo"),
-			},
-			{
 				label: t("settings.translationTarget"),
 				info: t("settings.translationTargetInfo"),
-			},
-			{
-				label: t("settings.translationGpu"),
-				info: t("settings.translationGpuInfo"),
 			},
 			{
 				label: t("settings.translationGlossary"),
@@ -148,23 +130,6 @@ export const PostProcessingSettingsSection = memo(
 						)}
 
 						{isVisible(
-							t("settings.translationEnable"),
-							t("settings.translationEnableInfo"),
-							postProcessingTitle,
-						) && (
-							<SettingRow
-								label={t("settings.translationEnable")}
-								info={t("settings.translationEnableInfo")}
-							>
-								<Switch
-									checked={cfg.translation_enabled ?? false}
-									onCheckedChange={handleTranslationChange}
-									aria-label={t("settings.translationEnable")}
-								/>
-							</SettingRow>
-						)}
-
-						{isVisible(
 							t("settings.translationTarget"),
 							t("settings.translationTargetInfo"),
 							postProcessingTitle,
@@ -196,23 +161,6 @@ export const PostProcessingSettingsSection = memo(
 										))}
 									</SelectContent>
 								</Select>
-							</SettingRow>
-						)}
-
-						{isVisible(
-							t("settings.translationGpu"),
-							t("settings.translationGpuInfo"),
-							postProcessingTitle,
-						) && (
-							<SettingRow
-								label={t("settings.translationGpu")}
-								info={t("settings.translationGpuInfo")}
-							>
-								<Switch
-									checked={cfg.translation_gpu_enabled ?? true}
-									onCheckedChange={handleTranslationGpuChange}
-									aria-label={t("settings.translationGpu")}
-								/>
 							</SettingRow>
 						)}
 

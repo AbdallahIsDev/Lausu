@@ -200,7 +200,7 @@ vi.mock("@/hooks/useConnection", () => ({
 
 vi.mock("@/hooks/useTheme", () => ({
 	useTheme: () => ({
-		themeMode: "system" as const,
+		themeMode: "dark" as const,
 		handleThemeChange: stable.handleThemeChange,
 		reloadThemeFromConfig: stable.reloadThemeFromConfig,
 		textSize: 14,
@@ -544,7 +544,7 @@ describe("axe-core automated WCAG scan, interactive surfaces", () => {
 					onGoForward={vi.fn()}
 					canGoBack={false}
 					canGoForward={false}
-					themeMode="system"
+					themeMode="dark"
 					onThemeChange={vi.fn()}
 					onOpenHelp={vi.fn()}
 					currentPage="home"
@@ -572,7 +572,7 @@ describe("axe-core automated WCAG scan, interactive surfaces", () => {
 				onGoForward={vi.fn()}
 				canGoBack={false}
 				canGoForward={false}
-				themeMode="system"
+				themeMode="dark"
 				onThemeChange={vi.fn()}
 				onOpenHelp={vi.fn()}
 				currentPage="analytics"

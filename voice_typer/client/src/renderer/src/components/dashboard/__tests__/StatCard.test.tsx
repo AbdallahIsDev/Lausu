@@ -76,25 +76,13 @@ describe("StatCard", () => {
 		expect(cell?.className).not.toContain("bg-surface-subtle");
 	});
 
-	it("uses bg-surface when raised and bg-surface-subtle by default", () => {
-		const { container, rerender } = render(
+	it("uses bg-surface-subtle by default", () => {
+		const { container } = render(
 			<StatCard label="Recording Time" value="1h 12m" icon={TEST_ICON} />,
 		);
-		let tokens = (container.firstElementChild?.className ?? "").split(/\s+/);
+		const tokens = (container.firstElementChild?.className ?? "").split(/\s+/);
 		expect(tokens).toContain("bg-surface-subtle");
 		expect(tokens).not.toContain("bg-surface");
-
-		rerender(
-			<StatCard
-				raised
-				label="Recording Time"
-				value="1h 12m"
-				icon={TEST_ICON}
-			/>,
-		);
-		tokens = (container.firstElementChild?.className ?? "").split(/\s+/);
-		expect(tokens).toContain("bg-surface");
-		expect(tokens).not.toContain("bg-surface-subtle");
 		expect(tokens).toContain("rounded-lg");
 		expect(tokens).toContain("border-border/8");
 	});
@@ -112,54 +100,39 @@ describe("StatCard", () => {
 describe("StatCards grouped variant", () => {
 	const stats = { count: 1, chars: 10, word_count: 2, duration: 60 };
 
-	it("grouped uses gap-2 with raised independent cards", () => {
-		const { container } = render(<StatCards stats={stats} variant="grouped" />);
-		const grid = container.firstElementChild;
-		const gridTokens = (grid?.className ?? "").split(/\s+/);
-		expect(gridTokens).toContain("gap-2");
-		expect(gridTokens).not.toContain("gap-3");
-		expect(grid?.children).toHaveLength(3);
-		for (const card of Array.from(grid?.children ?? [])) {
-			const tokens = card.className.split(/\s+/);
-			expect(tokens).toContain("bg-surface");
-			expect(tokens).not.toContain("bg-surface-subtle");
-			expect(tokens).toContain("rounded-lg");
-			expect(tokens).toContain("border-border/8");
-		}
-	});
-
-	it("groupedJoined renders joined (divide-x, no gap-3 grid)", () => {
-		const { container } = render(
-			<StatCards stats={stats} variant="groupedJoined" />,
-		);
+	it("renders the joined surface with position-aware cell padding", () => {
+		const { container } = render(<StatCards stats={stats} />);
 		const grid = container.firstElementChild;
 		const gridTokens = (grid?.className ?? "").split(/\s+/);
 		expect(gridTokens).toContain("divide-x");
-		expect(gridTokens).toContain("bg-border/10");
-		expect(gridTokens).not.toContain("border-border/8");
-		expect(gridTokens).not.toContain("rounded-lg");
+		expect(gridTokens).toContain("bg-white");
+		// Container carries the cards' old padding (px-3/py-3) + 2px margin frame.
+		expect(gridTokens).toContain("px-3");
+		expect(gridTokens).toContain("py-3");
+		expect(gridTokens).toContain("m-0.5");
+		expect(gridTokens).toContain("mt-0");
+		expect(gridTokens).not.toContain("border-2");
+		expect(gridTokens).toContain("rounded-lg");
 		expect(gridTokens).not.toContain("bg-surface-subtle");
 		expect(gridTokens).not.toContain("gap-3");
 		expect(gridTokens).not.toContain("gap-2");
 		expect(grid?.children).toHaveLength(3);
-		for (const card of Array.from(grid?.children ?? [])) {
+		const cards = Array.from(grid?.children ?? []);
+		for (const card of cards) {
 			const tokens = card.className.split(/\s+/);
-			// inGroup: parent owns border/background, cell does not redraw them.
+			// inGroup: container owns border/background, cell redraws neither.
 			expect(tokens).not.toContain("border-border/8");
 			expect(tokens).not.toContain("bg-surface-subtle");
+			expect(tokens).not.toContain("p-3");
 		}
-	});
-
-	it("separated default keeps gap-3 and bg-surface-subtle cards", () => {
-		const { container } = render(<StatCards stats={stats} />);
-		const grid = container.firstElementChild;
-		const gridTokens = (grid?.className ?? "").split(/\s+/);
-		expect(gridTokens).toContain("gap-3");
-		expect(gridTokens).not.toContain("gap-2");
-		for (const card of Array.from(grid?.children ?? [])) {
-			const tokens = card.className.split(/\s+/);
-			expect(tokens).toContain("bg-surface-subtle");
-			expect(tokens).not.toContain("bg-surface");
-		}
+		// First cell drops left padding, last drops right, middle keeps both.
+		const first = (cards[0]?.className ?? "").split(/\s+/);
+		const middle = (cards[1]?.className ?? "").split(/\s+/);
+		const last = (cards[2]?.className ?? "").split(/\s+/);
+		expect(first).toContain("pe-3");
+		expect(first).not.toContain("ps-3");
+		expect(middle).toContain("px-3");
+		expect(last).toContain("ps-3");
+		expect(last).not.toContain("pe-3");
 	});
 });

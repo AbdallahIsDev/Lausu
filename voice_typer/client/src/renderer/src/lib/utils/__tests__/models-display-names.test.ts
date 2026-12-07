@@ -175,6 +175,14 @@ describe("formatModelSize, canonical `<number> <UNIT>` display (2026-08-21)", ()
 		expect(formatModelSize("~1.2TB")).toBe("1.2 TB");
 	});
 
+	it("promotes units so the number never exceeds three digits", () => {
+		expect(formatModelSize("1297 MB")).toBe("1.3 GB");
+		expect(formatModelSize("1319MB")).toBe("1.3 GB");
+		expect(formatModelSize("886MB")).toBe("886 MB");
+		expect(formatModelSize("2048KB")).toBe("2 MB");
+		expect(formatModelSize("10240MB")).toBe("10 GB");
+	});
+
 	it("keeps the Variable sentinel translated", () => {
 		expect(formatModelSize("Variable")).toBe("Variable");
 	});

@@ -95,7 +95,7 @@ describe("theme-bootstrap.ts", () => {
 		);
 	});
 
-	it("resolves the system preference through matchMedia", async () => {
+	it("resolves a legacy stored system value through matchMedia once", async () => {
 		localStorage.setItem(LS_THEME_MODE, "system");
 
 		mediaSpies.mql.matches = true;
@@ -176,26 +176,18 @@ describe("theme-bootstrap.ts", () => {
 		expect(warnSpy).toHaveBeenCalled();
 	});
 
-	it("defaults to light when matchMedia throws or is unavailable", async () => {
+	it("defaults to dark when detection fails", async () => {
 		localStorage.setItem(LS_THEME_MODE, "system");
 
 		mediaSpies.matchMedia.mockImplementation(() => {
 			throw new Error("no media");
 		});
 		await applyBootstrapTheme();
-		expect(document.documentElement.classList.contains("dark")).toBe(false);
+		expect(document.documentElement.classList.contains("dark")).toBe(true);
 
 		// Simulate an environment with no matchMedia at all.
 		(window as unknown as { matchMedia?: unknown }).matchMedia = undefined;
 		await applyBootstrapTheme();
-		expect(document.documentElement.classList.contains("dark")).toBe(false);
-	});
-
-	it("re-applies the theme when the OS colour scheme changes", async () => {
-		mediaSpies.dispatchChange();
-
-		await vi.waitFor(() => {
-			expect(themeMocks.applyThemeVars).toHaveBeenCalled();
-		});
+		expect(document.documentElement.classList.contains("dark")).toBe(true);
 	});
 });

@@ -12,13 +12,6 @@ const commands: GuardCommand[] = [
 		response: { step: 0, total_steps: 4, step_name: "Welcome" },
 	},
 	{ name: "get_config", response: makeConfig({}) },
-	// The Welcome step shows a read-only mic check, so this probe is back
-	// (once per init, never in a render loop).
-	{
-		name: "onboarding_get_microphones",
-		response: { microphones: [{ id: "default" }] },
-		expected: 1,
-	},
 	{ name: "onboarding_get_hotkey_presets", response: { presets: ["F2"] } },
 	{ name: "onboarding_get_model_options", response: { models: [] } },
 	{ name: "get_model_catalog", response: { models: [] } },

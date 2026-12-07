@@ -7,6 +7,7 @@ import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMemo } from "react";
 import { APP_NAME } from "@/branding";
+import { DividedCard } from "@/components/common/DividedCard";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import {
 	SETTINGS_HUB_ROWS,
@@ -61,37 +62,41 @@ export function SettingsHub({ onNavigateSection }: SettingsHubProps) {
 
 	return (
 		<section aria-label={t("settings.title")}>
-			<div className="overflow-hidden rounded-lg border border-border/8 bg-surface-subtle divide-y divide-border/8">
+			<DividedCard className="overflow-hidden">
 				{rows.map(({ row, title }) => (
 					<button
 						key={row.page}
 						type="button"
 						data-testid={`settings-hub-row-${row.page}`}
 						className={cn(
-							"flex w-full items-center gap-4 p-4 text-start",
-							"transition-colors duration-150 hover:bg-foreground/5",
+							"w-full text-start",
 							"focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none",
 						)}
 						onClick={() => onNavigateSection(row.page)}
 					>
-						<HugeiconsIcon
-							icon={row.icon}
-							strokeWidth={2}
-							aria-hidden="true"
-							className="h-5 w-5 shrink-0 text-muted-foreground"
-						/>
-						<span className="min-w-0 flex-1 text-sm font-medium text-foreground">
-							{title}
+						{/* Inner hover layer: -mx-4 bleeds the hover background
+						    edge-to-edge over the card padding while the button
+						    box (and its divide border) stays inset. */}
+						<span className="-mx-4 flex items-center gap-4 px-4 py-4 transition-colors duration-150 hover:bg-foreground/5">
+							<HugeiconsIcon
+								icon={row.icon}
+								strokeWidth={2}
+								aria-hidden="true"
+								className="h-5 w-5 shrink-0 text-muted-foreground"
+							/>
+							<span className="min-w-0 flex-1 text-sm font-medium text-foreground">
+								{title}
+							</span>
+							<HugeiconsIcon
+								icon={ArrowRight01Icon}
+								strokeWidth={2}
+								aria-hidden="true"
+								className="nav-directional-icon h-4 w-4 shrink-0 text-muted-foreground"
+							/>
 						</span>
-						<HugeiconsIcon
-							icon={ArrowRight01Icon}
-							strokeWidth={2}
-							aria-hidden="true"
-							className="nav-directional-icon h-4 w-4 shrink-0 text-muted-foreground"
-						/>
 					</button>
 				))}
-			</div>
+			</DividedCard>
 		</section>
 	);
 }

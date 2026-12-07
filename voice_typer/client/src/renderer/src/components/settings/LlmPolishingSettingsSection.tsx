@@ -1,7 +1,6 @@
-// LlmPolishingSettingsSection, the Text Polish (Beta) card of the
-// Settings surface. Renders on the Text Enhancement page, directly
-// under the cleanup/punctuation controls whose output it rewrites (the
-// AI pass after them), not on the troubleshooting page.
+// LlmPolishingSettingsSection, the Text Polish (Beta) card. Renders on
+// the Providers page (below model routing): it is provider configuration
+// (endpoint, key, model), like the connection cards above it.
 //
 // Renders one SettingsSection block: "Text Polish (Beta)" (Enable, API
 // Key, API URL, Model, Preset).
@@ -13,6 +12,7 @@ import { ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { DividedCard } from "@/components/common/DividedCard";
 import { KeyringStatusBadge } from "@/components/common/KeyringStatusBadge";
 import { SettingsSection } from "@/components/common/SettingsSection";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
@@ -191,7 +191,11 @@ export const LlmPolishingSettingsSection = memo(
 
 						{/*every row below stays visible and locks while polishing is off,
 				    so the options are discoverable without enabling the feature. */}
-						<div className="animate-fade-in flex flex-col gap-0 divide-y divide-border/8">
+						<DividedCard
+							variant="plain"
+							paddingX=""
+							className="animate-fade-in flex flex-col gap-0"
+						>
 							<GatedSettingRow
 								isVisible={isVisible}
 								sectionTitle={llmPolishingTitle}
@@ -334,7 +338,7 @@ export const LlmPolishingSettingsSection = memo(
 									</SelectContent>
 								</Select>
 							</GatedSettingRow>
-						</div>
+						</DividedCard>
 					</SettingsSection>
 				)}
 			</Skeleton>

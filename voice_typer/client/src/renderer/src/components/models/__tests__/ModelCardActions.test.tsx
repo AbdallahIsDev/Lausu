@@ -141,7 +141,7 @@ describe("ModelCardActions, visual states (3 branches)", () => {
 		expect(dlBtn).not.toHaveAttribute("aria-busy", "true");
 	});
 
-	it("Branch 3 (Downloaded): renders 'Select' with a circle icon, never a tick", () => {
+	it("Branch 3 (Downloaded): renders text-only 'Select', never a tick", () => {
 		render(
 			<ModelCardActions
 				model={{ ...baseModel, downloaded: true }}
@@ -156,16 +156,10 @@ describe("ModelCardActions, visual states (3 branches)", () => {
 			name: /Select tiny/i,
 		});
 		expect(selectBtn).toHaveTextContent("Select");
-		// The at-rest icon is a plain circle outline: a neutral, NOT-YET
-		// chosen affordance. The tick must NOT appear until the model is
-		// actually active (Branch 1), which is the whole point of this
-		// contract — the old tick at rest read as "already selected" and
-		// users never realised they had to press the button.
-		// Branch 3 renders BOTH a Select button and a Delete button, so
-		// scope the icon assertion to the Select button itself.
-		const icon = selectBtn.querySelector('[data-testid="hugeicon"]');
-		expect(icon).toHaveAttribute("data-name", "CircleIcon");
-		expect(icon).not.toHaveAttribute("data-name", "Tick02Icon");
+		// At rest the Select button is text-only (no circle, no tick):
+		// the tick belongs to the ACTIVE model (Branch 1) only, and the
+		// fixed width keeps the button size unchanged without an icon.
+		expect(selectBtn.querySelector('[data-testid="hugeicon"]')).toBeNull();
 		// Downloaded → Delete button also rendered.
 		expect(
 			screen.getByRole("button", { name: /Delete tiny/i }),
@@ -253,7 +247,7 @@ describe("ModelCardActions, aria-busy + aria-label swap on async buttons", () =>
 		);
 	});
 
-	it("Select button at rest centres the circle icon + label (no left-align override)", () => {
+	it("Select button at rest centres its text label (no left-align override, no icon)", () => {
 		render(
 			<ModelCardActions
 				model={{ ...baseModel, downloaded: true }}
@@ -265,15 +259,11 @@ describe("ModelCardActions, aria-busy + aria-label swap on async buttons", () =>
 			/>,
 		);
 		const selectBtn = screen.getByRole("button", { name: /Select tiny/i });
-		expect(selectBtn.querySelector('[data-testid="hugeicon"]')).toHaveAttribute(
-			"data-name",
-			"CircleIcon",
-		);
-		// The circle icon + label are CENTRED as a pair. The Button base's
-		// `justify-center` must win, so the Select button must NOT carry
-		// the `justify-start` override the Download button uses (that
-		// override exists to align icon + size text across rows; the
-		// Select button is a lone icon + word, so centring is intended).
+		expect(selectBtn.querySelector('[data-testid="hugeicon"]')).toBeNull();
+		// The label is CENTRED. The Button base's `justify-center` must
+		// win, so the Select button must NOT carry the `justify-start`
+		// override the Download button uses (that override exists to
+		// align icon + size text across rows).
 		expect(selectBtn.className).not.toContain("justify-start");
 		// The fixed width is kept so the button doesn't resize when the
 		// spinner appears during selection.

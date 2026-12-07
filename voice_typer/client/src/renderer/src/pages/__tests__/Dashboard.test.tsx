@@ -303,12 +303,13 @@ describe("Dashboard noDataDescription interpolates {hotkey} from config", () => 
 		// dictate, your stats will appear here." The previous call omitted
 		// the params object, so the literal "{hotkey}" token leaked into
 		// the rendered UI. The call now passes a split marker plus the
-		// resolved hotkey (falling back to "F2" when configRaw is null or
-		// the field is missing), and the marker is swapped for HotkeyChips
+		// resolved hotkey (falling back to HOTKEY_DEFAULT, the actual
+		// default, when configRaw is null or the field is missing), and
+		// the marker is swapped for HotkeyChips
 		// so the shortcut renders as keycaps (C-UI-1) rather than raw
 		// config syntax (`<caps_lock>`).
 		expect(DASHBOARD_SRC).toMatch(
-			/noDataDescription",\s*\{\s*hotkey:\s*NO_DATA_HOTKEY_MARKER\s*\}\)[\s\S]*?formatHotkey\(configRaw\?\.hotkey\s*\|\|\s*"F2"\)/,
+			/noDataDescription",\s*\{\s*hotkey:\s*NO_DATA_HOTKEY_MARKER\s*\}\)[\s\S]*?formatHotkey\(configRaw\?\.hotkey\s*\|\|\s*HOTKEY_DEFAULT\)/,
 		);
 		// The marker is rendered through HotkeyChips, not as plain text.
 		expect(DASHBOARD_SRC).toMatch(/renderNoDataDescription\(/);

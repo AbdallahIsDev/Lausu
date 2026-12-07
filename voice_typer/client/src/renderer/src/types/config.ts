@@ -336,7 +336,7 @@ export interface LausuConfig {
 	// during guided setup). OPTIONAL because older sidecars
 	onboarding_failed?: boolean;
 
-	theme_mode: "system" | "light" | "dark";
+	theme_mode: "light" | "dark";
 	theme_preset:
 		| "default"
 		| "amoled"

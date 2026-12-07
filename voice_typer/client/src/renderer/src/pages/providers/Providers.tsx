@@ -10,12 +10,15 @@
 
 import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import PageHeading from "@/components/common/PageHeading";
 import { SettingsSection } from "@/components/common/SettingsSection";
 import { MeasuredSkeleton } from "@/components/feedback/MeasuredSkeleton";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
+import { LlmPolishingSettingsSection } from "@/components/settings/LlmPolishingSettingsSection";
+import { useSettingsConfig } from "@/components/settings/useSettingsConfig";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useT } from "@/i18n/i18n";
 import { DomainCard } from "./components/DomainCard";
 import { ProviderCard } from "./components/ProviderCard";
@@ -28,6 +31,12 @@ export default function Providers() {
 	const connectionsHeadingId = useId();
 	const [keyTarget, setKeyTarget] = useState<string | null>(null);
 	const { data, model, loadError, actions, reload } = useProviderData();
+	// Text Polish (LLM) config, shared with the Settings surface's hook.
+	const { config, updateConfig, updateConfigDebounced, loadConfigOnMount } =
+		useSettingsConfig();
+	useEffect(() => {
+		void loadConfigOnMount();
+	}, [loadConfigOnMount]);
 	const keyConnection =
 		model?.connections.find(
 			(connection) => connection.provider.id === keyTarget,
@@ -121,6 +130,15 @@ export default function Providers() {
 					) : null
 				}
 			</MeasuredSkeleton>
+
+			<TooltipProvider>
+				<LlmPolishingSettingsSection
+					config={config}
+					updateConfig={updateConfig}
+					updateConfigDebounced={updateConfigDebounced}
+					isVisible={() => true}
+				/>
+			</TooltipProvider>
 
 			{keyConnection ? (
 				<ProviderKeyDialog

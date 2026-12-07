@@ -188,13 +188,13 @@ export const ModelCardActions = memo(function ModelCardActions({
 						variant="ghost"
 						size="icon-xs"
 						onClick={() => onCancelQueued?.(model.name)}
-						className="text-muted-foreground hover:text-destructive"
+						className="h-7.5 w-7.5 shrink-0 text-muted-foreground hover:text-destructive"
 						aria-label={cancelQueuedLabel}
 						title={cancelQueuedLabel}
 					>
 						<HugeiconsIcon
 							icon={Cancel01Icon}
-							strokeWidth={2.5}
+							strokeWidth={2}
 							className="h-3 w-3"
 						/>
 					</Button>
@@ -204,10 +204,8 @@ export const ModelCardActions = memo(function ModelCardActions({
 	}
 
 	// ── Branch 3: downloaded → Select + Delete ─────────────────────
-	// Select at rest shows a plain CIRCLE outline, a neutral "not chosen
-	// yet" affordance, never state. The old tick was misread as "already
-	// selected"; the tick now only appears on the ACTIVE model (Branch 1)
-	// once the selection has landed.
+	// Select at rest is text-only, centered (the tick only appears on
+	// the ACTIVE model, Branch 1, once the selection has landed).
 	// Destructive control sits LEFT of the primary action, same
 	// position as Branch 1's Delete-before-Active layout, so the
 	// trash icon doesn't jump between card states.
@@ -238,15 +236,13 @@ function DeleteButton({ model, onDelete }: DeleteButtonProps) {
 			variant="ghost"
 			size="icon-xs"
 			onClick={() => onDelete(model)}
-			className="text-muted-foreground hover:text-destructive"
+			// Square sized to the adjacent action buttons' height (sm =
+			// py-1.5 + text-xs line = 30px), icon at their size/stroke.
+			className="h-7.5 w-7.5 shrink-0 text-muted-foreground hover:text-destructive"
 			aria-label={t("models.card.deleteAria", { name: model.name })}
 			title={t("models.card.deleteAria", { name: model.name })}
 		>
-			<HugeiconsIcon
-				icon={Delete01Icon}
-				strokeWidth={2.5}
-				className="h-3 w-3"
-			/>
+			<HugeiconsIcon icon={Delete01Icon} strokeWidth={2} className="h-3 w-3" />
 		</Button>
 	);
 }

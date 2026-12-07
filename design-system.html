@@ -116,7 +116,7 @@
 }
 /* ── Base layout ── */
 *,*::before,*::after{box-sizing:border-box}
-html{font-size:calc(100% * var(--font-scale,1));color-scheme:light}
+html{font-size:calc(100% * var(--font-scale,1));color-scheme:light;-webkit-font-smoothing:antialiased}
 html.dark{color-scheme:dark}
 body{margin:0;background:var(--background);color:var(--foreground);
  font-family:"Inter Variable",Inter,system-ui,-apple-system,sans-serif;
@@ -346,6 +346,17 @@ kbd.in-tooltip{background:color-mix(in oklch,var(--foreground) 10%,transparent);
  display:flex;flex-direction:column;gap:8px}
 .card h4{margin:0;font-size:.875rem;font-weight:600;color:var(--foreground)}
 .card p{font-size:.8125rem;color:var(--text-secondary)}
+/* DividedCard: the ONE shared divided-list surface. The container owns the
+   horizontal padding (16px); rows carry vertical padding only, so the
+   hairline dividers stop short of the card edges on every page. */
+.divided-card{border:1px solid color-mix(in oklch,var(--border) 8%,transparent);
+ background:var(--surface-subtle);border-radius:var(--radius-lg);padding:0 16px;overflow:hidden}
+.divided-card .dc-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;font-size:.875rem;color:var(--foreground)}
+.divided-card .dc-row+.dc-row{border-top:1px solid color-mix(in oklch,var(--border) 8%,transparent)}
+.divided-card .dc-row .dc-val{color:var(--muted-foreground)}
+/* Dark mode: the parent card border is dropped (fill alone separates it);
+   row hover backgrounds bleed edge-to-edge over the container padding. */
+:is(.dark,.tokens-dark) .divided-card{border-color:transparent}
 /* Load-failure card (EmptyState variant="error"). Neutral card surface; the
  destructive accent lives ONLY on the icon disc — never a full-card red wash. */
 .card-error{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;
@@ -480,7 +491,7 @@ footer.doc-footer code{color:var(--text-secondary)}
 /* Mirror the renderer's native-first radius treatment. Unsupported engines
    ignore this block and keep the existing circular arcs. */
 @supports (corner-shape: squircle){
- :root{--radius:1.625rem}
+ :root{--radius:1.25rem}
  :where(.radius-box[data-corner-shape="squircle"],.radius-comparison-box[data-corner-shape="squircle"],
   .border-swatch,.scope,.tok,.chip,
   .type-card,.btn,.input,.select-trigger,.seg,.seg .seg-btn,
@@ -767,7 +778,13 @@ function renderCards(){
     <span class="skeleton" style="height:14px;width:45%"></span>
     <span class="skeleton" style="height:32px;width:96px"></span></div>
   </div>
-  <div class="card-error" role="alert">
+  <div class="divided-card">
+    <div class="dc-row"><span>Launch at login</span><span class="dc-val">On</span></div>
+    <div class="dc-row"><span>Microphone</span><span class="dc-val">System Default</span></div>
+    <div class="dc-row"><span>Output language</span><span class="dc-val">Same as spoken</span></div>
+   </div>
+   <p class="note"><code>DividedCard</code> is the one shared divided-list surface (settings, models, templates, vocabulary, mic list, Home/History lists): the container owns the padding, rows carry vertical padding only, dividers inset from every edge, hover backgrounds bleed edge-to-edge, dark cards drop the parent border, and grouped inner surfaces use a 2px margin frame instead of a border.</p>
+   <div class="card-error" role="alert">
    <span class="ce-icon" aria-hidden="true">⚠</span>
    <h4>Couldn't load settings</h4>
    <p>We couldn't load your settings from the backend. Check the logs and try again.</p>

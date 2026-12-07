@@ -73,6 +73,8 @@ export interface ShareStatsDialogProps {
 	disabled?: boolean;
 	/** Render the trigger as a bare member of `ActionButtonsGroup`. */
 	segmented?: boolean;
+	/** Bare 28px box + 16px icon, title-bar style (grouped-joined header). */
+	compact?: boolean;
 }
 
 /** The exported image's fixed capture dimensions (mirrors useStatsShare). */
@@ -134,6 +136,7 @@ export function ShareStatsDialog({
 	palette,
 	disabled,
 	segmented = false,
+	compact = false,
 }: ShareStatsDialogProps) {
 	const [open, setOpen] = useState(false);
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -235,6 +238,7 @@ export function ShareStatsDialog({
 					className={cn(
 						"text-muted-foreground hover:text-foreground",
 						segmented && SEGMENTED_ACTION_BUTTON,
+						compact && "h-7 w-7 rounded-lg",
 					)}
 				>
 					<HugeiconsIcon

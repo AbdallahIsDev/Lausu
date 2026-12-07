@@ -64,8 +64,9 @@ describe("Home page", () => {
 		// The dynamic status line shows the default hotkey hint for the
 		// idle state (config still loading, no error, no preparing state).
 		expect(screen.getByText("or click to dictate")).toBeTruthy();
-		// The hotkey chip renders the default "F2" value.
-		expect(screen.getByText("F2")).toBeTruthy();
+		// The hotkey chip renders the default hotkey from the shared
+		// store fallback (HOTKEY_DEFAULT), never a stale placeholder.
+		expect(screen.getByText("Caps Lock")).toBeTruthy();
 	});
 
 	it("renders the config hotkey via formatHotkey (Caps Lock, not CAPS_LOCK)", async () => {
@@ -134,35 +135,9 @@ describe("Home page", () => {
 		expect(screen.getByText(/Today's Stats/i)).toBeTruthy();
 	});
 
-	it("wraps stats and recent sections in grouped parents when layout is grouped", async () => {
+	it("wraps stats and recent in grouped-joined parents, compact header actions, joined surface", async () => {
 		const stats = { count: 5, chars: 250, word_count: 50, duration: 120 };
 		localStorage.setItem("vt_home_stats_cache", JSON.stringify(stats));
-		localStorage.setItem("lausu-ui-debug-stats-layout", "grouped");
-		mockCall.mockImplementation(() => new Promise(() => {}));
-		const { default: Home } = await import("@/pages/Home");
-		render(<TooltipProvider>{<Home />}</TooltipProvider>);
-
-		const statsGroup = screen.getByTestId("home-stats-grouped");
-		const recentGroup = screen.getByTestId("home-recent-grouped");
-		expect(statsGroup.className).toBe(
-			"rounded-lg border border-border/8 bg-surface-subtle p-3",
-		);
-		expect(recentGroup.className).toBe(
-			"rounded-lg border border-border/8 bg-surface-subtle p-3",
-		);
-		expect(statsGroup.firstElementChild?.className).toBe("flex flex-col gap-3");
-		expect(recentGroup.firstElementChild?.className).toBe(
-			"flex flex-col gap-3",
-		);
-		const heading = screen.getByText(/Today's Stats/i);
-		expect(heading.className).toBe("text-xs font-medium text-foreground");
-		expect(heading.className).not.toContain("text-muted-foreground");
-	});
-
-	it("wraps stats and recent in grouped-joined parents, title-only header, joined surface", async () => {
-		const stats = { count: 5, chars: 250, word_count: 50, duration: 120 };
-		localStorage.setItem("vt_home_stats_cache", JSON.stringify(stats));
-		localStorage.setItem("lausu-ui-debug-stats-layout", "groupedJoined");
 		mockCall.mockImplementation(() => new Promise(() => {}));
 		const { default: Home } = await import("@/pages/Home");
 		render(<TooltipProvider>{<Home />}</TooltipProvider>);
@@ -170,44 +145,53 @@ describe("Home page", () => {
 		const statsGroup = screen.getByTestId("home-stats-grouped-joined");
 		const recentGroup = screen.getByTestId("home-recent-grouped-joined");
 		expect(statsGroup.className).toBe(
-			"overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0",
+			"overflow-hidden rounded-lg bg-border/10 p-0 dark:bg-border/5",
 		);
 		expect(recentGroup.className).toBe(
-			"overflow-hidden rounded-lg border border-border/8 bg-border/5 p-0",
+			"overflow-hidden rounded-lg bg-border/10 p-0 dark:bg-border/5",
 		);
-		expect(statsGroup.className).not.toContain("p-3");
-		expect(recentGroup.className).not.toContain("p-3");
 		expect(statsGroup.firstElementChild?.className).toBe("flex flex-col gap-0");
 		expect(recentGroup.firstElementChild?.className).toBe("flex flex-col");
-		// Flush inner surfaces: bg-border/10, no border of their own.
+		// Flush inner surfaces: solid white in light, margin frame, no border.
 		const empty = screen.getByText("No recent activity").parentElement;
-		expect(empty?.className).toContain("bg-border/10");
-		expect(empty?.className ?? "").not.toContain("border-border/8");
+		expect(empty?.className).toContain("bg-white");
+		expect((empty?.className ?? "").split(/\s+/)).toContain("m-0.5");
+		expect((empty?.className ?? "").split(/\s+/)).toContain("mt-0");
+		expect((empty?.className ?? "").split(/\s+/)).not.toContain("border-2");
 		const heading = screen.getByText(/Today's Stats/i);
-		expect(heading.className).toBe("text-xs font-medium text-foreground");
+		expect(heading.className).toBe("text-xs font-medium text-foreground pb-1");
 		expect(heading.className).not.toContain("text-muted-foreground");
-		// Title-only header: RefreshShareActions omitted entirely.
-		expect(screen.queryByRole("button", { name: "Share stats" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Refresh data" })).toBeNull();
-		expect(screen.queryByTestId("last-updated-indicator")).toBeNull();
-		// Joined surface inside the parent.
+		// Compact header actions present, smaller than the default boxes.
+		const refresh = screen.getByRole("button", { name: "Refresh data" });
+		expect(refresh).not.toBeNull();
+		expect(refresh.className).toContain("h-7");
+		expect(screen.getByRole("button", { name: "Share stats" })).not.toBeNull();
+		expect(screen.getByTestId("last-updated-indicator")).not.toBeNull();
+		// Joined surface inside the parent: container padding, margin frame.
 		const joined = statsGroup.querySelector(".divide-x");
 		expect(joined).not.toBeNull();
 		expect(joined?.className ?? "").toContain("divide-x");
+		expect((joined?.className ?? "").split(/\s+/)).toContain("px-3");
+		expect((joined?.className ?? "").split(/\s+/)).toContain("py-3");
+		expect((joined?.className ?? "").split(/\s+/)).toContain("m-0.5");
+		expect((joined?.className ?? "").split(/\s+/)).toContain("mt-0");
+		expect((joined?.className ?? "").split(/\s+/)).not.toContain("border-2");
 		expect(joined?.className ?? "").not.toContain("gap-3");
 	});
 
-	it("renders no grouped parents in the default layout", async () => {
+	it("renders grouped-joined parents in the default layout", async () => {
 		const stats = { count: 5, chars: 250, word_count: 50, duration: 120 };
 		localStorage.setItem("vt_home_stats_cache", JSON.stringify(stats));
 		mockCall.mockImplementation(() => new Promise(() => {}));
 		const { default: Home } = await import("@/pages/Home");
 		render(<TooltipProvider>{<Home />}</TooltipProvider>);
 
+		expect(screen.getByTestId("home-stats-grouped-joined")).toBeTruthy();
+		expect(screen.getByTestId("home-recent-grouped-joined")).toBeTruthy();
 		expect(screen.queryByTestId("home-stats-grouped")).toBeNull();
 		expect(screen.queryByTestId("home-recent-grouped")).toBeNull();
 		expect(screen.getByText(/Today's Stats/i).className).toBe(
-			"text-xs font-medium text-muted-foreground capitalize tracking-wide",
+			"text-xs font-medium text-foreground pb-1",
 		);
 	});
 

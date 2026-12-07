@@ -217,25 +217,16 @@ describe("consent-before-download ordering (E2/E3)", () => {
 });
 
 describe("skip / back / microphone check (E2/E3)", () => {
-	it("shows a microphone count on Welcome and can re-probe", async () => {
+	it("shows language choices on Welcome and no microphone check", async () => {
 		mockWizard(0, { microphones: [] });
 		renderWithProviders(<OnboardingPage onComplete={() => {}} />);
-		await screen.findByTestId("onboarding-microphone-check");
 
 		expect(
-			screen.getByTestId("onboarding-microphone-check").textContent,
-		).toContain("No microphone found");
-		mockCall.mockImplementation((type: string) =>
-			type === "onboarding_get_microphones"
-				? Promise.resolve({ microphones: [{ id: "a" }, { id: "b" }] })
-				: Promise.resolve({}),
-		);
-		fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-		await waitFor(() =>
-			expect(
-				screen.getByTestId("onboarding-microphone-check").textContent,
-			).toContain("2 microphone(s) found"),
-		);
+			await screen.findByTestId("onboarding-transcription-picker"),
+		).toBeTruthy();
+		expect(screen.getByTestId("onboarding-output-picker")).toBeTruthy();
+		expect(screen.queryByTestId("onboarding-microphone-check")).toBeNull();
+		expect(screen.queryByTestId("onboarding-language-picker")).toBeNull();
 	});
 
 	it("requires confirmation before Skip completes onboarding", async () => {
@@ -283,7 +274,6 @@ describe("i18n completeness for new onboarding copy (E3)", () => {
 		"microphoneReady",
 		"microphoneMissing",
 		"microphoneCheck",
-		"orientation",
 	] as const;
 
 	it.each(Object.entries(locales))(

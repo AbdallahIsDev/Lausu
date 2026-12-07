@@ -24,6 +24,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo } from "react";
+import { DividedCard } from "@/components/common/DividedCard";
 import { LevelBar } from "@/components/feedback/LevelBar";
 import { LiveQualityFeedback } from "@/components/feedback/LiveQualityFeedback";
 import { TestReviewPanel } from "@/components/microphone/TestReviewPanel";
@@ -125,8 +126,8 @@ export function ActiveMicrophoneCard({
 	denoiserNote = null,
 }: ActiveMicrophoneCardProps) {
 	return (
-		<div className="flex flex-col overflow-hidden rounded-lg border border-border/8 bg-surface-subtle">
-			<div className="flex items-start justify-center flex-col gap-3 min-w-0 px-4 py-2.5">
+		<DividedCard dividers={false} className="flex flex-col overflow-hidden">
+			<div className="flex items-start justify-center flex-col gap-3 min-w-0 py-2.5">
 				<div className="w-full flex items-end justify-between gap-3 min-w-0">
 					<div className="flex items-center justify-between gap-3 min-w-0">
 						<HugeiconsIcon
@@ -224,7 +225,7 @@ export function ActiveMicrophoneCard({
 					listening (headphones warning against feedback); errors
 					map the hook's code to copy. */}
 				{liveListenError && !testRunning && (
-					<p className="px-4 pb-2.5 text-xs text-destructive" role="alert">
+					<p className="pb-2.5 text-xs text-destructive" role="alert">
 						{t(
 							liveListenError === "denied"
 								? "microphoneTest.liveListenDenied"
@@ -255,7 +256,7 @@ export function ActiveMicrophoneCard({
 
 			{denoiserNote && (
 				<p
-					className="border-t border-border/8 px-4 py-2.5 text-xs text-muted-foreground"
+					className="border-t border-border/8 py-2.5 text-xs text-muted-foreground"
 					role="status"
 					data-testid="mic-denoiser-fallback"
 				>
@@ -276,7 +277,7 @@ export function ActiveMicrophoneCard({
 					onRestoreMicDefaults={onRestoreMicDefaults}
 				/>
 			)}
-		</div>
+		</DividedCard>
 	);
 }
 

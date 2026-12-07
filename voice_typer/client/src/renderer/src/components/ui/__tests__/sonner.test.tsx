@@ -136,7 +136,7 @@ describe("Sonner Toaster, ZU-33 stacking configuration", () => {
 			"--normal-text": "var(--foreground)",
 			"--normal-border": "color-mix(in srgb, var(--border) 10%, transparent)",
 			// The toast radius is the shared surface step, never a literal
-			// (`--radius-lg` → `--radius`: 1.625rem on a native corner-shape
+			// (`--radius-lg` → `--radius`: 1.25rem on a native corner-shape
 			// engine, 0.625rem otherwise).
 			"--border-radius": "var(--radius-lg)",
 		});

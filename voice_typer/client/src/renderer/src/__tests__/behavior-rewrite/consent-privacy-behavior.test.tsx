@@ -153,7 +153,7 @@ function makeConfig(overrides: Partial<LausuConfig> = {}): LausuConfig {
 		history_retention_count: 100,
 		history_max_entries: 1000,
 		onboarding_completed: true,
-		theme_mode: "system",
+		theme_mode: "dark",
 		theme_preset: "default",
 		custom_theme: null,
 		text_size: 14,
@@ -248,7 +248,7 @@ describe("About page, updates / help / feedback sections", () => {
 			switch (cmd) {
 				case "get_config":
 					return Promise.resolve({
-						theme_mode: "system",
+						theme_mode: "dark",
 						onboarding_completed: true,
 						asr_backend: "whisper",
 						model_size: "tiny",
@@ -469,7 +469,7 @@ describe("About & Settings, voice biometric consent disclosure", () => {
 			switch (cmd) {
 				case "get_config":
 					return Promise.resolve({
-						theme_mode: "system",
+						theme_mode: "dark",
 						onboarding_completed: true,
 						asr_backend: "whisper",
 						model_size: "tiny",

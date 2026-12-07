@@ -57,8 +57,8 @@ const NAV_LABELS = [
 	"History",
 	"Analytics",
 	"Models",
-	"Dictionary & Snippets",
 	"Media",
+	"Dictionary & Snippets",
 	"Microphone",
 	"Settings",
 ];

@@ -120,6 +120,18 @@ interface NavStore extends NavState {
 	goBack: () => void;
 	goForward: () => void;
 	/**
+	 * Page-local back/forward traps (the onboarding wizard registers
+	 * while mounted: back steps the wizard instead of exiting to the
+	 * previous page, forward is swallowed — the wizard has no redo).
+	 * Return true when handled. NOT persisted.
+	 */
+	backInterceptor: (() => boolean) | null;
+	forwardInterceptor: (() => boolean) | null;
+	setBackInterceptor: (fn: (() => boolean) | null) => void;
+	setForwardInterceptor: (fn: (() => boolean) | null) => void;
+	clearBackInterceptor: (fn: () => boolean) => void;
+	clearForwardInterceptor: (fn: () => boolean) => void;
+	/**
 	 * Transient consent deep-link target (see {@link NavigateOptions}).
 	 * NOT persisted to localStorage (it's a one-shot navigation intent,
 	 */
@@ -159,6 +171,16 @@ const useNavStore = create<NavStore>()((set, get) => {
 		pendingConsentField: null,
 		pendingSettingsScrollTarget: null,
 		pendingDictionaryTab: pendingTabOnLoad,
+		backInterceptor: null,
+		forwardInterceptor: null,
+		setBackInterceptor: (fn) => set({ backInterceptor: fn }),
+		setForwardInterceptor: (fn) => set({ forwardInterceptor: fn }),
+		clearBackInterceptor: (fn) => {
+			if (get().backInterceptor === fn) set({ backInterceptor: null });
+		},
+		clearForwardInterceptor: (fn) => {
+			if (get().forwardInterceptor === fn) set({ forwardInterceptor: null });
+		},
 		navigate: (page, opts) => {
 			const { page: current, history, index } = get();
 			const resolved = resolvePageAlias(page);
@@ -201,6 +223,7 @@ const useNavStore = create<NavStore>()((set, get) => {
 			apply({ page: resolved.page, history: nextHistory, index });
 		},
 		goBack: () => {
+			if (get().backInterceptor?.()) return;
 			const { history, index } = get();
 			if (index <= 0) return;
 			const target = history[index - 1];
@@ -208,6 +231,7 @@ const useNavStore = create<NavStore>()((set, get) => {
 			apply({ page: target, history, index: index - 1 });
 		},
 		goForward: () => {
+			if (get().forwardInterceptor?.()) return;
 			const { history, index } = get();
 			if (index >= history.length - 1) return;
 			const target = history[index + 1];
@@ -246,8 +270,29 @@ export function _resetNavigationForTest(): void {
 		pendingConsentField: null,
 		pendingSettingsScrollTarget: null,
 		pendingDictionaryTab: pendingTabOnLoad,
+		backInterceptor: null,
+		forwardInterceptor: null,
 	});
 	documentListenersInstalled = false;
+}
+
+/**
+ * Register page-local back/forward traps (see NavStore interceptors).
+ * Returns an unregister that only clears its own registrations, so a
+ * stale cleanup never evicts a newer page's trap.
+ */
+export function registerNavInterceptors(traps: {
+	back?: () => boolean;
+	forward?: () => boolean;
+}): () => void {
+	const s = useNavStore.getState();
+	if (traps.back) s.setBackInterceptor(traps.back);
+	if (traps.forward) s.setForwardInterceptor(traps.forward);
+	return () => {
+		const cur = useNavStore.getState();
+		if (traps.back) cur.clearBackInterceptor(traps.back);
+		if (traps.forward) cur.clearForwardInterceptor(traps.forward);
+	};
 }
 
 let documentListenersInstalled = false;
