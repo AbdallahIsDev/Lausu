@@ -141,6 +141,101 @@ describe("InfoTooltip, contextLabel disambiguation (BG-R13)", () => {
 		expect(onKeyAncestor).not.toHaveBeenCalled();
 	});
 
+	it("clicking the trigger while hovered does not dismiss the tooltip, leaving closes it", async () => {
+		render(
+			withProvider(
+				<InfoTooltip text="Hover help" contextLabel="Hover field" />,
+			),
+		);
+		const trigger = screen.getByRole("button", {
+			name: "More info about Hover field",
+		});
+		fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+		await screen.findByRole("tooltip");
+		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+
+		fireEvent.pointerDown(trigger, { pointerType: "mouse" });
+		fireEvent.click(trigger);
+		// Still open and described-by right after the click sequence.
+		expect(screen.getByRole("tooltip")).toBeInTheDocument();
+		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+
+		fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
+		fireEvent.pointerMove(document, {
+			pointerType: "mouse",
+			clientX: 999,
+			clientY: 999,
+		});
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
+		);
+	});
+
+	it("clicking the trigger while focused does not dismiss it, and Escape still closes it", async () => {
+		render(
+			withProvider(
+				<InfoTooltip text="Focus help" contextLabel="Focus field" />,
+			),
+		);
+		const trigger = screen.getByRole("button", {
+			name: "More info about Focus field",
+		});
+		trigger.focus();
+		await screen.findByRole("tooltip");
+
+		fireEvent.pointerDown(trigger, { pointerType: "mouse" });
+		fireEvent.click(trigger);
+		expect(screen.getByRole("tooltip")).toBeInTheDocument();
+		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+
+		fireEvent.keyDown(document, { key: "Escape" });
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
+		);
+	});
+
+	it("blur still closes a focus-opened tooltip", async () => {
+		render(
+			withProvider(<InfoTooltip text="Blur help" contextLabel="Blur field" />),
+		);
+		const trigger = screen.getByRole("button", {
+			name: "More info about Blur field",
+		});
+		trigger.focus();
+		await screen.findByRole("tooltip");
+
+		trigger.blur();
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
+		);
+	});
+
+	it("inline variant: clicking while focused keeps the tooltip and still stops propagation", async () => {
+		const onClickAncestor = vi.fn();
+		const onKeyAncestor = vi.fn();
+		render(
+			withProvider(
+				// biome-ignore lint/a11y/noStaticElementInteractions: stands in for the accordion trigger button.
+				<div onClick={onClickAncestor} onKeyDown={onKeyAncestor}>
+					<InfoTooltip
+						text="Inline help"
+						contextLabel="Inline field"
+						triggerAs="inline"
+					/>
+				</div>,
+			),
+		);
+		const trigger = screen.getByLabelText("More info about Inline field");
+		trigger.focus();
+		await screen.findByRole("tooltip");
+
+		fireEvent.pointerDown(trigger, { pointerType: "mouse" });
+		fireEvent.click(trigger);
+		expect(onClickAncestor).not.toHaveBeenCalled();
+		expect(screen.getByRole("tooltip")).toBeInTheDocument();
+		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+	});
+
 	it("ZU-32: does NOT mount its own <TooltipProvider data-slot='tooltip-provider'> (per-caller provider removed)", () => {
 		// The per-caller provider defeated skipDelayDuration across
 		//multiple InfoTooltip callers on the same page. After ,
