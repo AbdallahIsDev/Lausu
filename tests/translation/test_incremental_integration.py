@@ -573,6 +573,70 @@ def test_runtime_down_skips_the_second_wait_and_notices_once(
     assert len(fake_service.notified) == 1
 
 
+def test_target_switch_mid_cycle_drops_the_prefix(fake_lifecycle, fake_service, monkeypatch):
+    """Prefix translated to EN must not splice onto a FR tail after a switch."""
+    app = _app(_config())
+    _armed_engine(app, monkeypatch, fake_service)
+    app.config.translation_target_language = "fr"
+
+    out = Step(app)._translate(LONG + "Tail")
+
+    assert fake_service.detailed == []
+    assert fake_service.calls == [LONG + "Tail"]
+    assert out == "T:" + (LONG + "Tail").strip()
+    assert not out.startswith("C:")
+
+
+def test_glossary_switch_mid_cycle_drops_the_prefix(fake_lifecycle, fake_service, monkeypatch):
+    app = _app(_config())
+    _armed_engine(app, monkeypatch, fake_service)
+    app.config.translation_glossary = "new glossary"
+
+    out = Step(app)._translate(LONG + "Tail")
+
+    assert fake_service.detailed == []
+    assert fake_service.calls == [LONG + "Tail"]
+    assert out == "T:" + (LONG + "Tail").strip()
+
+
+def test_incremental_off_mid_cycle_drops_the_prefix(fake_lifecycle, fake_service, monkeypatch):
+    app = _app(_config())
+    _armed_engine(app, monkeypatch, fake_service)
+    app.config.incremental_translation_enabled = False
+
+    out = Step(app)._translate(LONG + "Tail")
+
+    assert fake_service.detailed == []
+    assert fake_service.calls == [LONG + "Tail"]
+    assert out == "T:" + (LONG + "Tail").strip()
+
+
+def test_tail_and_whole_rerun_share_one_captured_service(fake_lifecycle, fake_service, monkeypatch):
+    from voice_typer.server.translation import service as service_mod
+
+    app = _app(_config())
+    _armed_engine(app, monkeypatch, fake_service)
+    sentinel = SimpleNamespace()
+    seen: list[tuple[str, object]] = []
+
+    def outcome(text, config, target, spoken="", app=None, **kw):
+        seen.append(("outcome", kw.get("service")))
+        return text, "fallback"
+
+    def whole(text, config, target, spoken="", app=None, **kw):
+        seen.append(("text", kw.get("service")))
+        return "T:" + text.strip()
+
+    monkeypatch.setattr(service_mod, "get_service", lambda _config: sentinel)
+    monkeypatch.setattr(service_mod, "translate_text_outcome", outcome)
+    monkeypatch.setattr(service_mod, "translate_text", whole)
+
+    out = Step(app)._translate(LONG + "Tail")
+
+    assert out == "T:" + (LONG + "Tail").strip()
+    assert seen == [("outcome", sentinel), ("text", sentinel)]
+
+
 def test_non_incremental_path_keeps_its_single_notice(
     fake_lifecycle, fake_service, monkeypatch
 ):

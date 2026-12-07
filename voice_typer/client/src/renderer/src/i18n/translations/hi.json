@@ -2137,6 +2137,10 @@
 			"no_model_selected": "कोई मॉडल चयनित नहीं है।\nमॉडल चुनने के लिए मॉडल पेज पर जाएँ।",
 			"load_failed_critical": "वॉइस मॉडल लोड नहीं हो सका।\nऐप चलता रहेगा। पुनः लोड करने के लिए {hotkey} दबाएँ।"
 		},
+		"internal_plugin": {
+			"selection_deferred": "वर्तमान रिकॉर्डिंग के बाद डिक्टेशन इंजन बदल जाएगा।",
+			"recording_cancelled": "वर्तमान रिकॉर्डिंग रद्द कर दी गई क्योंकि डिक्टेशन इंजन बदल गया।"
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "ऑटोस्टार्ट सेटिंग बदली नहीं जा सकी।\n{error}",

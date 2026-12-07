@@ -30,6 +30,9 @@ class HotkeyLifecycleMixin:
     """
 
     _app: Any
+    _callback_generation: int
+    _callback_generation_lock: Any
+    _pending_callback_generation: int | None
     _esc_callback: Any
     _esc_spec: str | None
     _hotkey_backend: HotkeyBackend | None
@@ -42,21 +45,28 @@ class HotkeyLifecycleMixin:
 
         def _cancel_ptt_safety_timer(self) -> None: ...
         def _create_and_start_main_backend(self, hotkey_str: str) -> HotkeyBackend: ...
+        def _force_caps_lock_off_for_spec(self, hotkey_spec: str) -> None: ...
         def _untrack_pooled_backend(self, backend: HotkeyBackend | None) -> None: ...
 
-    def restart(self, hotkey: str) -> None:
+    def restart(self, hotkey: str, previous_hotkey: str | None = None) -> None:
         """Re-register the global hotkey after settings change.
 
         validate hotkey before mutating config.
 
-        stop the OLD backend BEFORE starting the NEW one.
-        Previously ``register()`` brought up the new backend first and
-        the old backend was only stopped AFTER ``register()`` returned
-        success, leaving a window where BOTH backends were running on
-        platforms that permit multiple global-hotkey registrations
-        (pynput on Linux/X11, Wayland). Both fired the dictation
-        callback on the same keypress → double-toggle. Stopping the
-        old backend first eliminates the window.
+        spawn-then-swap: the NEW backend is created and started FIRST,
+        the OLD backend stops LAST. The new backend's dictation
+        callback captures the reserved next generation, so its events
+        drop until the swap publishes that generation; the old callback
+        (live generation) keeps dispatching through the spawn window.
+        The swap is one generation bump under
+        ``_callback_generation_lock`` (see ``_make_dictation_callback``),
+        so at most one generation can dispatch at any instant — no
+        double-toggle while both hooks are installed, and no dead
+        window where neither binding is installed (presses reached the
+        foreground app; an old Caps press toggled OS Caps Lock ON).
+        ESC/repaste matchers are repooled onto the new backend inside
+        ``_create_and_start_main_backend`` and pulled off the old
+        shared native at the swap point, so they follow the same swap.
 
         Fallback restore on failure: if ``register()`` fails (e.g. the
         new hotkey spec is invalid or the OS rejects it because
@@ -100,8 +110,11 @@ class HotkeyLifecycleMixin:
                 ptt_fallback,
             )
             hotkey = ptt_fallback
-        # capture the OLD hotkey spec BEFORE mutating
-        old_hotkey_str = app.config.hotkey
+        # The OLD hotkey spec: the caller captured it before Config was
+        # mutated (the set_config path setattr's the new spec before side
+        # effects run, so ``app.config.hotkey`` here may already be new).
+        # Direct callers pass nothing and get the still-current spec.
+        old_hotkey_str = previous_hotkey if previous_hotkey is not None else app.config.hotkey
         old_backend = self._hotkey_backend
 
         app.config.hotkey = hotkey
@@ -112,20 +125,16 @@ class HotkeyLifecycleMixin:
                 i18n_t("notify.hotkey_dispatcher.save_failed"),
             )
 
-        # stop the OLD backend BEFORE calling register()
-        if old_backend is not None:
-            # Untrack from the per-spec pool BEFORE stopping so the
-            self._untrack_pooled_backend(old_backend)
-            try:
-                old_backend.stop()
-            except Exception:
-                log.exception("[HOTKEY] Failed to stop previous backend before restart")
-            self._hotkey_backend = None
-
-        # ``register()`` ALSO calls ``register_esc()`` +
+        # Spawn the NEW backend FIRST (not yet armed: its callback
+        # captures the reserved next generation and drops events until
+        # the swap publishes it), swap generations, stop the OLD
+        # backend LAST. If the spawn fails, no swap happened and the
+        # old backend remains running untouched.
+        next_generation = getattr(self, "_callback_generation", 0) + 1
+        self._pending_callback_generation = next_generation
+        new_backend: HotkeyBackend | None = None
         try:
             new_backend = self._create_and_start_main_backend(hotkey)
-            self._hotkey_backend = new_backend
             register_ok = True
         except Exception as exc:
             register_ok = False
@@ -140,12 +149,58 @@ class HotkeyLifecycleMixin:
                     APP_NAME,
                     i18n_t("notify.hotkey_dispatcher.register_failed", hotkey=hotkey),
                 )
+        finally:
+            self._pending_callback_generation = None
 
         if register_ok:
-            # new backend installed, old backend already stopped above.
-            pass
+            # ``register_ok`` implies a backend was returned.
+            if new_backend is not None and new_backend is not old_backend:
+                # Aux matchers follow the same swap: they were repooled
+                # onto the new shared backend inside
+                # ``_create_and_start_main_backend``; pull them off the
+                # old shared native before the swap point.
+                if old_backend is not None:
+                    old_native = getattr(old_backend, "_native", None)
+                    if old_native is not None and hasattr(old_native, "remove_extra_matcher"):
+                        for role in ("esc", "repaste"):
+                            with contextlib.suppress(Exception):
+                                old_native.remove_extra_matcher(role)
+                # Atomic swap: one generation bump under the dispatch
+                # lock (callbacks check+dispatch under the same lock).
+                generation_lock = getattr(self, "_callback_generation_lock", None) or contextlib.nullcontext()
+                with generation_lock:
+                    self._callback_generation = next_generation
+                self._hotkey_backend = new_backend
+                # Stop the OLD backend LAST.
+                if old_backend is not None:
+                    # A push-to-talk recording in flight stops NOW via the
+                    # old backend's release wiring; stopping the backend
+                    # alone would strand it until the 60s safety timer.
+                    release_callback = getattr(old_backend, "_on_release_callback", None)
+                    recorder = getattr(app, "recorder", None)
+                    if recorder is not None and getattr(recorder, "recording", False) and callable(release_callback):
+                        try:
+                            release_callback()
+                        except Exception:
+                            log.exception("[HOTKEY] PTT release stop on rebind raised")
+                    # Untrack from the per-spec pool BEFORE stopping.
+                    self._untrack_pooled_backend(old_backend)
+                    try:
+                        old_backend.stop()
+                    except Exception:
+                        log.exception("[HOTKEY] Failed to stop previous backend after restart")
+                # Rebinding away from Caps Lock: the old listener is gone,
+                # so clear any leftover OS Caps Lock ON state now.
+                if "caps_lock" in (old_hotkey_str or "").lower():
+                    self._force_caps_lock_off_for_spec(old_hotkey_str)
+            elif new_backend is not None:
+                # Pool fast-path returned the OLD backend itself (same
+                # spec): same live backend, same callback generation,
+                # nothing to swap or stop.
+                self._hotkey_backend = new_backend
         else:
-            # registration failed. The OLD backend was already stopped,
+            # registration failed; no swap happened, the OLD backend
+            # was never stopped and keeps dispatching.
             if old_backend is not None:
                 log.warning(
                     "[HOTKEY] restart failed; restoring previous hotkey %r",

@@ -87,15 +87,34 @@ def gate_dictation_language(app: Any | None) -> bool:
 
 def refuse(app: Any | None, finding: UnsupportedLanguage) -> None:
     """Surface the mismatch: in-app toast event + OS notification + tray + log."""
-    message = _i18n.t(
-        "notify.model_language.unsupported",
-        model=finding.model_name,
-        language=language_display_name(finding.language),
-    )
     log.warning(
         "[DICTATION] Refusing start: %s does not support language=%s (auto would detect it)",
         finding.model_name,
         finding.language,
+    )
+    _surface_unsupported(app, finding)
+
+
+def notify_unsupported(app: Any | None, finding: UnsupportedLanguage) -> None:
+    """Mid-cycle variant of :func:`refuse`: same surfaces, decode continues.
+
+    The pin changed while audio was already captured, so refusing is no
+    longer possible; the caller decodes with Auto instead and this notice
+    tells the user why (and where to fix the pin).
+    """
+    log.warning(
+        "[DICTATION] %s does not support language=%s; decoding with auto detection",
+        finding.model_name,
+        finding.language,
+    )
+    _surface_unsupported(app, finding)
+
+
+def _surface_unsupported(app: Any | None, finding: UnsupportedLanguage) -> None:
+    message = _i18n.t(
+        "notify.model_language.unsupported",
+        model=finding.model_name,
+        language=language_display_name(finding.language),
     )
     _publish_unsupported_event(finding)
     _notify_os(app, message)
@@ -168,6 +187,7 @@ __all__ = [
     "UnsupportedLanguage",
     "gate_dictation_language",
     "language_display_name",
+    "notify_unsupported",
     "refuse",
     "unsupported_language",
 ]

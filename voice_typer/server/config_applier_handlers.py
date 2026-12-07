@@ -11,7 +11,7 @@ NOTE: see docs/code-notes/security-config.md#config-preset-handlers
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol, TypedDict
 
 from voice_typer.server.branding import APP_NAME
@@ -166,6 +166,10 @@ class SideEffectContext:
     config: Any
     updates: dict
     status: SideEffectStatus
+    # Pre-setattr values for the updated keys (captured before the new
+    # values landed on Config); handlers that need the previous value
+    # (hotkey restore-on-failure) read it here.
+    previous_values: dict = field(default_factory=dict)
 
 
 class ConfigSideEffect(Protocol):
@@ -300,11 +304,17 @@ class _DictationHotkeyHandler:
         app = ctx.app
         config = ctx.config
         # ``restart()`` owns the atomic swap AND the restore-on-failure
-        # (it restores ``old_hotkey_str`` and re-saves internally), so there
-        # is nothing to restore here; it never raises to this caller.
+        # (it restores the previous spec and re-saves internally), so there
+        # is nothing to restore here; it never raises to this caller. The
+        # previous spec comes from the pre-setattr snapshot: by the time
+        # side effects run, ``config.hotkey`` already holds the NEW spec.
         try:
+            previous_hotkey = getattr(ctx, "previous_values", {}).get("hotkey")
             # use ``DEFAULT_HOTKEY`` (the canonical platform default
-            app.hotkeys.restart(getattr(config, "hotkey", DEFAULT_HOTKEY))
+            app.hotkeys.restart(
+                getattr(config, "hotkey", DEFAULT_HOTKEY),
+                previous_hotkey=previous_hotkey,
+            )
             log.info(
                 "[SERVICE] Re-registered hotkey after recording_mode/hotkey change (mode=%s)",
                 getattr(config, "recording_mode", "toggle"),

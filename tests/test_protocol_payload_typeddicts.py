@@ -83,7 +83,7 @@ class TestSideEffectStatus:
             "prewarm_status": None,
         }
         applier = ConfigApplier(fake_app)
-        monkeypatch.setattr(applier, "apply_config_side_effects", lambda updates: sentinel)
+        monkeypatch.setattr(applier, "apply_config_side_effects", lambda updates, previous_values=None: sentinel)
         fake_app.config.save_strict.return_value = None
         result = applier.apply_config({"show_notifications": False})
         assert result is sentinel

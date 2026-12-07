@@ -2137,6 +2137,10 @@
 			"no_model_selected": "Aucun modèle sélectionné.\nAccédez à la page des modèles pour en sélectionner un.",
 			"load_failed_critical": "Impossible de charger le modèle vocal.\nL'application continuera de fonctionner. Appuyez sur {hotkey} pour réessayer le chargement."
 		},
+		"internal_plugin": {
+			"selection_deferred": "Le moteur de dictée changera après l'enregistrement en cours.",
+			"recording_cancelled": "L'enregistrement en cours a été annulé car le moteur de dictée a changé."
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "Impossible de modifier le paramètre de démarrage automatique.\n{error}",

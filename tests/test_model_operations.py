@@ -579,3 +579,77 @@ class TestDeleteStaleActiveModel:
         assert result["success"] is False
         assert "Stop the current dictation" in result["message"], f"got: {result}"
         assert tiny_dir.exists()
+
+
+class TestDeleteServingModelAfterDeferredFlip:
+    """Config flipped to a new model mid-recording: the OLD serving model's
+    files are still mmap'd by the loaded engine, so deleting it must refuse
+    even though config no longer names it active."""
+
+    @staticmethod
+    def _make_service(tmp_config_dir, *, recording: bool, pending_model, loaded_backends):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from voice_typer.server.model_registry import get_model_metadata
+        from voice_typer.server.service import LausuService
+
+        cache_dir = tmp_config_dir / "huggingface" / "hub"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        dirs = {}
+        for name in ("tiny", "large-v3-turbo"):
+            meta = get_model_metadata(name)
+            assert meta is not None
+            directory = cache_dir / f"models--{meta.repo_id.replace('/', '--')}"
+            directory.mkdir(parents=True, exist_ok=True)
+            dirs[name] = directory
+
+        app = MagicMock()
+        app.config.qwen_model_path = None
+        app.config.parakeet_model_path = None
+        # Config already flipped to the new model (the deferred step 1a).
+        app.config.asr_backend = "whisper"
+        app.config.model_size = "large-v3-turbo"
+        app.recorder.recording = recording
+        app._busy_event = SimpleNamespace(is_set=lambda: not recording)
+        registry = SimpleNamespace(
+            active_name="whisper",
+            available_backends=list(loaded_backends),
+            get=lambda name: SimpleNamespace(is_loaded=True) if name in loaded_backends else None,
+        )
+        app.models = SimpleNamespace(
+            _registry=registry,
+            _pending_model_change=pending_model,
+            _pending_backend_change=None,
+        )
+        return LausuService(app), dirs
+
+    def test_delete_serving_old_model_after_deferred_flip_refused(self, tmp_config_dir):
+        service, dirs = self._make_service(
+            tmp_config_dir, recording=True, pending_model="large-v3-turbo", loaded_backends=["whisper"]
+        )
+
+        result = service.delete_model("tiny")
+
+        assert result["success"] is False, f"got: {result}"
+        assert result["reason"] == "dictation_in_flight"
+        assert dirs["tiny"].exists()
+
+    def test_delete_pending_target_model_refused(self, tmp_config_dir):
+        service, dirs = self._make_service(
+            tmp_config_dir, recording=False, pending_model="large-v3-turbo", loaded_backends=[]
+        )
+
+        result = service.delete_model("large-v3-turbo")
+
+        assert result["success"] is False, f"got: {result}"
+        assert result["reason"] == "dictation_in_flight"
+        assert dirs["large-v3-turbo"].exists()
+
+    def test_delete_unengaged_model_still_succeeds(self, tmp_config_dir):
+        service, dirs = self._make_service(tmp_config_dir, recording=False, pending_model=None, loaded_backends=[])
+
+        result = service.delete_model("tiny")
+
+        assert result["success"] is True, f"got: {result}"
+        assert not dirs["tiny"].exists()

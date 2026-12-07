@@ -209,6 +209,28 @@ def test_different_rate_restart_discards_and_notifies(monkeypatch):
     assert any("lost" in m.lower() for m in messages), published
 
 
+def test_restart_refreshes_capturing_identity(monkeypatch):
+    """A restart onto a new device must not keep naming the dead one."""
+    from voice_typer.server.recording.disconnect_handler import DisconnectHandler
+
+    from tests.fixtures.ipc_test_helpers import make_fake_recorder
+
+    r = make_fake_recorder()
+    r._effective_sr = 48000
+    r._capturing_microphone_id = "stale-id"
+    r._capturing_microphone_label = "Stale Mic"
+    _setup_restart(monkeypatch, r, candidate_sr=48000)
+    monkeypatch.setattr(
+        "voice_typer.server.recording.recording_start._capturing_microphone_identity",
+        lambda rec, dev: ("restart-id", "Restart Mic"),
+    )
+
+    DisconnectHandler(r).restart_stream(_captured_generation=0)
+
+    assert r._capturing_microphone_id == "restart-id"
+    assert r._capturing_microphone_label == "Restart Mic"
+
+
 def test_vad_settings_refresh_at_next_start():
     """Silero/grey/auto-calibrate settings apply at the next start reset."""
     from voice_typer.server.vad_processor import VadProcessor

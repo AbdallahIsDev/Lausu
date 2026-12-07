@@ -2137,6 +2137,10 @@
 			"no_model_selected": "Kein Modell ausgewählt.\nGehen Sie zur Modellseite, um ein Modell auszuwählen.",
 			"load_failed_critical": "Das Sprachmodell konnte nicht geladen werden.\nDie App läuft weiter. Drücken Sie {hotkey}, um das Laden erneut zu versuchen."
 		},
+		"internal_plugin": {
+			"selection_deferred": "Die Diktier-Engine wechselt nach der aktuellen Aufnahme.",
+			"recording_cancelled": "Die aktuelle Aufnahme wurde abgebrochen, weil die Diktier-Engine gewechselt wurde."
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "Die Autostart-Einstellung konnte nicht geändert werden.\n{error}",

@@ -2137,6 +2137,10 @@
 			"no_model_selected": "No hay ningún modelo seleccionado.\nVe a la página de modelos para seleccionar uno.",
 			"load_failed_critical": "No se pudo cargar el modelo de voz.\nLa aplicación seguirá funcionando. Pulse {hotkey} para reintentar la carga."
 		},
+		"internal_plugin": {
+			"selection_deferred": "El motor de dictado cambiará después de la grabación actual.",
+			"recording_cancelled": "La grabación actual se canceló porque cambió el motor de dictado."
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "No se pudo cambiar la configuración de inicio automático.\n{error}",

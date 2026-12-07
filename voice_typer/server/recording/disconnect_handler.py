@@ -426,6 +426,22 @@ class DisconnectHandler:
                             },
                         }
                     )
+            # The restart may have landed on a different device: refresh
+            # the capturing identity so status surfaces never name the
+            # device that just died.
+            try:
+                from voice_typer.server.recording.recording_start import _capturing_microphone_identity
+
+                recorder._capturing_microphone_id, recorder._capturing_microphone_label = (
+                    _capturing_microphone_identity(recorder, _restart_device)
+                )
+            except Exception:
+                log.debug("[RECORDING] capturing identity refresh on restart failed", exc_info=True)
+                with contextlib.suppress(Exception):
+                    from voice_typer.server.recording.recording_lifecycle import _device_display_name
+
+                    recorder._capturing_microphone_id = None
+                    recorder._capturing_microphone_label = _device_display_name(recorder, _restart_device) or None
             try:
                 retune_audio_processor(
                     getattr(recorder, "_audio_processor", None),

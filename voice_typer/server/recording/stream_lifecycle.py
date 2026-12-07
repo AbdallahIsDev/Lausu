@@ -586,7 +586,13 @@ class StreamLifecycle:
                 ``Recorder._teardown_stream``.
         """
         if not self._stream:
+            recorder._capturing_microphone_id = None
+            recorder._capturing_microphone_label = None
             return
+        # The stream stops capturing here; drop the identity first so
+        # no status read during teardown can name a dead device.
+        recorder._capturing_microphone_id = None
+        recorder._capturing_microphone_label = None
         if force:
             # Known-dead-device path (disconnect handler).
             with contextlib.suppress(Exception):

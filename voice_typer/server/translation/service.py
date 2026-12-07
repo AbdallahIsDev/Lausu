@@ -1201,6 +1201,7 @@ def translate_text_outcome(
     *,
     cancel_event: threading.Event | None = None,
     notify: bool = True,
+    service: Any | None = None,
 ) -> tuple[str, str]:
     """Stage B entry with an EXPLICIT success/failure signal.
 
@@ -1235,7 +1236,11 @@ def translate_text_outcome(
             _notify_translation_model_missing(app)
         return text, "fallback"
     try:
-        return get_service(config).translate_with_outcome(text, target, cancel_event=cancel_event, notify=notify)
+        # A caller that captured one service (incremental tail + whole-text
+        # rerun) keeps using it, so a settings switch between the two calls
+        # cannot splice two translators into one dictation.
+        svc_obj = service if service is not None else get_service(config)
+        return svc_obj.translate_with_outcome(text, target, cancel_event=cancel_event, notify=notify)
     except TranslationCancelledError:
         raise
     except TranslationRuntimeUnavailableError as exc:
@@ -1263,6 +1268,7 @@ def translate_text(
     app: Any | None = None,
     *,
     cancel_event: threading.Event | None = None,
+    service: Any | None = None,
 ) -> str:
     """Entry point used by the dictation pipeline's TranslationStage.
 
@@ -1276,6 +1282,7 @@ def translate_text(
         spoken_code,
         app,
         cancel_event=cancel_event,
+        service=service,
     )[0]
 
 

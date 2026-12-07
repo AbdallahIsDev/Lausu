@@ -322,6 +322,10 @@ _INITIAL_LABELS: dict[str, str] = {
     "notify.dictation_provider.plugin_unavailable": (
         "{name} is not available for dictation. Open Plugins to check it or switch to a local model."
     ),
+    "notify.internal_plugin.selection_deferred": "Dictation engine will change after the current recording.",
+    "notify.internal_plugin.recording_cancelled": (
+        "Current recording was cancelled because the dictation engine changed."
+    ),
     "notify.dictation_provider.local_runtime_missing": (
         "The local speech runtime is not installed. Open Settings to check the offline pack."
     ),

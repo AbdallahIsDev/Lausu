@@ -42,7 +42,12 @@ class TestPushEvents:
         assert len(published) == 1
         assert published[0] == {
             "type": "status_change",
-            "data": {"status": "recording", "message": "Recording..."},
+            "data": {
+                "status": "recording",
+                "message": "Recording...",
+                "capturing_microphone_id": None,
+                "capturing_microphone_label": None,
+            },
         }
 
     def test_tray_set_state_forwards_empty_message(self, server, mock_app, monkeypatch):
@@ -60,7 +65,12 @@ class TestPushEvents:
         assert len(published) == 1
         assert published[0] == {
             "type": "status_change",
-            "data": {"status": "idle", "message": ""},
+            "data": {
+                "status": "idle",
+                "message": "",
+                "capturing_microphone_id": None,
+                "capturing_microphone_label": None,
+            },
         }
 
     def test_tray_set_state_forwards_error_message(self, server, mock_app, monkeypatch):
@@ -80,6 +90,8 @@ class TestPushEvents:
             "data": {
                 "status": "error",
                 "message": "Transcription failed: model crashed",
+                "capturing_microphone_id": None,
+                "capturing_microphone_label": None,
             },
         }
 

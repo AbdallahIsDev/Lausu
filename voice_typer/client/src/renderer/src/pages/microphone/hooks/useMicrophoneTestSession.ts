@@ -128,6 +128,12 @@ interface UseMicrophoneTestSessionOptions {
 	 * ``selectMicrophone`` is ``useCallback``-stable.
 	 */
 	selectMicrophoneRef?: RefObject<(micId: string | null) => Promise<void>>;
+	/**
+	 * True while a dictation stream is capturing (the backend reports a
+	 * capturing device). A selection made now applies to the NEXT
+	 * recording only, so the success snack must not claim "Using:".
+	 */
+	dictationCapturing?: boolean;
 	// point-of-use consent dialog (ConsentGateDialog), the dialog's
 	// "Open Settings" action navigates itself via the consentGate
 	// store, so the per-hook callback was dead code. See
@@ -166,6 +172,7 @@ export function useMicrophoneTestSession({
 	stopPlayback,
 	testRunningRef,
 	selectMicrophoneRef,
+	dictationCapturing = false,
 }: UseMicrophoneTestSessionOptions): UseMicrophoneTestSessionResult {
 	// callRef mirror (Home.tsx pattern): the unmount/transition cleanup
 	// effect below must not depend on the `call` identity, a test mock
@@ -683,7 +690,15 @@ export function useMicrophoneTestSession({
 						? t("microphone.systemDefault")
 						: (microphones.find((m) => (m.id ?? String(m.index)) === micId)
 								?.name ?? t("microphone.microphone"));
-				showSnack(t("microphone.usingMic", { name: label }), "success");
+				// While dictation captures, the open stream keeps its
+				// start device (C-UI-15): say the selection applies to
+				// the next recording instead of claiming it is in use.
+				showSnack(
+					dictationCapturing
+						? t("notify.settings_controller.mic_next_recording", { label })
+						: t("microphone.usingMic", { name: label }),
+					"success",
+				);
 			} catch (err) {
 				// Known failure classes surface their curated message;
 				// unknown ones keep the contextual fallback.
@@ -709,6 +724,7 @@ export function useMicrophoneTestSession({
 			setMicMonitoring,
 			testRunningRef,
 			callRef,
+			dictationCapturing,
 		],
 	);
 

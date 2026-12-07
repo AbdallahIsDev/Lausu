@@ -132,6 +132,33 @@ class _TranscribeStepMixin:
             )
         return engine
 
+    def _decode_language(self) -> str | None:
+        """Live spoken-language pin for this decode, clamped to Auto.
+
+        The start gate checks the pin once, but the user can change it (or
+        the model) while recording. Re-checking here: a pin the active
+        model cannot decode would decode to junk or an empty transcript,
+        so clamp to ``None`` (auto-detect) and surface the same notice the
+        start gate uses — non-blocking, because the audio already exists.
+        A selected plugin owns its language support, exactly as at start.
+        """
+        config = getattr(self._app, "config", None)
+        live = asr_language_param(getattr(config, "language", None))
+        try:
+            from voice_typer.server import model_language_gate
+            from voice_typer.server.internal_plugin_hook import plugin_display_name
+
+            if plugin_display_name(self._app):
+                return live
+            finding = model_language_gate.unsupported_language(config)
+            if finding is None:
+                return live
+            model_language_gate.notify_unsupported(self._app, finding)
+            return None
+        except Exception:
+            log.debug("[TRANSCRIBE] decode-language re-check failed; using live pin", exc_info=True)
+            return live
+
     def _transcribe_with_provider(self) -> str | None:
         """Transcribe through an explicitly selected remote ASR provider.
 
@@ -289,7 +316,7 @@ class _TranscribeStepMixin:
                             _rate = int(
                                 getattr(self._app.config, "sample_rate", WHISPER_SAMPLE_RATE) or WHISPER_SAMPLE_RATE
                             )
-                            _lang = asr_language_param(getattr(self._app.config, "language", None))
+                            _lang = self._decode_language()
                             text = active.transcribe_with_fallback(
                                 self._audio,
                                 audio_stats=self._audio_stats,
@@ -310,6 +337,12 @@ class _TranscribeStepMixin:
                                 engine_name=type(active).__name__,
                             ) from _wexc
                 else:
+                    # Pass the (possibly clamped) pin like the worker-backed
+                    # branch: the proxy backends froze their language at load
+                    # time, so without this a mid-cycle pin change never
+                    # reaches the decode. Every generic backend accepts
+                    # **kwargs (WorkerProxyEngine reads ``language``).
+                    _lang = self._decode_language()
                     # Route through the registry's busy-flag wrapper so
                     registry = self._app.models.registry
                     with registry.busy_context(registry.active_name):
@@ -317,6 +350,7 @@ class _TranscribeStepMixin:
                             self._audio,
                             audio_stats=self._audio_stats,
                             local_engine=None,
+                            language=_lang,
                             **_vad_kwargs,
                         )
                         # Capture the engine's compact quality summary (mean /
