@@ -118,7 +118,7 @@ def test_inert_reason_field_survives_the_real_filter() -> None:
     """Every fixed inert reason prints with an intact field name (13c)."""
     from voice_typer.server.translation.incremental_session import INERT_REASONS
 
-    assert len(INERT_REASONS) == 11
+    assert len(INERT_REASONS) == 12
     for reason in sorted(INERT_REASONS):
         assert len("reason") < 20
         line = f"[TRANSLATE] incremental inert: reason={reason}"

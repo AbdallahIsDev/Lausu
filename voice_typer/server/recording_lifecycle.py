@@ -244,6 +244,17 @@ class RecordingLifecycle(
         self._publish_instant_start_feedback(controller, app)
         try:
             self._wire_recorder_start_callbacks(controller, app)
+            # Incremental translation: one engine per dictation, built only
+            # after every start gate above passed (consent, language,
+            # permission), so a refused start leaves no dangling engine;
+            # inside this try so a failed recorder start tears it down too.
+            # Off unless the setting is on; never fails the start.
+            try:
+                from voice_typer.server.translation.incremental_session import start_for_dictation
+
+                start_for_dictation(app)
+            except Exception:
+                log.debug("[TRANSLATE] incremental start skipped", exc_info=True)
 
             app.recorder.start()
             self._notify_mic_watcher_of_active_device(app)

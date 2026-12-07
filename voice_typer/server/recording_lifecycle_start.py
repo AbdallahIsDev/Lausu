@@ -146,15 +146,10 @@ class RecordingLifecycleStartMixin:
         # Commit to a real start/stop. NOW increment the cycle counter
         app._cycle_counter += 1
         app._cycle_id = f"#{app._cycle_counter}"
-        # Incremental translation: one engine per dictation, built here so it
-        # sees the whole utterance. Off unless the setting is on; never blocks
-        # the mic and never fails the start.
-        try:
-            from voice_typer.server.translation.incremental_session import start_for_dictation
-
-            start_for_dictation(app)
-        except Exception:
-            log.debug("[TRANSLATE] incremental start skipped", exc_info=True)
+        # The incremental-translation engine is built in ``_start_impl``
+        # after its gates pass — never here: building on a stop press would
+        # replace (and discard) the running engine, and building before the
+        # start gates would strand one behind a refused start.
 
         if app.recorder.recording:
             # Call ``app._stop_dictation`` (which delegates to
@@ -334,6 +329,13 @@ class RecordingLifecycleStartMixin:
     ) -> None:
         """Release the recorder/streaming state after a failed start."""
         controller._cancel_streaming_session()
+        try:
+            from voice_typer.server.translation.incremental_session import ENGINE_ATTR, cancel_for_dictation
+
+            if getattr(app, ENGINE_ATTR, None) is not None:
+                cancel_for_dictation(app, "cancelled")
+        except Exception:
+            log.debug("[TRANSLATE] incremental cancel on failed start skipped", exc_info=True)
         # If ``recorder.start()`` succeeded but a later step raised, the
         try:
             app.recorder.discard()
