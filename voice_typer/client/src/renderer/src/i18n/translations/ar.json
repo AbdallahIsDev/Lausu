@@ -2136,6 +2136,10 @@
 			"no_model_selected": "لم يتم تحديد نموذج.\nانتقل إلى صفحة النماذج لتحديد نموذج.",
 			"load_failed_critical": "تعذّر تحميل نموذج الكلام.\nسيستمر التطبيق في العمل. اضغط {hotkey} لإعادة محاولة التحميل."
 		},
+		"internal_plugin": {
+			"selection_deferred": "سيتغير محرك الإملاء بعد التسجيل الحالي.",
+			"recording_cancelled": "تم إلغاء التسجيل الحالي لأن محرك الإملاء تغيّر."
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "تعذّر تغيير إعداد التشغيل التلقائي.\n{error}",

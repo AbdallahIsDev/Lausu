@@ -269,6 +269,14 @@ export function trayLabelsForLocale(): Record<string, string> {
 			"notify.model_manager.change_deferred",
 			"notify.model_manager.change_deferred",
 		],
+		[
+			"notify.internal_plugin.selection_deferred",
+			"notify.internal_plugin.selection_deferred",
+		],
+		[
+			"notify.internal_plugin.recording_cancelled",
+			"notify.internal_plugin.recording_cancelled",
+		],
 		["notify.model_manager.load_failed", "notify.model_manager.load_failed"],
 		[
 			"notify.model_manager.load_failed_critical",

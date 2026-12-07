@@ -2136,6 +2136,10 @@
 			"no_model_selected": "No model selected.\nGo to the models page to select a model.",
 			"load_failed_critical": "Could not load the speech model.\nThe app will keep running. Press {hotkey} to retry loading."
 		},
+		"internal_plugin": {
+			"selection_deferred": "Dictation engine will change after the current recording.",
+			"recording_cancelled": "Current recording was cancelled because the dictation engine changed."
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "Could not change autostart setting.\n{error}",

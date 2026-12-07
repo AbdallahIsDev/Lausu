@@ -2136,6 +2136,10 @@
 			"no_model_selected": "未选择模型。\n前往模型页面选择模型。",
 			"load_failed_critical": "无法加载语音模型。\n应用将继续运行。按 {hotkey} 重试加载。"
 		},
+		"internal_plugin": {
+			"selection_deferred": "当前录音结束后，听写引擎将切换。",
+			"recording_cancelled": "当前录音已取消，因为听写引擎已切换。"
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "无法更改自启动设置。\n{error}",

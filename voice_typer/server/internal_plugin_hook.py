@@ -163,10 +163,72 @@ def _shutdown_plugin_daemon(plugin_id: str) -> None:
         log.debug("[PLUGIN] %s daemon shutdown failed", plugin_id, exc_info=True)
 
 
+def _session_owns_cycle(session: Any) -> bool:
+    """True when ``session`` owns an in-flight cycle (starting or live).
+
+    Strict bool reads: a mock/fake attribute is truthy without ever being
+    a live recording, so only real bools (or the strict ``is True`` private
+    flags the gate reads) count.
+    """
+    if session is None:
+        return False
+    owns = getattr(session, "owns_cycle", None)
+    if callable(owns):
+        owns = owns()
+    if isinstance(owns, bool):
+        return owns
+    active = getattr(session, "active", None)
+    if callable(active):
+        active = active()
+    if isinstance(active, bool):
+        return active
+    return getattr(session, "_active", False) is True or getattr(session, "_starting", False) is True
+
+
+def _tray_state_value(app: Any) -> str:
+    state = getattr(getattr(app, "tray", None), "_state", None)
+    value = getattr(state, "value", state)
+    return value if isinstance(value, str) else ""
+
+
+def _local_in_flight(app: Any) -> bool:
+    """A local cycle is recording or transcribing (mirror of the gate).
+
+    Tray ``loading``/``starting`` are excluded: startup LOADING is a model
+    load, not a recording, and must not defer a selection (or notify).
+    A local start in flight still reads via ``recorder.recording`` once
+    the mic opens, and the gate ignores presses during it either way.
+    """
+    recorder = getattr(app, "recorder", None)
+    if getattr(recorder, "recording", False) is True:
+        return True
+    return _tray_state_value(app) in ("recording", "transcribing")
+
+
+def _cycle_in_flight(app: Any) -> bool:
+    return _session_owns_cycle(getattr(app, "_internal_plugin_active_session", None)) or _local_in_flight(app)
+
+
+def _notify_plugin(app: Any, key: str) -> None:
+    tray = getattr(app, "tray", None)
+    notify = getattr(tray, "notify", None)
+    if not callable(notify):
+        return
+    try:
+        from voice_typer.server.branding import APP_NAME
+        from voice_typer.server.i18n import t
+
+        notify(APP_NAME, t(key))
+    except Exception:
+        log.debug("[PLUGIN] engine-change notice failed", exc_info=True)
+
+
 def _switch_away(app: Any, session: Any, next_id: str) -> None:
     """Abandon whatever the previous selection was doing, without pasting."""
     previous_id = str(getattr(app, "_internal_plugin_active_id", "") or "")
     if session is not None and session.active:
+        # Silent loss of a live recording is never acceptable: say so.
+        _notify_plugin(app, "notify.internal_plugin.recording_cancelled")
         session.cancel()
     if previous_id and previous_id != next_id:
         _shutdown_plugin_daemon(previous_id)
@@ -280,16 +342,9 @@ def reconcile_status(app: Any) -> bool:
     return False
 
 
-def sync_selection(app: Any, *, shutdown_empty: bool = False) -> bool:
-    """Bring the selected plugin's browser up, or tear the old one down.
-
-    Called when ``active_plugin`` changes and once at startup. A plugin
-    switch keeps the shared daemon up (no reconnect cost); leaving plugins
-    for a LOCAL model shuts it down, because no plugin needs it any more.
-    """
-    if not internal_surface_enabled(getattr(app, "config", None)):
-        return False
-    plugin_id = requested_plugin_id(app)
+def _apply_selection(app: Any, plugin_id: str, *, shutdown_empty: bool = False) -> bool:
+    """Apply a plugin selection now. Caller guarantees no cycle in flight."""
+    app._internal_plugin_pending_selection = None
     previous = str(getattr(app, "_internal_plugin_selected_id", "") or "")
     if previous == plugin_id:
         reconcile_status(app)
@@ -297,9 +352,72 @@ def sync_selection(app: Any, *, shutdown_empty: bool = False) -> bool:
     app._internal_plugin_selected_id = plugin_id
     if previous:
         _deactivate_plugin(previous, shutdown=shutdown_empty and not plugin_id)
+        # An inactive ref to the previous plugin is stale once its
+        # selection is gone; drop it now instead of on the next press.
+        if str(getattr(app, "_internal_plugin_active_id", "") or "") == previous and not _session_owns_cycle(
+            getattr(app, "_internal_plugin_active_session", None)
+        ):
+            app._internal_plugin_active_session = None
+            app._internal_plugin_active_id = ""
     result = _activate_plugin(plugin_id, app) if plugin_id else True
     reconcile_status(app)
     return result
+
+
+def _apply_pending_plugin_selection(app: Any) -> bool:
+    """Apply a selection deferred during a recording, at an idle boundary.
+
+    Mirrors the model manager's pending-change pattern: the next user
+    press after the cycle ended is the boundary, so no cycle-end callback
+    from the plugin session is needed.
+    """
+    pending = getattr(app, "_internal_plugin_pending_selection", None)
+    if not (isinstance(pending, tuple) and len(pending) == 2):
+        return False
+    plugin_id, shutdown_empty = pending
+    if _cycle_in_flight(app):
+        return False
+    if requested_plugin_id(app) != plugin_id:
+        # Config moved on without us (flipped back): drop the stale deferral.
+        app._internal_plugin_pending_selection = None
+        return False
+    log.info("[PLUGIN] applying deferred selection %r", plugin_id or "local")
+    return _apply_selection(app, str(plugin_id), shutdown_empty=bool(shutdown_empty))
+
+
+def sync_selection(app: Any, *, shutdown_empty: bool = False) -> bool:
+    """Bring the selected plugin's browser up, or tear the old one down.
+
+    Called when ``active_plugin`` changes and once at startup. A plugin
+    switch keeps the shared daemon up (no reconnect cost); leaving plugins
+    for a LOCAL model shuts it down, because no plugin needs it any more.
+
+    A selection change made while a dictation cycle is in flight (local
+    recording, or a plugin recording under the previous selection) is
+    DEFERRED, never applied over the live cycle: deactivating the old
+    plugin here would cancel its recording and discard the audio. The
+    pending selection applies at the next idle press.
+    """
+    if not internal_surface_enabled(getattr(app, "config", None)):
+        return False
+    plugin_id = requested_plugin_id(app)
+    previous = str(getattr(app, "_internal_plugin_selected_id", "") or "")
+    if previous == plugin_id:
+        if getattr(app, "_internal_plugin_pending_selection", None) is not None:
+            app._internal_plugin_pending_selection = None
+        reconcile_status(app)
+        return False
+    if _cycle_in_flight(app):
+        pending = (plugin_id, bool(shutdown_empty))
+        if getattr(app, "_internal_plugin_pending_selection", None) != pending:
+            app._internal_plugin_pending_selection = pending
+            log.info(
+                "[PLUGIN] selection change to %r deferred until the current recording ends",
+                plugin_id or "local",
+            )
+            _notify_plugin(app, "notify.internal_plugin.selection_deferred")
+        return False
+    return _apply_selection(app, plugin_id, shutdown_empty=shutdown_empty)
 
 
 def _activate_plugin(plugin_id: str, app: Any) -> bool:
@@ -344,12 +462,15 @@ def teardown(app: Any) -> bool:
     """
     session = getattr(app, "_internal_plugin_active_session", None)
     if session is not None:
+        if _session_owns_cycle(session):
+            _notify_plugin(app, "notify.internal_plugin.recording_cancelled")
         try:
             session.cancel()
         except Exception:
             log.debug("[PLUGIN] cancel on teardown failed", exc_info=True)
     app._internal_plugin_active_session = None
     app._internal_plugin_active_id = ""
+    app._internal_plugin_pending_selection = None
     selected = str(getattr(app, "_internal_plugin_selected_id", "") or "")
     app._internal_plugin_selected_id = ""
     if selected:
@@ -391,9 +512,44 @@ def install(app: Any) -> bool:
         # reconnect and the dev driver's stale commands reach this same entry.
         if not dictation_origin.authorize("internal_plugin_hook.toggle_dictation"):
             return
+        # A selection deferred during the last recording applies here, at
+        # the idle boundary before this press decides anything.
+        _apply_pending_plugin_selection(app)
         session = _selected_session(app)
         previous = getattr(app, "_internal_plugin_active_session", None)
         plugin_id = requested_plugin_id(app) if session is not None else ""
+        decided: str | None = None
+
+        # Current owner first: a press while a cycle is in flight stops
+        # THAT owner, whatever the selection says now. Honouring only
+        # "ignore" here stranded a local recording when a plugin was
+        # activated mid-cycle (the gate said "stop", the wrapper started
+        # the plugin on top of it).
+        if _session_owns_cycle(previous):
+            owner_session = previous
+        elif _session_owns_cycle(session):
+            owner_session = session
+        else:
+            owner_session = None
+        if owner_session is not None:
+            verdict = decide_toggle(app)
+            if verdict.startswith("ignore"):
+                return
+            if verdict == "stop":
+                owner_session.stop()
+                return
+            decided = verdict  # cycle ended under us: fall through to start
+        elif session is not None and _local_in_flight(app):
+            # Local owner while a plugin is selected (selection flipped
+            # mid-recording): stop the local cycle, never start on top.
+            verdict = decide_toggle(app)
+            if verdict.startswith("ignore"):
+                return
+            if verdict == "stop":
+                orig_stop()
+                return
+            decided = verdict
+
         if session is None:
             # No plugin selected: the local entry decides ONCE. Deciding here
             # as well made the second call inside PRESS_DEBOUNCE_S an
@@ -405,8 +561,18 @@ def install(app: Any) -> bool:
                 app._internal_plugin_active_id = ""
             orig_toggle()
             return
-        if decide_toggle(app).startswith("ignore"):
-            return
+        if decided is None:
+            verdict = decide_toggle(app)
+            if verdict.startswith("ignore"):
+                return
+            if verdict == "stop":
+                # Another owner is recording (started after the checks
+                # above): stop it, never start a second recording.
+                if owner_session is not None:
+                    owner_session.stop()
+                else:
+                    orig_stop()
+                return
         if previous is not None and session is previous:
             session.toggle()
             return
