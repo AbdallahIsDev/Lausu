@@ -1,7 +1,7 @@
 # CI Errors
 
-> Generated: 2026-12-07T20:45:32Z
-> Data branch commit: `c61648f`
+> Generated: 2026-12-07T21:01:49Z
+> Data branch commit: `38d5a6e`
 
 ## Currently failing
 
@@ -545,21 +545,6 @@
 
 ```text
 (job log unavailable: HTTP 403)
-```
-
-### 29. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
 ```
 
 ## Resolved recently
