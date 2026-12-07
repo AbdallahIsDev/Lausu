@@ -67,6 +67,12 @@ push/PR triggers stay disabled until Phase 0-W host validation.
   first-line fix.
 - XS-25: test job timeout 60m (30m cancelled slow ubuntu legs and broke
   coverage upload).
+- Windows test legs are sharded (`tests/shard-files-windows.json`, built
+  by `scripts/ci/generate_pytest_shards.py`): the unsharded windows legs
+  timed out at 60m censored, so each Python runs 3 time-balanced shards
+  (xdist groups stay together) and a `test-windows-shards-complete` job
+  proves the union ran every expected file exactly once. The 60m cap
+  stays as a guard; coverage `--cov-fail-under=78` stays on ubuntu-3.12.
 - Schedule-only jobs skip when `github.event_name != 'schedule'` is
   inverted via the existing `if:` expressions.
 
