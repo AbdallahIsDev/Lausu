@@ -46,57 +46,6 @@ def _resolve_tauri_binary_for_autostart() -> str | None:
         return None
 
 
-def _launcher_script_path() -> Path:
-    """Return the source-tree path of the OS-facing launcher script."""
-    return Path(__file__).resolve().parent.parent / "autostart_launcher.py"
-
-
-def _is_frozen_autostart_context() -> bool:
-    """True when running inside a packaged (frozen, no-Python) sidecar."""
-    if getattr(sys, "frozen", False):
-        return True
-    exe_name = os.path.basename(sys.executable or "").lower()
-    if exe_name.startswith("lausu-tauri") or exe_name.startswith("python-sidecar"):
-        return True
-    if getattr(sys, "_nuitka_version", None) is not None:
-        return True
-    if getattr(sys, "_nuitka_binary", None) is not None:
-        return True
-    try:
-        import builtins
-
-        if getattr(builtins, "__compiled__", None) is not None:
-            return True
-    except Exception:
-        pass
-    return False
-
-
-def _is_launcher_script_missing() -> bool:
-    """True when ``autostart_launcher.py`` is missing or unimportable."""
-    try:
-        if not _launcher_script_path().is_file():
-            return True
-    except OSError:
-        return True
-    try:
-        import importlib.util
-
-        spec = importlib.util.find_spec("voice_typer.server.autostart_launcher")
-        if spec is None or spec.origin is None:
-            return True
-        if spec.origin in ("built-in", "frozen"):
-            return True
-        try:
-            if not Path(spec.origin).is_file():
-                return True
-        except OSError:
-            return True
-    except Exception:
-        return True
-    return False
-
-
 def _packaged_tauri_target() -> tuple[str, list[str]] | None:
     """Return the direct-binary autostart target for packaged installs.
 

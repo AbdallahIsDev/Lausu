@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import time
 from pathlib import Path
 
 from voice_typer.server.screenshots import paths as _paths
@@ -113,46 +112,3 @@ def delete_all_screenshots(*, base: Path | None = None) -> int:
             png.unlink()
             removed += 1
     return removed
-
-
-def prune_screenshots(*, base: Path | None = None, now: float | None = None) -> dict:
-    root = _paths.screenshots_root(base=base)
-    if not root.exists():
-        return {"removed": 0, "bytes": 0}
-    cutoff = (now if now is not None else time.time()) - RETENTION_DAYS * 86400
-    pngs = [p for p in root.glob("*/**/shot-*.png") if p.is_file()]
-    # Oldest first so the size cap evicts stale shots before recent ones.
-    pngs.sort(key=lambda p: p.stat().st_mtime)
-    removed = 0
-    for png in pngs:
-        try:
-            if png.stat().st_mtime < cutoff:
-                png.unlink()
-                removed += 1
-        except OSError:
-            continue
-    remaining = [p for p in root.glob("*/**/shot-*.png") if p.is_file()]
-    remaining.sort(key=lambda p: p.stat().st_mtime)
-    total = 0
-    sizes: dict[Path, int] = {}
-    for png in remaining:
-        try:
-            sizes[png] = png.stat().st_size
-            total += sizes[png]
-        except OSError:
-            continue
-    for png in remaining:
-        if total <= MAX_BYTES:
-            break
-        try:
-            png.unlink()
-            total -= sizes[png]
-            removed += 1
-        except OSError:
-            continue
-    for cycle in sorted(root.glob("*/**")):
-        with contextlib.suppress(OSError):
-            if cycle.is_dir() and not any(cycle.iterdir()):
-                cycle.rmdir()
-    log.info("[SCREENSHOT] screenshot prune removed=%d", removed)
-    return {"removed": removed, "bytes": total}

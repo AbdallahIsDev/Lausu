@@ -164,23 +164,6 @@ class TestTemplateImportExport:
         assert "templates" in data
         assert len(data["templates"]) == 1
 
-    def test_import_json(self, tm):
-        json_str = json.dumps(
-            {"templates": [{"trigger": "imported", "output": "Imported text", "match_mode": "exact"}]}
-        )
-        count = tm.import_json(json_str)
-        assert count == 1
-        assert len(tm.templates) == 1
-
-    def test_import_invalid_json(self, tm):
-        count = tm.import_json("not json{{{")
-        assert count == 0
-
-    def test_import_missing_fields(self, tm):
-        json_str = json.dumps({"templates": [{"trigger": "no_output"}]})
-        count = tm.import_json(json_str)
-        assert count == 0
-
 
 class TestTemplatesBackupAndQuarantine:
     """templates.py now routes persistence through PersistedJSON,"""

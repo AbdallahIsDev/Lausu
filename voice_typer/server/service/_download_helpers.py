@@ -8,6 +8,9 @@ import time
 from collections.abc import Callable
 from typing import TypedDict
 
+from voice_typer.server import i18n
+from voice_typer.server.branding import APP_NAME
+
 log = logging.getLogger(__name__)
 
 # 60 s killed transfers while huggingface_hub was still in its own retry
@@ -71,6 +74,24 @@ def push_progress(
     if queue_position is not None:
         data["queue_position"] = int(queue_position)
     event_bus.publish({"type": "download_progress", "data": data})
+
+
+def fail_outcome(event_bus, tray, model_name: str, message: str, reason: str, *, code: str) -> DownloadOutcome:
+    """Push the failure progress + tray notice and build the IPC outcome."""
+    push_progress(event_bus, model_name, 0, message)
+    notify(
+        tray,
+        model_name,
+        APP_NAME,
+        i18n.t("notify.model.download_failed", model=model_name, error=message),
+    )
+    return {
+        "success": False,
+        "model": model_name,
+        "error": message,
+        "reason": reason,
+        "code": code,
+    }
 
 
 def notify(tray, model_name: str, title: str, message: str) -> None:

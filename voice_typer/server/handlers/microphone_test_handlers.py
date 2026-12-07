@@ -2,8 +2,7 @@
 
 from typing import cast
 
-from voice_typer.server.asr_errors import ConsentRequiredError
-from voice_typer.server.handlers._base import HandlerBase, log
+from voice_typer.server.handlers._base import HandlerBase
 from voice_typer.server.ipc.validation import ResponseEnvelope, _error_response, _validate_dict_payload
 
 
@@ -15,17 +14,11 @@ class MicrophoneTestHandlersMixin(HandlerBase):
 
         def body(d: dict) -> dict:
             # capturing any test audio. The mic test returns up to 30s
-            try:
-                if not getattr(self.app.config, "voice_biometric_consent", False):
-                    raise ConsentRequiredError(
-                        "voice biometric consent required to start microphone test",
-                        engine_name="microphone_test",
-                        consent_field="voice_biometric_consent",
-                    )
-            except ConsentRequiredError:
-                raise
-            except Exception:
-                log.exception("[IPC] microphone_test_start: failed to read voice_biometric_consent, failing open")
+            self._require_voice_consent(
+                engine_name="microphone_test",
+                message="voice biometric consent required to start microphone test",
+                cmd_name="microphone_test_start",
+            )
 
             # validate ``mic_id`` and ``filters`` types via the
             validated, error = _validate_dict_payload(
@@ -72,24 +65,24 @@ class MicrophoneTestHandlersMixin(HandlerBase):
 
     def _handle_microphone_test_stop(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``microphone_test_stop`` IPC command."""
-        try:
-            result = self.service.microphone_test_stop()
-            resp["type"] = "microphone_test_result"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope (no ``str(exc)`` leak).
-            self._respond_with_error(resp, exc, "microphone_test_stop")
-        return resp
+        return self._wrap(
+            cmd_name="microphone_test_stop",
+            resp_type="microphone_test_result",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.microphone_test_stop()},
+        )
 
     def _handle_microphone_test_read_audio(
         self, data: object | None, resp: ResponseEnvelope
     ) -> ResponseEnvelope | None:
         """Handle the ``microphone_test_read_audio`` IPC command."""
-        try:
-            if not isinstance(data, dict):
+
+        def body(d: dict) -> dict:
+            if not isinstance(d, dict):
                 return _error_response(resp, "microphone_test_read_audio requires data: object", code="invalid_payload")
             validated, error = _validate_dict_payload(
-                data,
+                d,
                 {
                     "path": {"type": str, "required": True},
                     "offset": {"type": int, "required": False, "default": 0, "clamp_range": (0, 100_000_000)},
@@ -104,41 +97,43 @@ class MicrophoneTestHandlersMixin(HandlerBase):
                 offset=int(cast(int | str, validated["offset"])),
                 length=int(cast(int | str, validated["length"])),
             )
-            resp["type"] = "microphone_test_audio_chunk"
-            resp["data"] = result
-        except Exception as exc:
-            self._respond_with_error(resp, exc, "microphone_test_read_audio")
-        return resp
+            return {"type": "microphone_test_audio_chunk", "data": result}
+
+        return self._wrap(
+            cmd_name="microphone_test_read_audio",
+            resp_type="microphone_test_audio_chunk",
+            data=data,
+            resp=resp,
+            body=body,
+            pre_coerce=False,
+        )
 
     def _handle_microphone_test_cancel(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``microphone_test_cancel`` IPC command."""
-        try:
-            result = self.service.microphone_test_cancel()
-            resp["type"] = "microphone_test_result"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope (no ``str(exc)`` leak).
-            self._respond_with_error(resp, exc, "microphone_test_cancel")
-        return resp
+        return self._wrap(
+            cmd_name="microphone_test_cancel",
+            resp_type="microphone_test_result",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.microphone_test_cancel()},
+        )
 
     def _handle_microphone_test_get_level(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``microphone_test_get_level`` IPC command."""
-        try:
-            result = self.service.microphone_test_get_level()
-            resp["type"] = "microphone_test_level"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope (no ``str(exc)`` leak).
-            self._respond_with_error(resp, exc, "microphone_test_get_level")
-        return resp
+        return self._wrap(
+            cmd_name="microphone_test_get_level",
+            resp_type="microphone_test_level",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.microphone_test_get_level()},
+        )
 
     def _handle_microphone_test_status(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``microphone_test_status`` IPC command (mount reattach)."""
-        try:
-            result = self.service.microphone_test_status()
-            resp["type"] = "microphone_test_status"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope (no ``str(exc)`` leak).
-            self._respond_with_error(resp, exc, "microphone_test_status")
-        return resp
+        return self._wrap(
+            cmd_name="microphone_test_status",
+            resp_type="microphone_test_status",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.microphone_test_status()},
+        )

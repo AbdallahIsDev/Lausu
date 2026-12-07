@@ -7,12 +7,11 @@ torch dependency, comparing two engines that both expose the OpenAI-compatible
 
 from voice_typer.server.tts.engines import Audio8Engine, MagpieEngine
 from voice_typer.server.tts.service import TtsService
-from voice_typer.server.tts.types import TtsBackend, TtsError, TtsRequest, TtsResult
+from voice_typer.server.tts.types import TtsError, TtsRequest, TtsResult
 
 __all__ = [
     "Audio8Engine",
     "MagpieEngine",
-    "TtsBackend",
     "TtsError",
     "TtsRequest",
     "TtsResult",

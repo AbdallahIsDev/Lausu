@@ -48,7 +48,6 @@ class _DeviceHealthMixin:
 
         def _cached_device_info(self, device: int | None) -> dict | None: ...
 
-
     def _start_device_health_checker(self) -> None:
         """Start the device health checker daemon thread."""
         if self._device_health_checker_thread is not None and self._device_health_checker_thread.is_alive():
@@ -223,62 +222,6 @@ class _DeviceHealthMixin:
                 kwargs={"_captured_generation": _captured_gen},
                 single_flight=True,
             )
-
-    def _verify_post_restart_sample_rate(
-        self,
-        restart_device: Any,
-        candidate_sr: Any,
-    ) -> None:
-        """Re-query the device's ``default_samplerate`` after a restart and"""
-        # Call-time facade read: tests replace ``device_manager.sd``.
-        from .device_manager import sd
-
-        if restart_device is None or candidate_sr is None:
-            return
-        try:
-            post_info = sd.query_devices(restart_device)
-        except Exception:
-            log.debug(
-                "[RECORDING] post-restart sd.query_devices(%r) failed; skipping immediate drift re-check",
-                restart_device,
-                exc_info=True,
-            )
-            return
-        if not isinstance(post_info, dict):
-            return
-        try:
-            post_sr = post_info.get("default_samplerate")
-            if post_sr is None:
-                return
-            post_sr = float(post_sr)
-            cand_sr = float(candidate_sr)
-        except (TypeError, ValueError):
-            return
-        if abs(post_sr - cand_sr) <= 1.0:
-            return
-        log.warning(
-            "[RECORDING] Post-restart sample-rate drift detected on device %r "
-            "(candidate_sr=%r, device default_samplerate=%r), scheduling immediate drift re-check",
-            restart_device,
-            candidate_sr,
-            post_sr,
-        )
-        # Immediate drift re-check: if the recorder's ``_effective_sr``
-        if self._detect_sample_rate_drift(post_info):
-            try:
-                if not self.recorder._recording_event.is_set():
-                    return
-            except AttributeError:
-                pass
-            self._device_disconnected = True
-            _captured_gen = getattr(self.recorder, "_stop_generation", 0)
-            with contextlib.suppress(Exception):
-                self.recorder._spawn_device_thread(
-                    name="device-post-restart-drift",
-                    target=self.recorder._handle_device_disconnect,
-                    kwargs={"_captured_generation": _captured_gen},
-                    single_flight=True,
-                )
 
     def _detect_sample_rate_drift(self, dev_info: Any) -> bool:
         """Return True if the device's ``default_samplerate`` differs from"""

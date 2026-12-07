@@ -7,7 +7,6 @@ the ASR models — never in an Ollama blob dir and never in a dev scratch dir.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import shutil
@@ -15,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from voice_typer.server._hashing import sha256_file
 from voice_typer.server.asr_setup import ensure_hf_env
 from voice_typer.server.asr_utils import _DISK_SPACE_MARGIN_MB, _disk_space_error
 from voice_typer.server.translation.catalogue import TranslationModelSpec
@@ -64,13 +64,6 @@ def check_translation_disk_space(spec: TranslationModelSpec) -> None:
         log.debug("[TRANSLATE] disk space check skipped: %s", exc)
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
 
 def download_translation_weights(
     spec: TranslationModelSpec,
@@ -108,7 +101,7 @@ def download_translation_weights(
                 tqdm_class=tqdm_class,
             )
         )
-        if cached.is_file() and cached.stat().st_size == spec.size_bytes and _sha256(cached) == spec.sha256:
+        if cached.is_file() and cached.stat().st_size == spec.size_bytes and sha256_file(cached) == spec.sha256:
             report("Translation model already cached")
             return (True, "", None)
     except Exception:
@@ -129,7 +122,7 @@ def download_translation_weights(
 
     if downloaded.stat().st_size != spec.size_bytes:
         return (False, "size_mismatch", None)
-    if _sha256(downloaded) != spec.sha256:
+    if sha256_file(downloaded) != spec.sha256:
         return (False, "sha256_mismatch", None)
 
     report("Translation model downloaded")

@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Iterable, Sequence
-from typing import Any
+from collections.abc import Iterable, Sequence
 
 from voice_typer.server.translation.prompt import _SCRIPTS
 
@@ -238,61 +237,3 @@ def join_translations(chunks: Sequence[str], translations: Sequence[str]) -> str
         out.append(boundary_separator(chunks[index - 1], chunks[index]))
         out.append(translations[index])
     return "".join(out)
-
-
-def _units(text: str, max_chars: int) -> Iterable[str]:
-    """Yield sentence parts, falling back to word units for very long parts."""
-    for part in _SENTENCE_SPLIT.split(text):
-        if not part:
-            continue
-        if len(part) <= max_chars:
-            yield part
-        else:
-            for word in _WORD_WITH_TAIL.findall(part):
-                if len(word) > max_chars:
-                    for start in range(0, len(word), max_chars):
-                        yield word[start : start + max_chars]
-                else:
-                    yield word
-
-
-def bounded_chunks(text: str, max_chars: int = DEFAULT_MAX_CHARS) -> list[str]:
-    """Split on sentence boundaries, packing units up to ``max_chars``.
-
-    ``"".join(bounded_chunks(text)) == text`` always holds; protected-span
-    markers contain no whitespace, so they are never cut in half.
-    """
-    if max_chars <= 0:
-        raise ValueError("max_chars must be positive")
-    chunks: list[str] = []
-    current: list[str] = []
-    used = 0
-    for unit in _units(text, max_chars):
-        if current and used + len(unit) > max_chars:
-            chunks.append("".join(current))
-            current, used = [], 0
-        current.append(unit)
-        used += len(unit)
-    if current:
-        chunks.append("".join(current))
-    return chunks
-
-
-def translate_segments(
-    segments: Iterable[dict[str, Any]],
-    translate_fn: Callable[[str], str],
-    *,
-    text_key: str = "text",
-) -> list[dict[str, Any]]:
-    """Translate segment text while keeping every other field byte-identical.
-
-    Start/end times, speaker ids and ordering belong to Stage A; a future media
-    Stage B replaces only the text. Errors are the caller's responsibility so
-    the ADR-0021 failure rule (original text + one notice) stays in one place.
-    """
-    out: list[dict[str, Any]] = []
-    for segment in segments:
-        copy = dict(segment)
-        copy[text_key] = translate_fn(str(segment.get(text_key, "")))
-        out.append(copy)
-    return out

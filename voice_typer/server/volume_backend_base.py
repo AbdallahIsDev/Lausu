@@ -160,3 +160,29 @@ class MicVolumeBackend(ABC):
     @abstractmethod
     def set_level(self, level: float) -> bool:
         """Write the capture gain; ``False`` on failure."""
+
+# Consecutive-failure accounting shared by the platform backends:
+# warn every threshold-th failure in a row, reset on success.
+BACKEND_ERROR_WARN_THRESHOLD = 3
+
+
+def record_backend_outcome(obj: object, tag: str, context: str, exc: BaseException | None) -> None:
+    """Stamp one backend outcome on ``obj._consecutive_errors``.
+
+    Success (``exc is None``) resets the counter; failure increments
+    it and warns every threshold-th consecutive failure.
+    """
+    if exc is None:
+        if obj._consecutive_errors:
+            obj._consecutive_errors = 0
+        return
+    obj._consecutive_errors += 1
+    if obj._consecutive_errors % BACKEND_ERROR_WARN_THRESHOLD == 0:
+        log.warning(
+            "[%s] %s failed %d times in a row (last error: %s) "
+            "- safe-default returned, duck state preserved",
+            tag,
+            context,
+            obj._consecutive_errors,
+            exc,
+        )

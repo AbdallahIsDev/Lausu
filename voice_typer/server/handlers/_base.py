@@ -343,6 +343,27 @@ class HandlerBase(HandlerMixinBase):
         }
         return resp
 
+
+    def _require_voice_consent(self, *, engine_name: str, message: str, cmd_name: str) -> None:
+        """Fail-open voice-biometric consent gate for capture handlers.
+
+        Raises ConsentRequiredError when consent is not granted; a
+        failure to READ the flag fails open (capture proceeds),
+        matching the mic-test / level-monitor / chat gates this
+        replaces.
+        """
+        try:
+            if not getattr(self.app.config, "voice_biometric_consent", False):
+                raise ConsentRequiredError(
+                    message,
+                    engine_name=engine_name,
+                    consent_field="voice_biometric_consent",
+                )
+        except ConsentRequiredError:
+            raise
+        except Exception:
+            log.exception(f"[IPC] {cmd_name}: failed to read voice_biometric_consent, failing open")
+
     def _error_response(
         self,
         resp: dict,

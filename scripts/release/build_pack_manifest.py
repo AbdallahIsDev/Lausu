@@ -22,6 +22,8 @@ import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from voice_typer.server._hashing import sha256_file
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -77,18 +79,6 @@ def _pinned_translation_version() -> str:
 # Written by ``install_offline_pack`` AFTER file verification, so it must
 # never travel inside the archive itself.
 MANIFEST_BASENAME = "pack-manifest.json"
-
-
-def _sha256_file(path: Path, *, chunk_bytes: int = 1 << 20) -> str:
-    """Stream-hash *path* with SHA-256 (1 MB chunks)."""
-    h = hashlib.sha256()
-    with Path(path).open("rb") as fh:
-        while True:
-            buf = fh.read(chunk_bytes)
-            if not buf:
-                break
-            h.update(buf)
-    return h.hexdigest()
 
 
 def iter_zip_file_members(zip_path: Path) -> list[tuple[str, int, str]]:
@@ -156,7 +146,7 @@ def build_pack_manifest(
 
     raw: dict[str, object] = {
         "version": version,
-        "sha256": _sha256_file(zip_path),
+        "sha256": sha256_file(zip_path),
         "files": [{"name": name, "sha256": digest, "size": size} for name, size, digest in members],
         "min_proto_version": min_proto_version,
     }

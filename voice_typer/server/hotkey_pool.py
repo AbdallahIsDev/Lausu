@@ -39,9 +39,9 @@ class HotkeyPoolMixin:
     _shared_backend_pool: dict[str, HotkeyBackend]
 
     if TYPE_CHECKING:
+
         def register_esc(self) -> None: ...
         def register_repaste(self) -> None: ...
-
 
     def _native_of(self, backend: HotkeyBackend | None) -> Any:
         """Return the wrapped ``SubprocessHotkeyBackend`` if ``backend``

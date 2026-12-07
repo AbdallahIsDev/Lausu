@@ -15,7 +15,6 @@ No signature or code is trusted before the SHA-256 comparison succeeds.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import hmac
 import json
 import sys
@@ -28,6 +27,7 @@ if str(ROOT) not in sys.path:
 
 # Runs on the CI's bare interpreter (no app dependencies): the pack service
 # leaf is dependency-free, its facade parent is not.
+from voice_typer.server._hashing import sha256_file  # noqa: E402
 from voice_typer.server.ipc.protocol_version import PROTOCOL_VERSION  # noqa: E402
 
 from scripts._bare_import import service_submodule  # noqa: E402
@@ -54,14 +54,6 @@ def _check_compatibility(manifest: OfflinePackManifest, app_version: str) -> Non
         raise VerificationError(f"app {app_version} cannot use this pack: {verdict['reason']}")
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        while chunk := handle.read(1 << 20):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def verify(manifest_path: Path, archive_path: Path, app_version: str, *, root: Path) -> list[str]:
     manifest_bytes = Path(manifest_path).read_bytes()
     data = json.loads(manifest_bytes.decode("utf-8"))
@@ -70,7 +62,7 @@ def verify(manifest_path: Path, archive_path: Path, app_version: str, *, root: P
         raise VerificationError("published manifest failed the app's validator")
     _check_compatibility(manifest, app_version)
 
-    actual_sha = _sha256(Path(archive_path))
+    actual_sha = sha256_file(Path(archive_path))
     if not hmac.compare_digest(actual_sha, str(manifest["sha256"]).lower()):
         raise VerificationError(f"archive SHA-256 mismatch: got {actual_sha}, manifest={manifest['sha256']}")
 

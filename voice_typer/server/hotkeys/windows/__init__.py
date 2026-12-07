@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from .caps_lock_suppressor import ensure_caps_lock_off, suppress_caps_lock_toggle
 from .context import (
-    setup_ll_hook_argtypes,
     setup_main_argtypes,
-    setup_message_pump_argtypes,
 )
 from .ime_guard import is_ime_composing, is_ime_composing_throttled
 from .ll_hook_strategy import (
@@ -41,9 +39,7 @@ __all__ = [
     "run_message_loop",
     "run_modifier_only_polling_loop",
     "run_polling_loop",
-    "setup_ll_hook_argtypes",
     "setup_main_argtypes",
-    "setup_message_pump_argtypes",
     "start_hook_callback_worker",
     "suppress_caps_lock_toggle",
 ]

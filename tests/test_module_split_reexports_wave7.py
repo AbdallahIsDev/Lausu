@@ -134,7 +134,6 @@ class TestDeviceSplitReexports:
                 "_effective_device_check_interval_s",
                 "record_stream_open_default_input_index",
                 "_check_default_input_device_changed",
-                "_verify_post_restart_sample_rate",
                 "_detect_sample_rate_drift",
                 "_check_microphone_permission_revoked",
             ),

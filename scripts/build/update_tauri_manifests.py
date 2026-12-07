@@ -68,12 +68,13 @@ Design notes
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import logging
 import re
 import sys
 from pathlib import Path
+
+from voice_typer.server._hashing import sha256_file
 
 log = logging.getLogger("update_tauri_manifests")
 
@@ -111,11 +112,6 @@ _TRIPLE_PLATFORM: dict[str, str] = {
 }
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
-
-
-def _sha256_of(path: Path) -> str:
-    """Return the lowercase hex SHA-256 of ``path``'s bytes."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def discover_binary(target_dir: Path, triple: str) -> Path | None:
@@ -200,7 +196,7 @@ def record_sha256(
     if not binary.is_file():
         raise FileNotFoundError(f"binary not found: {binary}")
     log.info("hashing %s → %s", binary, key)
-    sha = _sha256_of(binary)
+    sha = sha256_file(binary)
     manifest = _load_manifest(manifest_path)
     entry = _find_entry(manifest, key)
     if entry is None:

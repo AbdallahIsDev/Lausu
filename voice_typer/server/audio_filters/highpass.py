@@ -64,9 +64,7 @@ class HighPassFilter(AudioFilter):
 
     def process(self, audio: np.ndarray, sample_rate: int) -> np.ndarray | None:
         # Debug-only guard: the IIR coefficients were designed at
-        assert sample_rate == self._sample_rate, (
-            f"{type(self).__name__} built at {self._sample_rate} Hz, called with {sample_rate} Hz"
-        )
+        self._check_sample_rate(sample_rate)
         if self._state is None or audio.size == 0:
             return audio
 

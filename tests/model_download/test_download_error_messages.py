@@ -81,16 +81,18 @@ class TestFriendlyDownloadError:
     def test_disk_full(self, message):
         assert _friendly_download_error(OSError(message)) == _DISK_FULL_MESSAGE
 
-    def test_unknown_error_keeps_redacted_url(self):
+    def test_unknown_error_returns_plain_generic(self):
+        # Unknown failures never echo the raw exception (URL, credentials
+        # or otherwise): one plain generic line, logged upstream instead.
         text = _friendly_download_error(RuntimeError("https://user:hunter2@huggingface.co/x?token=abc123secret"))
+        assert text == "Download failed. Check the logs for details."
         assert "hunter2" not in text
         assert "abc123secret" not in text
-        assert "huggingface.co/x" in text
 
-    def test_unknown_error_redacts_bearer_token(self):
+    def test_unknown_error_never_echoes_bearer_token(self):
         text = _friendly_download_error(RuntimeError("401 Unauthorized: Authorization: Bearer sk-live-abcdef123456"))
+        assert text == "Download failed. Check the logs for details."
         assert "sk-live-abcdef123456" not in text
-        assert "401 Unauthorized" in text
 
     def test_cause_chain_is_walked(self):
         outer = RuntimeError("snapshot download failed")
@@ -111,7 +113,7 @@ class TestFriendlyDownloadError:
         second = RuntimeError("second")
         first.__cause__ = second
         second.__context__ = first
-        assert _friendly_download_error(first) == "first"
+        assert _friendly_download_error(first) == "Download failed. Check the logs for details."
 
 
 def _make_service():

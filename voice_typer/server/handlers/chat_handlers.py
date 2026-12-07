@@ -9,8 +9,7 @@ The LLM's own consent gate (``llm_provider_consent``) is enforced inside
 
 from __future__ import annotations
 
-from voice_typer.server.asr_errors import ConsentRequiredError
-from voice_typer.server.handlers._base import HandlerBase, log
+from voice_typer.server.handlers._base import HandlerBase
 from voice_typer.server.ipc.validation import ResponseEnvelope
 
 
@@ -19,52 +18,52 @@ class ChatHandlersMixin(HandlerBase):
 
     def _handle_chat_listen_start(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle ``chat_listen_start``: stop TTS, then arm chat capture."""
-        try:
-            try:
-                consented = bool(getattr(self.app.config, "voice_biometric_consent", False))
-            except Exception:
-                log.exception("[IPC] chat_listen_start: failed to read voice_biometric_consent, failing open")
-                consented = True
-            if not consented:
-                raise ConsentRequiredError(
-                    "voice biometric consent required to start chat capture",
-                    engine_name="chat",
-                    consent_field="voice_biometric_consent",
-                )
-            resp["type"] = "chat_listen_start"
-            resp["data"] = self.service.chat_listen_start()
-        except Exception as exc:
-            # _respond_with_error special-cases ConsentRequiredError into the
-            # structured client.consent_required envelope (with consent_field).
-            self._respond_with_error(resp, exc, "chat_listen_start")
-        return resp
+
+        def body(d: dict) -> dict:
+            self._require_voice_consent(
+                engine_name="chat",
+                message="voice biometric consent required to start chat capture",
+                cmd_name="chat_listen_start",
+            )
+            return {"type": "chat_listen_start", "data": self.service.chat_listen_start()}
+
+        return self._wrap(
+            cmd_name="chat_listen_start",
+            resp_type="chat_listen_start",
+            data=data,
+            resp=resp,
+            body=body,
+        )
 
     def _handle_chat_listen_stop(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle ``chat_listen_stop``: returns now; the turn runs on a worker."""
-        try:
-            resp["type"] = "chat_listen_stop"
-            resp["data"] = self.service.chat_listen_stop()
-        except Exception as exc:
-            self._respond_with_error(resp, exc, "chat_listen_stop")
-        return resp
+        return self._wrap(
+            cmd_name="chat_listen_stop",
+            resp_type="chat_listen_stop",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.chat_listen_stop()},
+        )
 
     def _handle_chat_state(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle ``chat_state`` (read-only): messages + busy + phase."""
-        try:
-            resp["type"] = "chat_state"
-            resp["data"] = self.service.chat_state()
-        except Exception as exc:
-            self._respond_with_error(resp, exc, "chat_state")
-        return resp
+        return self._wrap(
+            cmd_name="chat_state",
+            resp_type="chat_state",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.chat_state()},
+        )
 
     def _handle_chat_reset(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle ``chat_reset``: abort any in-flight turn, clear history."""
-        try:
-            resp["type"] = "chat_reset"
-            resp["data"] = self.service.chat_reset()
-        except Exception as exc:
-            self._respond_with_error(resp, exc, "chat_reset")
-        return resp
+        return self._wrap(
+            cmd_name="chat_reset",
+            resp_type="chat_reset",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.chat_reset()},
+        )
 
 
 __all__ = ["ChatHandlersMixin"]

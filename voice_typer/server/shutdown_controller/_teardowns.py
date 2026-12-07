@@ -86,14 +86,6 @@ class TeardownsMixin:
 
         teardown_sounddevice(self)
 
-    def _abort_sounddevice_streams(self, sd_module) -> None:
-        """force-abort every active sounddevice stream."""
-        from voice_typer.server.shutdown.teardowns.sounddevice import (
-            abort_sounddevice_streams,
-        )
-
-        abort_sounddevice_streams(self, sd_module)
-
     def _teardown_host_child(self) -> None:
         """No-op placeholder: the child-process teardown path no longer exists."""
         return None

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request
@@ -184,16 +184,6 @@ def open_stream(
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
-
-
-def make_stream_factory(*args: Any, **kwargs: Any) -> Callable[..., Any]:
-    """Small seam so tests can inject a fake stream opener."""
-
-    def _factory(**overrides: Any) -> Any:
-        merged = {**kwargs, **overrides}
-        return open_stream(*args, **merged)
-
-    return _factory
 
 
 __all__ = [

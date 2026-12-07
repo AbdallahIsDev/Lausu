@@ -37,7 +37,6 @@ from .modifiers import (
     _key_name_to_token,
     _modifier_to_token,
 )
-from .recorder import NativeHotkeyRecorder
 from .spec_parser import _normalize_key_name, log, parse_hotkey_spec
 from .windows_backend import WindowsHookHotkey
 
@@ -73,8 +72,6 @@ __all__ = [
     # factory
     "create_native_backend",
     "is_native_backend_available",
-    # recorder
-    "NativeHotkeyRecorder",
     # platform_utils (re-exported for patch compatibility)
     "is_linux",
     "is_macos",

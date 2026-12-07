@@ -4,18 +4,11 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 from pathlib import Path
 
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        while chunk := handle.read(1 << 20):
-            digest.update(chunk)
-    return digest.hexdigest()
+from voice_typer.server._hashing import sha256_file
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,8 +23,8 @@ def main(argv: list[str] | None = None) -> int:
         if not isinstance(entries, list):
             raise ValueError("manifest files is not a list")
         rows = [
-            (_sha256(Path(args.zip)), Path(args.zip).name),
-            (_sha256(Path(args.manifest)), Path(args.manifest).name),
+            (sha256_file(Path(args.zip)), Path(args.zip).name),
+            (sha256_file(Path(args.manifest)), Path(args.manifest).name),
         ]
         rows.extend((entry["sha256"], entry["name"]) for entry in entries)
         output = Path(args.output)

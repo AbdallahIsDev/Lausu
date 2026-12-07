@@ -99,3 +99,8 @@ __all__ = [
     "HotkeySpec",
     "parse_hotkey",
 ]
+
+
+def canonical_hotkey_spec(spec: str) -> str:
+    """Canonical bracketed spec: alias spellings and L/R variants collapse to one form."""
+    return parse_hotkey(spec).to_spec_string()

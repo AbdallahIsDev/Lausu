@@ -78,7 +78,12 @@ class TranslationDownloadMixin:
             check_translation_disk_space(spec)
         except RuntimeError:
             helpers.push_progress(event_bus, model_name, 0, _DISK_FULL_MESSAGE)
-            helpers.notify(self._app.tray, model_name, APP_NAME, _DISK_FULL_MESSAGE)
+            helpers.notify(
+                self._app.tray,
+                model_name,
+                APP_NAME,
+                i18n.t("notify.model.download_failed", model=model_name, error=_DISK_FULL_MESSAGE),
+            )
             return {
                 "success": False,
                 "model": model_name,
@@ -134,7 +139,12 @@ class TranslationDownloadMixin:
                 return _cancelled_outcome(model_name)
             message = _friendly_download_error(error)
             helpers.push_progress(event_bus, model_name, 0, message)
-            helpers.notify(self._app.tray, model_name, APP_NAME, message)
+            helpers.notify(
+                self._app.tray,
+                model_name,
+                APP_NAME,
+                i18n.t("notify.model.download_failed", model=model_name, error=message),
+            )
             return {
                 "success": False,
                 "model": model_name,
@@ -165,16 +175,10 @@ class TranslationDownloadMixin:
             elif exc_info is not None:
                 message = _friendly_download_error(exc_info[1])
             else:
-                message = f"Translation model download failed: {reason}"
-            helpers.push_progress(event_bus, model_name, 0, message)
-            helpers.notify(self._app.tray, model_name, APP_NAME, message)
-            return {
-                "success": False,
-                "model": model_name,
-                "error": message,
-                "reason": reason,
-                "code": f"translation_{reason}",
-            }
+                message = i18n.t("errors.downloadFailedGeneric")
+            return helpers.fail_outcome(
+                event_bus, self._app.tray, model_name, message, reason, code=f"translation_{reason}"
+            )
 
         _clear_pause_state()
         helpers.push_progress(event_bus, model_name, 100, "Translation model download complete")

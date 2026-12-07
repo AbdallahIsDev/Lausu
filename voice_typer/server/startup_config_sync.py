@@ -8,9 +8,7 @@ sites and monkeypatch seams keep resolving.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
-from voice_typer.server import onboarding_status
 from voice_typer.server.providers import AppProtocol
 
 # Logger name stays the facade module's so log routing is unchanged.
@@ -147,98 +145,3 @@ def reconcile_configured_model(app: AppProtocol) -> bool:
         backend,
     )
     return True
-
-
-def reset_onboarding_complete(
-    config_dir: Path | None = None,
-    *,
-    app: object | None = None,
-) -> dict:
-    """Delete the ``.onboarding_complete`` AND ``.onboarding_started``
-    markers so the wizard re-runs on next launch.
-
-    This is the backend primitive for the "Re-run setup wizard"
-    affordance in Settings → Advanced. The renderer calls a future
-    ``onboarding_reset`` IPC handler which delegates to this function;
-    on next app launch, :meth:`OnboardingController.is_first_run`
-    returns True (because the marker is gone) and the wizard re-appears.
-
-    Marker consistency: BOTH ``.onboarding_complete`` and
-    ``.onboarding_started`` are deleted. The
-    :meth:`OnboardingController.reset` method deletes both, the IPC
-    handler must do the same or it leaves a stale
-    ``.onboarding_started`` marker. If that marker survives, the
-    auto-heal (in ``startup_sequence``) treats the next launch as a
-    mid-wizard crash and SKIPS the auto-heal, so the wizard never
-    re-appears even though the user explicitly requested a re-run.
-
-    Parameters
-    ----------
-    config_dir:
-        Optional override for the config directory (defaults to the
-        canonical :func:`voice_typer.server.config._config_dir`).
-        Used by tests to point at a tmp_path.
-    app:
-        Optional :class:`voice_typer.server.app.LausuApp` instance.
-        When provided, the ``onboarding_completed`` flag is mutated on
-        the live ``app.config`` object and persisted via
-        ``app.config.save_strict()``: which acquires the config-mutation
-        lock so the write cannot race a concurrent
-        ``set_config`` IPC handler. When ``None`` (e.g. tests), falls
-        back to a fresh ``Config.load()`` snapshot + ``cfg.save()``;
-        this bypasses the lock and is acceptable for the test-only path
-        but callers should pass ``app`` whenever one is in scope.
-
-    Returns
-    -------
-    dict
-        ``{"reset": bool, "error": str | None}`` where ``reset`` is
-        True if the marker was deleted (or already absent, idempotent).
-        The renderer surfaces ``error`` if the deletion failed (e.g.
-        permission denied on the marker file).
-    """
-    try:
-        if config_dir is None:
-            from voice_typer.server.config import _config_dir
-
-            config_dir = _config_dir()
-        # Delete the merged ``.onboarding_status.json`` document (which
-        if not onboarding_status.reset_status(config_dir):
-            raise OSError("could not delete the onboarding status document")
-        log.info(
-            "[ONBOARDING] Reset onboarding status: %s",
-            onboarding_status.status_path(config_dir),
-        )
-        # Also clear the ``onboarding_completed`` flag in config.json so
-        if app is not None:
-            try:
-                cfg = getattr(app, "config", None)
-                if cfg is not None and getattr(cfg, "onboarding_completed", False):
-                    # Acquire the app's config-mutation lock around the
-                    lock = getattr(app, "_config_mutation_lock", None)
-                    if lock is not None:
-                        with lock:
-                            cfg.onboarding_completed = False
-                            cfg.save_strict()
-                    else:
-                        cfg.onboarding_completed = False
-                        cfg.save_strict()
-                    log.info("[ONBOARDING] Cleared onboarding_completed flag in config.json (via app.config)")
-            except Exception:
-                log.debug("[ONBOARDING] could not clear onboarding_completed via app.config", exc_info=True)
-        else:
-            # Fall back to ``Config.load()`` + ``cfg.save()`` for the
-            try:
-                from voice_typer.server.config import Config
-
-                cfg = Config.load()
-                if getattr(cfg, "onboarding_completed", False):
-                    cfg.onboarding_completed = False
-                    cfg.save()
-                    log.info("[ONBOARDING] Cleared onboarding_completed flag in config.json")
-            except Exception:
-                log.debug("[ONBOARDING] could not clear onboarding_completed in config.json", exc_info=True)
-        return {"reset": True, "error": None}
-    except Exception as exc:
-        log.exception("[ONBOARDING] Failed to reset onboarding marker")
-        return {"reset": False, "error": str(exc)}

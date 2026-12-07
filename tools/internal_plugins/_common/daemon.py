@@ -70,15 +70,6 @@ def post(daemon_url: str, path: str, timeout: float, bridge_name: str, *, platfo
         raise BridgeError(f"cannot reach the {bridge_name} ({e.reason})") from None
 
 
-def daemon_alive(daemon_url: str, timeout: float = 1.5) -> bool:
-    """Whether the daemon's status endpoint is answering."""
-    try:
-        with urllib.request.urlopen(daemon_url + "/status", timeout=timeout) as r:
-            return r.status == 200
-    except Exception:
-        return False
-
-
 def node_exe() -> str:
     return shutil.which("node") or "node"
 

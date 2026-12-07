@@ -56,9 +56,7 @@ class Equalizer(AudioFilter):
 
     def process(self, audio: np.ndarray, sample_rate: int) -> np.ndarray | None:
         # Debug-only guard: the EQ crossover coefficients (``_lf``,
-        assert sample_rate == self._sample_rate, (
-            f"{type(self).__name__} built at {self._sample_rate} Hz, called with {sample_rate} Hz"
-        )
+        self._check_sample_rate(sample_rate)
         if audio.size == 0:
             return audio
 

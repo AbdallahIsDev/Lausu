@@ -468,7 +468,6 @@ RECORDING_LIFECYCLE_HELPERS = (
     "_recording_start_failure_message",
     "_notify_consent_gate",
     "_publish_consent_required_event",
-    "_open_os_microphone_settings",
     "_notify_permission_denied_with_settings",
 )
 

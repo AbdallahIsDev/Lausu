@@ -35,22 +35,6 @@ def test_clear_cycle(tmp_path: Path) -> None:
     assert store.clear_cycle("2026-10-07_B", base=tmp_path) is False
 
 
-def test_prune_removes_stale_and_empty_dirs(tmp_path: Path) -> None:
-    _seed_shot(tmp_path, "2020-01-01_old", old=True)
-    _seed_shot(tmp_path, "2026-10-07_new")
-    out = store.prune_screenshots(base=tmp_path)
-    assert out["removed"] >= 1
-    assert store.cycle_captured("2020-01-01_old", base=tmp_path) is False
-
-
-def test_prune_enforces_size_cap(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(store, "MAX_BYTES", 100)
-    _seed_shot(tmp_path, "2026-10-07_C")
-    _seed_shot(tmp_path, "2026-10-07_D")
-    out = store.prune_screenshots(base=tmp_path)
-    assert out["removed"] >= 1
-
-
 def test_delete_for_history_id(tmp_path: Path) -> None:
     shot = str(_seed_shot(tmp_path, "2026-10-07_E"))
     store.write_meta("2026-10-07_E", {"shots": [shot], "history_id": 42}, base=tmp_path)

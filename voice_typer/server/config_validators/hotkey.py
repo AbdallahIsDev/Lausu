@@ -10,6 +10,7 @@ from __future__ import annotations
 import json as _json
 from pathlib import Path as _Path
 
+from voice_typer.server.hotkey_spec import canonical_hotkey_spec as _normalize_spec
 from voice_typer.server.platform_utils import is_macos as _is_macos, is_windows as _is_windows
 
 _RESERVED_DATA_PATH = _Path(__file__).resolve().parent.parent / "hotkey_reserved.json"
@@ -80,18 +81,6 @@ def _tokenize_spec(value: str) -> list[str]:
         if token:
             tokens.append(token)
     return tokens
-
-
-def _normalize_spec(value: str) -> str:
-    """Canonical bracketed spec shared with the renderer and the parser.
-
-    Alias spellings collapse first, so ``<cmd_l>``, ``<win>`` and ``<super>``
-    cannot slip past a table written as ``<cmd>``, and a bare modifier keeps
-    its canonical name.
-    """
-    from voice_typer.server.hotkey_spec import parse_hotkey
-
-    return parse_hotkey(value).to_spec_string()
 
 
 _UNIVERSAL_RESERVED_NORMALIZED: frozenset[str] = frozenset(

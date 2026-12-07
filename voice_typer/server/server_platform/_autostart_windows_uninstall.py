@@ -10,12 +10,12 @@ from voice_typer.server._paths import APP_IDENTIFIER, APP_RDNN_ROOT
 log = logging.getLogger(__name__)
 
 
-def _unregister_all_lausu_runkeys() -> list[str]:
-    """Remove ALL Lausu HKCU Run-key entries."""
+def _delete_runkeys_matching(predicate, *, open_log: str, deleted_log: str, failed_log: str) -> list[str]:
+    """Delete every HKCU Run value ``predicate(name, value)`` accepts."""
     try:
         import winreg
     except ImportError:
-        return []  # not Windows, caller (uninstall script) logs + exits 0
+        return []  # not Windows, caller logs + exits 0
     deleted: list[str] = []
     try:
         key = winreg.OpenKey(
@@ -25,30 +25,40 @@ def _unregister_all_lausu_runkeys() -> list[str]:
             winreg.KEY_ALL_ACCESS,
         )
     except OSError as exc:
-        log.warning("[UNINSTALL] Could not open HKCU Run key for cleanup: %s", exc)
+        log.warning(open_log, exc)
         return deleted
     try:
         i = 0
         while True:
             try:
-                name, _value, _vtype = winreg.EnumValue(key, i)
+                name, value, _vtype = winreg.EnumValue(key, i)
             except OSError:
-                # End of enumeration (Windows signals "no more values"
+                # End of enumeration (Windows signals via OSError).
                 break
-            if isinstance(name, str) and name.startswith((APP_IDENTIFIER, APP_RDNN_ROOT)):
+            if predicate(name, value):
                 try:
                     winreg.DeleteValue(key, name)
                     deleted.append(name)
-                    log.info("[UNINSTALL] Removed HKCU Run key: %s", name)
-                    # Don't increment i, the next value shifts into the
+                    log.info(deleted_log, name)
+                    # Don't increment i, the next value shifts into the slot.
                     continue
                 except OSError as exc:
-                    log.warning("[UNINSTALL] Failed to delete HKCU Run key %r: %s", name, exc)
+                    log.warning(failed_log, name, exc)
             i += 1
     finally:
         with contextlib.suppress(OSError):
             winreg.CloseKey(key)
     return deleted
+
+
+def _unregister_all_lausu_runkeys() -> list[str]:
+    """Remove ALL Lausu HKCU Run-key entries."""
+    return _delete_runkeys_matching(
+        lambda name, value: isinstance(name, str) and name.startswith((APP_IDENTIFIER, APP_RDNN_ROOT)),
+        open_log="[UNINSTALL] Could not open HKCU Run key for cleanup: %s",
+        deleted_log="[UNINSTALL] Removed HKCU Run key: %s",
+        failed_log="[UNINSTALL] Failed to delete HKCU Run key %r: %s",
+    )
 
 
 def _unregister_all_lausu_tasks() -> list[str]:

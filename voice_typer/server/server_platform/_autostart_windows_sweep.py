@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import os
 import shlex
@@ -44,55 +43,27 @@ def _entry_targets_this_install(value: str) -> bool:
 def _sweep_legacy_runkeys() -> list[str]:
     """Remove legacy ``Lausu*`` HKCU Run-key values for this install."""
     from voice_typer.server.server_platform import autostart_windows as _aw
+    from voice_typer.server.server_platform._autostart_windows_uninstall import (
+        _delete_runkeys_matching,
+    )
 
-    try:
-        import winreg
-    except ImportError:
-        return []  # not Windows
     current_name = _aw._run_key_name()
-    deleted: list[str] = []
-    try:
-        key = winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            0,
-            winreg.KEY_ALL_ACCESS,
+
+    def _matches(name: object, value: object) -> bool:
+        return (
+            isinstance(name, str)
+            and name.startswith(APP_IDENTIFIER)
+            and name != current_name
+            and isinstance(value, str)
+            and _entry_targets_this_install(value)
         )
-    except OSError as exc:
-        log.warning("[AUTOSTART] Could not open HKCU Run key for legacy sweep: %s", exc)
-        return deleted
-    try:
-        i = 0
-        while True:
-            try:
-                name, value, _vtype = winreg.EnumValue(key, i)
-            except OSError:
-                # End of enumeration (Windows signals via OSError).
-                break
-            if (
-                isinstance(name, str)
-                and name.startswith(APP_IDENTIFIER)
-                and name != current_name
-                and isinstance(value, str)
-                and _entry_targets_this_install(value)
-            ):
-                try:
-                    winreg.DeleteValue(key, name)
-                    deleted.append(name)
-                    log.info("[AUTOSTART] Legacy sweep removed duplicate Run key: %s", name)
-                    # Don't increment i, the next value shifts into the
-                    continue
-                except OSError as exc:
-                    log.warning(
-                        "[AUTOSTART] Legacy sweep failed to delete Run key %r: %s",
-                        name,
-                        exc,
-                    )
-            i += 1
-    finally:
-        with contextlib.suppress(OSError):
-            winreg.CloseKey(key)
-    return deleted
+
+    return _delete_runkeys_matching(
+        _matches,
+        open_log="[AUTOSTART] Could not open HKCU Run key for legacy sweep: %s",
+        deleted_log="[AUTOSTART] Legacy sweep removed duplicate Run key: %s",
+        failed_log="[AUTOSTART] Legacy sweep failed to delete Run key %r: %s",
+    )
 
 
 def _sweep_legacy_tasks() -> list[str] | None:

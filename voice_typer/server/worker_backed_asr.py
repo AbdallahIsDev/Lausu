@@ -34,6 +34,45 @@ class WorkerTranscriptionError(RuntimeError):
     """Worker-backed transcription failed (no in-process fallback exists)."""
 
 
+def worker_transcribe_tail(
+    *,
+    client: Any,
+    raw: bytes,
+    language: str | None,
+    sample_rate: int,
+    timeout: float,
+) -> tuple[str, str | None, str | None]:
+    """Shared request/result hop for every worker-backed engine.
+
+    ``client``/``language``/``sample_rate`` arrive already resolved by
+    the caller (each engine resolves them its own way). Returns
+    ``(text, device_info, rejected_reason)``; raises
+    :class:`WorkerTranscriptionError` on any failure except a user
+    abort, which propagates unwrapped.
+    """
+    if client.port is None:
+        raise WorkerTranscriptionError("worker not connected")
+    try:
+        future = client.request_samples(raw, sample_rate, language, timeout=timeout)
+    except Exception as exc:
+        raise WorkerTranscriptionError(f"worker request failed: {exc}") from exc
+    if future is None:
+        raise WorkerTranscriptionError("worker request refused")
+    try:
+        result = future.result(timeout=timeout)
+    except Exception as exc:
+        if isinstance(exc, WorkerAbortedError):
+            raise
+        raise WorkerTranscriptionError(f"worker transcription failed: {exc}") from exc
+    if not isinstance(result, dict) or result.get("error"):
+        raise WorkerTranscriptionError(str((result or {}).get("error") or "worker returned an error"))
+    device_info = result.get("device_info")
+    device_info = device_info if isinstance(device_info, str) and device_info else None
+    rejected = result.get("rejected_reason")
+    rejected = rejected if isinstance(rejected, str) and rejected else None
+    return str(result.get("text") or ""), device_info, rejected
+
+
 class WorkerBackedAsr:
     """Registry backend that forwards whisper work to the pack worker."""
 
@@ -128,37 +167,23 @@ class WorkerBackedAsr:
             raw = arr.reshape(-1).tobytes()
         except Exception as exc:
             raise WorkerTranscriptionError(f"invalid audio array: {exc}") from exc
-        client = get_shared_client()
-        if client.port is None:
-            raise WorkerTranscriptionError("worker not connected")
         language = kwargs.get("language", self._kwargs.get("language"))
         sample_rate = kwargs.get("sample_rate", WHISPER_SAMPLE_RATE)
         try:
             sample_rate = int(sample_rate)
         except (TypeError, ValueError):
             sample_rate = WHISPER_SAMPLE_RATE
-        try:
-            future = client.request_samples(raw, sample_rate, language, timeout=_TRANSCRIBE_TIMEOUT_SECONDS)
-        except Exception as exc:
-            raise WorkerTranscriptionError(f"worker request failed: {exc}") from exc
-        if future is None:
-            raise WorkerTranscriptionError("worker request refused")
-        try:
-            result = future.result(timeout=_TRANSCRIBE_TIMEOUT_SECONDS)
-        except WorkerAbortedError:
-            # User cancel is not a failure: propagate unwrapped so the
-            # pipeline's cancelled-cycle path owns the UX (silent "").
-            raise
-        except Exception as exc:
-            raise WorkerTranscriptionError(f"worker transcription failed: {exc}") from exc
-        if not isinstance(result, dict) or result.get("error"):
-            raise WorkerTranscriptionError(str((result or {}).get("error") or "worker returned an error"))
-        device_info = result.get("device_info")
-        if isinstance(device_info, str) and device_info:
+        text, device_info, rejected = worker_transcribe_tail(
+            client=get_shared_client(),
+            raw=raw,
+            language=language,
+            sample_rate=sample_rate,
+            timeout=_TRANSCRIBE_TIMEOUT_SECONDS,
+        )
+        if device_info:
             self._device_info = device_info
         # The worker runs the gate in-process; surface its verdict so the
         # dictation pipeline can distinguish a rejected hallucination from
         # genuine silence. Cleared on every call so it cannot go stale.
-        rejected = result.get("rejected_reason")
-        self.last_rejection_reason = rejected if isinstance(rejected, str) and rejected else None
-        return str(result.get("text") or "")
+        self.last_rejection_reason = rejected
+        return text

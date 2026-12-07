@@ -197,7 +197,8 @@ def test_translation_metrics_log_counts_only_and_http_token_usage(
     assert "[TRANSLATE] group=1/1" in caplog.text
     assert "prompt_tokens=23 generated_tokens=4" in caplog.text
     assert "configured_backend=" in caplog.text
-    assert "gpu_layers_cfg=0" in caplog.text
+    # GPU is automatic now: the fake non-CPU runtime path reports 99.
+    assert "gpu_layers_cfg=99" in caplog.text
     # The redactor must never eat a field name on this line.
     assert "***" not in caplog.text
     assert " backend=" not in caplog.text

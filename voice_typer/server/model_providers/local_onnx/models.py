@@ -7,7 +7,6 @@ warning-only pass), because the weights are executed in-process.
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import json
 import logging
@@ -16,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from voice_typer.server._hashing import sha256_file
 from voice_typer.server.model_providers.descriptor import Domain, ModelDescriptor
 from voice_typer.server.model_providers.errors import ProviderRuntimeError
 from voice_typer.server.model_providers.local_onnx.generation import DEFAULT_EOS_IDS
@@ -46,11 +46,7 @@ def compute_sha256(path: Path) -> str:
         cached = _DIGEST_CACHE.get(key)
     if cached is not None:
         return cached
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    value = digest.hexdigest()
+    value = sha256_file(path)
     with _DIGEST_LOCK:
         if len(_DIGEST_CACHE) > _DIGEST_CACHE_MAX:
             _DIGEST_CACHE.clear()

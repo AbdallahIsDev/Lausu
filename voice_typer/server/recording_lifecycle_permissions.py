@@ -82,17 +82,6 @@ def _publish_consent_required_event() -> None:
         log.debug("[DICTATION] consent_required event push failed", exc_info=True)
 
 
-def _open_os_microphone_settings() -> bool:
-    """Open the OS microphone privacy page via the shared helper."""
-    try:
-        from voice_typer.server.handlers.status_handlers import open_os_microphone_settings as _open
-
-        return bool(_open())
-    except Exception:
-        log.debug("[DICTATION] open OS mic settings failed", exc_info=True)
-    return False
-
-
 def _notify_permission_denied_with_settings(title: str, message: str) -> bool:
     """Clickable host notification; falls back to tray balloon.
 

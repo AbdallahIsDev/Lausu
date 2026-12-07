@@ -15,8 +15,6 @@ from urllib.error import HTTPError, URLError
 import pytest
 from voice_typer.server import event_bus
 from voice_typer.server.translation import prompt as prompt_module, service as svc
-from voice_typer.server.translation.chunking import bounded_chunks, translate_segments
-from voice_typer.server.translation.preservation import protect_spans
 
 _PARSE_GLOSSARY_CACHED = prompt_module.parse_glossary
 _PROMPT_SHELL_CACHED = prompt_module._prompt_shell
@@ -147,16 +145,6 @@ class TestRuntimeReuse:
         assert len(starts) == 1
         assert len(calls) == 2
 
-    def test_batch_uses_the_loaded_runtime(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        starts, calls = _patch_fake_runtime(monkeypatch, tmp_path, _answer("ok"))
-        service = svc.get_service(_config())
-
-        result = service.translate_batch(["النص الأول", "النص الثاني"], "en")
-
-        assert result == ["ok", "ok"]
-        assert len(starts) == 1
-        assert len(calls) == 2
-
     def test_prewarm_is_explicit_once_and_respects_disabled_config(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -258,30 +246,3 @@ class TestCancellationAndFailures:
         assert svc.translate_text(source, _config(), "en", "ar") == source
         assert len(calls) == 1
         assert len([e for e in published if e.get("type") == "notification"]) == 1
-
-
-class TestOptInChunking:
-    def test_bounded_chunks_lose_no_characters_and_keep_markers_intact(self) -> None:
-        protected, spans = protect_spans("First sentence. See https://example.com/a/b?x=1 now.第三次测试。Last one!")
-        markers = [marker for marker, _original in spans]
-        chunks = bounded_chunks(protected, max_chars=40)
-
-        assert "".join(chunks) == protected
-        assert all(len(chunk) <= 40 for chunk in chunks)
-        for marker in markers:
-            assert any(marker in chunk for chunk in chunks)
-
-    def test_translate_segments_keeps_timestamps_and_unknown_fields(self) -> None:
-        segments = [
-            {"start": 1.25, "end": 3.5, "text": "مرحبا", "speaker": "A"},
-            {"start": 3.5, "end": 7.0, "text": "شكرا", "confidence": 0.9},
-        ]
-
-        translated = translate_segments(segments, lambda text: "T:" + text)
-
-        assert [row["text"] for row in translated] == ["T:مرحبا", "T:شكرا"]
-        assert [row["start"] for row in translated] == [1.25, 3.5]
-        assert [row["end"] for row in translated] == [3.5, 7.0]
-        assert translated[0]["speaker"] == "A"
-        assert translated[1]["confidence"] == 0.9
-        assert [row["text"] for row in segments] == ["مرحبا", "شكرا"]

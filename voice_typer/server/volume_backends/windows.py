@@ -12,12 +12,12 @@ from voice_typer.server.volume_backend_base import (
     MicVolumeBackend,
     VolumeBackend,
     VolumeState,
+    record_backend_outcome,
 )
 
 log = logging.getLogger(__name__)
 
 # number of consecutive backend failures before a WARNING is
-_BACKEND_ERROR_WARN_THRESHOLD = 3
 
 
 class WinVolumeBackend(VolumeBackend):
@@ -90,21 +90,6 @@ class WinVolumeBackend(VolumeBackend):
 
     # ``_record_error`` increments the consecutive-failure counter and
 
-    def _record_error(self, context: str, exc: BaseException) -> None:
-        self._consecutive_errors += 1
-        if self._consecutive_errors % _BACKEND_ERROR_WARN_THRESHOLD == 0:
-            log.warning(
-                "[VOLUME-WIN] %s failed %d times in a row (last error: %s) "
-                "— safe-default returned, duck state preserved",
-                context,
-                self._consecutive_errors,
-                str(exc),
-            )
-
-    def _record_success(self) -> None:
-        if self._consecutive_errors:
-            self._consecutive_errors = 0
-
     def get_state(self) -> VolumeState | None:
         if self._vol is None:
             return None
@@ -112,12 +97,12 @@ class WinVolumeBackend(VolumeBackend):
             scalar = float(self._vol.GetMasterVolumeLevelScalar())
             muted = bool(self._vol.GetMute())
             scalar = max(0.0, min(1.0, scalar))
-            self._record_success()
+            record_backend_outcome(self, "VOLUME-WIN", "", None)
             return VolumeState(linear=scalar, muted=muted)
         except Exception as exc:
             # per-failure DEBUG only; the threshold-based WARNING
             log.debug("[VOLUME-WIN] get_state failed: %s", str(exc))
-            self._record_error("get_state", exc)
+            record_backend_outcome(self, "VOLUME-WIN", "get_state", exc)
             return None
 
     def set_linear(self, level: float, muted: bool | None = None) -> bool:
@@ -132,7 +117,7 @@ class WinVolumeBackend(VolumeBackend):
         except Exception as exc:
             # per-failure DEBUG; threshold WARNING handled by _record_error.
             log.debug("[VOLUME-WIN] set_linear failed: %s", str(exc))
-            self._record_error("set_linear", exc)
+            record_backend_outcome(self, "VOLUME-WIN", "set_linear", exc)
             return False
 
     def is_speaker_active(self) -> bool:
@@ -143,11 +128,11 @@ class WinVolumeBackend(VolumeBackend):
             peak = float(self._meter.GetPeakValue())
             # Threshold at ~ -40 dBFS.  Below this, nothing audible is
             active = peak >= 0.01
-            self._record_success()
+            record_backend_outcome(self, "VOLUME-WIN", "", None)
             return active
         except Exception as exc:
             log.debug("[VOLUME-WIN] is_speaker_active failed: %s", str(exc))
-            self._record_error("is_speaker_active", exc)
+            record_backend_outcome(self, "VOLUME-WIN", "is_speaker_active", exc)
             return True
 
     def get_other_sessions(self) -> list:

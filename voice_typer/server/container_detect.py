@@ -59,26 +59,6 @@ def _detect_via_mountinfo_overlay() -> bool:
     return False
 
 
-def _detect_via_proc1_environ() -> bool:
-    """detect containers via ``container=`` in ``/proc/1/environ``.
-
-    Returns ``True`` if the ``container=`` variable is set on PID 1.
-    """
-    text = _read_proc_file("/proc/1/environ")
-    if not text:
-        return False
-    for entry in text.split("\x00"):
-        if not entry:
-            continue
-        # entry is ``KEY=VALUE``; we want KEY == "container".
-        if "=" not in entry:
-            continue
-        key, _value = entry.split("=", 1)
-        if key == "container":
-            return True
-    return False
-
-
 def is_in_container() -> bool:
     """Detect if the process is running inside a container.
 

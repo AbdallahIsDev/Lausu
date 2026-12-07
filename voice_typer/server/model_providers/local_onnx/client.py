@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from voice_typer.server.model_providers.contracts.llm import ChatMessage
+from voice_typer.server.model_providers.contracts.llm import ChatMessage, CompleteOnlyLlmClient
 from voice_typer.server.model_providers.errors import ProviderRuntimeError
 from voice_typer.server.model_providers.local_onnx.generation import (
     DEFAULT_EOS_IDS,
@@ -48,7 +48,7 @@ class _HfTokenizer:
         return self._tokenizer.decode(ids, skip_special_tokens=True)
 
 
-class LocalOnnxLlmClient:
+class LocalOnnxLlmClient(CompleteOnlyLlmClient):
     """LLM contract client for one local ONNX model directory."""
 
     provider_id = "local_onnx"
@@ -186,21 +186,6 @@ class LocalOnnxLlmClient:
                 abort_event=abort_event,
             )
         return str(self._tokenizer.decode(new_ids)).strip()
-
-    def stream(
-        self,
-        messages: Sequence[ChatMessage],
-        *,
-        max_tokens: int = 1024,
-        timeout_s: float | None = None,
-        abort_event: Any = None,
-    ) -> Iterator[str]:
-        yield self.complete(
-            messages,
-            max_tokens=max_tokens,
-            timeout_s=timeout_s,
-            abort_event=abort_event,
-        )
 
     def unload(self) -> None:
         """Drop the warm session (idle-unload path)."""

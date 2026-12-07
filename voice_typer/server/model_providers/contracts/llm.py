@@ -50,4 +50,35 @@ class LlmClient(Protocol):
         ...
 
 
-__all__ = ["ChatMessage", "LlmClient"]
+class CompleteOnlyLlmClient:
+    """Default ``stream()`` for non-streaming providers: yield ``complete()`` once."""
+
+    def complete(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        max_tokens: int = 1024,
+        timeout_s: float | None = None,
+        abort_event: Any = None,
+    ) -> str:
+        """Return the assistant text for ``messages`` (subclass-implemented)."""
+        raise NotImplementedError
+
+    def stream(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        max_tokens: int = 1024,
+        timeout_s: float | None = None,
+        abort_event: Any = None,
+    ) -> Iterator[str]:
+        """Yield the whole completion once (single-chunk stream)."""
+        yield self.complete(
+            messages,
+            max_tokens=max_tokens,
+            timeout_s=timeout_s,
+            abort_event=abort_event,
+        )
+
+
+__all__ = ["ChatMessage", "CompleteOnlyLlmClient", "LlmClient"]

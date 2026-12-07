@@ -7,10 +7,10 @@ their exact behaviour and error mapping, only their surface becomes a contract.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from typing import Any
 
-from voice_typer.server.model_providers.contracts.llm import ChatMessage
+from voice_typer.server.model_providers.contracts.llm import ChatMessage, CompleteOnlyLlmClient
 from voice_typer.server.model_providers.errors import ProviderRuntimeError
 from voice_typer.server.model_providers.routing import provider_key
 
@@ -30,7 +30,7 @@ class CloudAsrAdapter:
         return str(self._engine.transcribe(audio, abort_event=abort_event))
 
 
-class LegacyLlmAdapter:
+class LegacyLlmAdapter(CompleteOnlyLlmClient):
     """``LLMPolisher`` behind the LLM contract."""
 
     provider_id = "cloud_direct"
@@ -54,21 +54,6 @@ class LegacyLlmAdapter:
             self._polisher._call_api(user, system, timeout_s=timeout_s)
             if system
             else self._polisher.polish(user, preset=preset, timeout_s=timeout_s)
-        )
-
-    def stream(
-        self,
-        messages: Sequence[ChatMessage],
-        *,
-        max_tokens: int = 1024,
-        timeout_s: float | None = None,
-        abort_event: Any = None,
-    ) -> Iterator[str]:
-        yield self.complete(
-            messages,
-            max_tokens=max_tokens,
-            timeout_s=timeout_s,
-            abort_event=abort_event,
         )
 
 

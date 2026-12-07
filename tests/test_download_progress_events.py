@@ -122,7 +122,8 @@ class TestWhisperDownloadWithProgressEvents:
 
         result = service.download_model("tiny")
         assert result["success"] is False
-        assert "network error" in result["error"]
+        # Unknown failures surface one plain generic line, never raw text.
+        assert result["error"] == "Download failed. Check the logs for details."
         assert service._app.tray.notify.called
         progress_events = [e for e in captured_events if e.get("type") == "download_progress"]
         assert any(e["data"]["progress"] == 0 for e in progress_events), progress_events

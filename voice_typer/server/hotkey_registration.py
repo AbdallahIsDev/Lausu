@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 from voice_typer.server.branding import APP_NAME
 from voice_typer.server.config import DEFAULT_HOTKEY
+from voice_typer.server.hotkey_spec import canonical_hotkey_spec as _canonical_hotkey_spec
 from voice_typer.server.hotkeys import HotkeyBackend
 from voice_typer.server.i18n import t as i18n_t
 from voice_typer.server.keyboard_ownership import keyboard_ownership
@@ -43,18 +44,6 @@ _BACKEND_KIND_LABELS = {
 def _backend_kind_label(backend) -> str:
     name = type(backend).__name__
     return _BACKEND_KIND_LABELS.get(name, name.lstrip("_"))
-
-
-def _canonical_hotkey_spec(hotkey: str) -> str:
-    """Canonical spec: alias spellings and L/R variants collapse to one form.
-
-    Everything downstream (native argv, matcher, pool keys, duplicate
-    detection) must agree on it: ``<ctrl_l>+<f9>`` and ``<ctrl>+<f9>`` are
-    the same press on the wire.
-    """
-    from voice_typer.server.hotkey_spec import parse_hotkey
-
-    return parse_hotkey(hotkey).to_spec_string()
 
 
 class HotkeyRegistrationMixin:

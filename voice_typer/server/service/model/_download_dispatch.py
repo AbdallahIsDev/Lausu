@@ -7,7 +7,7 @@ import logging
 import threading
 from typing import TYPE_CHECKING
 
-from voice_typer.server._secrets import redact_secret, redact_url
+from voice_typer.server import i18n
 from voice_typer.server.asr_setup import ModelDownloadAborted
 from voice_typer.server.branding import APP_NAME
 from voice_typer.server.service._download_helpers import (
@@ -98,7 +98,7 @@ def _friendly_download_error(exc: BaseException) -> str:
         return _STALLED_DOWNLOAD_MESSAGE
     if any(marker in text for text in texts for marker in _DISK_FULL_ERROR_MARKERS):
         return _DISK_FULL_MESSAGE
-    return redact_secret(redact_url(str(exc)))
+    return i18n.t("errors.downloadFailedGeneric")
 
 
 def _clear_pause_state() -> None:
@@ -122,12 +122,12 @@ def _cancelled_outcome(model_name: str) -> DownloadOutcome:
 
 
 class DownloadDispatchMixin:
-
     """Download dispatch: consent, single-flight and the verified GGUF path."""
 
     _app: LausuApp
 
     if TYPE_CHECKING:
+
         def _download_translation(self, model_name: str) -> DownloadOutcome: ...
         def _download_gguf(self, model_name: str) -> DownloadOutcome: ...
         def _enqueue_download(self, model_name: str) -> DownloadOutcome: ...
@@ -154,26 +154,10 @@ class DownloadDispatchMixin:
             from voice_typer.server.service.model._constants import _PARAKEET_REASON_MESSAGES
 
             message = _PARAKEET_REASON_MESSAGES["huggingface_hub_missing"]
-            _helpers.push_progress(event_bus, model_name, 0, message)
-            _helpers.notify(self._app.tray, model_name, APP_NAME, f"Failed to download {model_name}: {message}")
-            return {
-                "success": False,
-                "model": model_name,
-                "error": message,
-                "reason": reason,
-                "code": reason,
-            }
-        message = _GGUF_REASON_MESSAGES.get(reason, f"Download failed: {reason}")
+            return _helpers.fail_outcome(event_bus, self._app.tray, model_name, message, reason, code=reason)
+        message = _GGUF_REASON_MESSAGES.get(reason) or i18n.t("errors.downloadFailedGeneric")
         log.error("[SERVICE] GGUF download of '%s' failed (%s)", model_name, reason)
-        _helpers.push_progress(event_bus, model_name, 0, message)
-        _helpers.notify(self._app.tray, model_name, APP_NAME, f"Failed to download {model_name}: {message}")
-        return {
-            "success": False,
-            "model": model_name,
-            "error": message,
-            "reason": reason,
-            "code": reason,
-        }
+        return _helpers.fail_outcome(event_bus, self._app.tray, model_name, message, reason, code=reason)
 
     def _download_gguf(self, model_name: str) -> DownloadOutcome:
         """One GGUF transfer, with consent, progress polling and scoped cancel."""
@@ -322,12 +306,14 @@ class DownloadDispatchMixin:
             from voice_typer.server import event_bus
             from voice_typer.server.service import _download_helpers as _helpers
 
-            _helpers.push_progress(event_bus, model_name, 0, f"Download failed: {friendly}")
+            _helpers.push_progress(
+                event_bus, model_name, 0, i18n.t("notify.model.download_failed", model=model_name, error=friendly)
+            )
             _helpers.notify(
                 self._app.tray,
                 model_name,
                 APP_NAME,
-                f"Failed to download {model_name}: {friendly}",
+                i18n.t("notify.model.download_failed", model=model_name, error=friendly),
             )
             return {
                 "success": False,

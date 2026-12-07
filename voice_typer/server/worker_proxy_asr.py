@@ -6,10 +6,9 @@ sidecar restarts) while keeping the in-process ONNX engines as the
 fallback when no worker is connected (no pack = no worker).
 
 One concern only: the worker-hop surface (explicit load request +
-samples transcribe) shared by both backends. Whisper's equivalent proxy
-(``WorkerWhisperProxyEngine``) lives in ``system_whisper.py`` because it
-is the pack-absent fallback path; the hop logic here deliberately mirrors
-it, and only it, so the stranded-backends case stays identical.
+samples transcribe) shared by all three backends. Whisper's proxy
+(``WorkerWhisperProxyEngine`` in ``system_whisper.py``, the pack-absent
+fallback path) subclasses ``WorkerProxyEngine`` from here.
 """
 
 from __future__ import annotations
@@ -18,7 +17,10 @@ import logging
 from typing import Any
 
 from voice_typer.server.asr_utils import asr_language_param
-from voice_typer.server.system_whisper import _WORKER_TRANSCRIBE_TIMEOUT_SECONDS
+from voice_typer.server.worker_backed_asr import (
+    _TRANSCRIBE_TIMEOUT_SECONDS as _WORKER_TRANSCRIBE_TIMEOUT_SECONDS,
+    worker_transcribe_tail,
+)
 
 log = logging.getLogger(__name__)
 
@@ -109,8 +111,6 @@ class WorkerProxyEngine:
                 client = get_shared_client()
         except Exception as exc:
             raise WorkerTranscriptionError(f"worker request failed: {exc}") from exc
-        if client.port is None:
-            raise WorkerTranscriptionError("worker not connected")
         language_arg: object = kwargs.get("language", self._language)
         language: str | None = language_arg if isinstance(language_arg, (str, type(None))) else self._language
         sample_rate_arg: object = kwargs.get("sample_rate", 16000)
@@ -120,28 +120,17 @@ class WorkerProxyEngine:
             sample_rate = sample_rate_arg
         else:
             sample_rate = 16000
-        try:
-            future = client.request_samples(raw, sample_rate, language, timeout=_WORKER_TRANSCRIBE_TIMEOUT_SECONDS)
-        except Exception as exc:
-            raise WorkerTranscriptionError(f"worker request failed: {exc}") from exc
-        if future is None:
-            raise WorkerTranscriptionError("worker request refused")
-        try:
-            result = future.result(timeout=_WORKER_TRANSCRIBE_TIMEOUT_SECONDS)
-        except Exception as exc:
-            from voice_typer.server.worker_client import WorkerAbortedError
-
-            if isinstance(exc, WorkerAbortedError):
-                raise
-            raise WorkerTranscriptionError(f"worker transcription failed: {exc}") from exc
-        if not isinstance(result, dict) or result.get("error"):
-            raise WorkerTranscriptionError(str((result or {}).get("error") or "worker returned an error"))
-        device_info = result.get("device_info")
-        if isinstance(device_info, str) and device_info:
+        text, device_info, rejected = worker_transcribe_tail(
+            client=client,
+            raw=raw,
+            language=language,
+            sample_rate=sample_rate,
+            timeout=_WORKER_TRANSCRIBE_TIMEOUT_SECONDS,
+        )
+        if device_info:
             self._device_info = device_info
-        rejected = result.get("rejected_reason")
-        self.last_rejection_reason = rejected if isinstance(rejected, str) and rejected else None
-        return str(result.get("text") or "")
+        self.last_rejection_reason = rejected
+        return text
 
 
 class WorkerParakeetProxyEngine(WorkerProxyEngine):
@@ -172,6 +161,32 @@ class WorkerQwenProxyEngine(WorkerProxyEngine):
         super().__init__(backend="qwen", device_info=device_info, language=language, client=client)
 
 
+def _finish_worker_load(
+    *,
+    label: str,
+    future: Any,
+    timeout: float,
+    make_engine: Any,
+    serving_msg: str,
+) -> Any | None:
+    """Shared load tail: await, refusal check, engine build, serving log."""
+    if future is None:
+        return None
+    try:
+        result = future.result(timeout=timeout)
+    except Exception:
+        log.debug("[MODEL] worker %s load timed out or failed", label, exc_info=True)
+        return None
+    if not isinstance(result, dict) or not result.get("loaded") or result.get("error"):
+        reason = result.get("error") if isinstance(result, dict) else result
+        log.debug("[MODEL] worker %s load refused: %s", label, reason)
+        return None
+    device_info = result.get("device_info")
+    engine = make_engine(device_info if isinstance(device_info, str) and device_info else "pack worker")
+    log.info(serving_msg)
+    return engine
+
+
 def try_load_worker_parakeet(config: Any, timeout: float = 300.0) -> Any | None:
     """Ask the pack worker to load parakeet; return a proxy engine or ``None``.
 
@@ -191,24 +206,13 @@ def try_load_worker_parakeet(config: Any, timeout: float = 300.0) -> Any | None:
             log.debug("[MODEL] worker parakeet unavailable (worker not connected)")
             return None
         future = client.request_load_parakeet_model(device, language, timeout=timeout)
-        if future is None:
-            return None
-        try:
-            result = future.result(timeout=timeout)
-        except Exception:
-            log.debug("[MODEL] worker parakeet load timed out or failed", exc_info=True)
-            return None
-        if not isinstance(result, dict) or not result.get("loaded") or result.get("error"):
-            reason = result.get("error") if isinstance(result, dict) else result
-            log.debug("[MODEL] worker parakeet load refused: %s", reason)
-            return None
-        device_info = result.get("device_info")
-        engine = WorkerParakeetProxyEngine(
-            device_info=device_info if isinstance(device_info, str) and device_info else "pack worker",
-            language=language,
+        return _finish_worker_load(
+            label="parakeet",
+            future=future,
+            timeout=timeout,
+            make_engine=lambda device_info: WorkerParakeetProxyEngine(device_info=device_info, language=language),
+            serving_msg="[MODEL] serving parakeet from pack worker",
         )
-        log.info("[MODEL] serving parakeet from pack worker")
-        return engine
     except Exception:
         log.debug("[MODEL] worker parakeet fallback failed", exc_info=True)
         return None
@@ -235,25 +239,15 @@ def try_load_worker_qwen(config: Any, timeout: float = 300.0) -> Any | None:
             log.debug("[MODEL] worker qwen unavailable (worker not connected)")
             return None
         future = client.request_load_qwen_model(model_path, device, language, timeout=timeout)
-        if future is None:
-            return None
-        try:
-            result = future.result(timeout=timeout)
-        except Exception:
-            log.debug("[MODEL] worker qwen load timed out or failed", exc_info=True)
-            return None
-        if not isinstance(result, dict) or not result.get("loaded") or result.get("error"):
-            reason = result.get("error") if isinstance(result, dict) else result
-            log.debug("[MODEL] worker qwen load refused: %s", reason)
-            return None
-        device_info = result.get("device_info")
-        engine = WorkerQwenProxyEngine(
-            model_path=model_path,
-            device_info=device_info if isinstance(device_info, str) and device_info else "pack worker",
-            language=language,
+        return _finish_worker_load(
+            label="qwen",
+            future=future,
+            timeout=timeout,
+            make_engine=lambda device_info: WorkerQwenProxyEngine(
+                model_path=model_path, device_info=device_info, language=language
+            ),
+            serving_msg="[MODEL] serving qwen from pack worker",
         )
-        log.info("[MODEL] serving qwen from pack worker")
-        return engine
     except Exception:
         log.debug("[MODEL] worker qwen fallback failed", exc_info=True)
         return None

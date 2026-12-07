@@ -50,7 +50,6 @@ from voice_typer.server.recording_lifecycle_permissions import (  # noqa: F401  
     RecordingLifecyclePermissionsMixin,
     _notify_consent_gate,
     _notify_permission_denied_with_settings,
-    _open_os_microphone_settings,
     _publish_consent_required_event,
     _recording_start_failure_message,
 )

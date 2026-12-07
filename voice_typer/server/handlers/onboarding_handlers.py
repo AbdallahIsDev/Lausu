@@ -29,14 +29,13 @@ class OnboardingHandlersMixin(HandlerBase):
 
     def _handle_onboarding_is_first_run(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``onboarding_is_first_run`` IPC command."""
-        try:
-            result = self.service.onboarding_is_first_run()
-            resp["type"] = "onboarding_first_run"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope (no ``str(exc)`` leak).
-            self._respond_with_error(resp, exc, "onboarding_is_first_run")
-        return resp
+        return self._wrap(
+            cmd_name="onboarding_is_first_run",
+            resp_type="onboarding_first_run",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.onboarding_is_first_run()},
+        )
 
     def _handle_onboarding_start(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``onboarding_start`` IPC command."""
@@ -76,25 +75,23 @@ class OnboardingHandlersMixin(HandlerBase):
 
     def _handle_onboarding_next_step(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``onboarding_next_step`` IPC command."""
-        try:
-            result = self.service.onboarding_next_step()
-            resp["type"] = "onboarding_step"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_next_step")
-        return resp
+        return self._wrap(
+            cmd_name="onboarding_next_step",
+            resp_type="onboarding_step",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.onboarding_next_step()},
+        )
 
     def _handle_onboarding_prev_step(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``onboarding_prev_step`` IPC command."""
-        try:
-            result = self.service.onboarding_prev_step()
-            resp["type"] = "onboarding_step"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_prev_step")
-        return resp
+        return self._wrap(
+            cmd_name="onboarding_prev_step",
+            resp_type="onboarding_step",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.onboarding_prev_step()},
+        )
 
     def _ack_or_error(self, cmd: str, result: dict) -> dict:
         """Build the ack-vs-error response envelope for a service result.
@@ -187,90 +184,89 @@ class OnboardingHandlersMixin(HandlerBase):
 
     def _handle_onboarding_skip(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``onboarding_skip`` IPC command."""
-        try:
-            result = self.service.onboarding_skip()
-            # key, logs the failure at WARNING, and redacts the error
-            envelope = self._ack_or_error("onboarding_skip", result)
-            resp["type"] = envelope["type"]
-            resp["data"] = envelope["data"]
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_skip")
-        return resp
+        return self._wrap(
+            cmd_name="onboarding_skip",
+            resp_type="ack",
+            data=data,
+            resp=resp,
+            body=lambda d: self._ack_or_error("onboarding_skip", self.service.onboarding_skip()),
+        )
 
     def _handle_onboarding_apply(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``onboarding_apply`` IPC command."""
-        try:
+
+        def body(d: dict) -> dict:
             result = self.service.onboarding_apply()
-            # :meth:`_ack_or_error` WARNING breadcrumb the (already
             envelope = self._ack_or_error("onboarding_apply", result)
             if envelope["data"].get("error") is not None:
                 log.error(
                     "[IPC] onboarding_apply failed (redacted): %s",
                     envelope["data"].get("error"),
                 )
-            resp["type"] = envelope["type"]
-            resp["data"] = envelope["data"]
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_apply")
-        return resp
+            return envelope
+
+        return self._wrap(
+            cmd_name="onboarding_apply",
+            resp_type="ack",
+            data=data,
+            resp=resp,
+            body=body,
+        )
 
     def _handle_onboarding_get_microphones(
         self, data: object | None, resp: ResponseEnvelope
     ) -> ResponseEnvelope | None:
         """Handle the ``onboarding_get_microphones`` IPC command."""
-        try:
-            result = self.service.onboarding_get_microphones()
-            resp["type"] = "onboarding_microphones"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_get_microphones")
-        return resp
+        return self._wrap(
+            cmd_name="onboarding_get_microphones",
+            resp_type="onboarding_microphones",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.onboarding_get_microphones()},
+        )
 
     def _handle_onboarding_get_model_options(
         self, data: object | None, resp: ResponseEnvelope
     ) -> ResponseEnvelope | None:
         """Handle the ``onboarding_get_model_options`` IPC command."""
-        try:
-            result = self.service.onboarding_get_model_options()
-            resp["type"] = "onboarding_models"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_get_model_options")
-        return resp
+        return self._wrap(
+            cmd_name="onboarding_get_model_options",
+            resp_type="onboarding_models",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.onboarding_get_model_options()},
+        )
 
     def _handle_onboarding_get_hotkey_presets(
         self, data: object | None, resp: ResponseEnvelope
     ) -> ResponseEnvelope | None:
         """Handle the ``onboarding_get_hotkey_presets`` IPC command."""
-        try:
-            result = self.service.onboarding_get_hotkey_presets()
-            resp["type"] = "onboarding_hotkey_presets"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_get_hotkey_presets")
-        return resp
+        return self._wrap(
+            cmd_name="onboarding_get_hotkey_presets",
+            resp_type="onboarding_hotkey_presets",
+            data=data,
+            resp=resp,
+            body=lambda d: {"data": self.service.onboarding_get_hotkey_presets()},
+        )
 
     def _handle_onboarding_check_permissions(
         self, data: object | None, resp: ResponseEnvelope
     ) -> ResponseEnvelope | None:
-        """Handle the ``onboarding_check_permissions`` IPC command ( / ).
-        :meth:`OnboardingController.check_permissions`) and is shared
-        """
-        try:
+        """Handle the ``onboarding_check_permissions`` IPC command."""
+
+        def body(d: dict) -> dict:
             from voice_typer.server.onboarding import OnboardingController
 
             result = OnboardingController().check_permissions()
-            resp["type"] = "onboarding_permissions"
-            resp["data"] = result
-        except Exception as exc:
-            # generic WS-path envelope.
-            self._respond_with_error(resp, exc, "onboarding_check_permissions")
-        return resp
+            return {"type": "onboarding_permissions", "data": result}
+
+        return self._wrap(
+            cmd_name="onboarding_check_permissions",
+            resp_type="onboarding_permissions",
+            data=data,
+            resp=resp,
+            body=body,
+        )
 
     def _handle_onboarding_reset(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Registered in ``_COMMAND_REGISTRY`` under the ``onboarding_reset``"""

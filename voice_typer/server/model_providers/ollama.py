@@ -8,12 +8,12 @@ reuses the OpenAI-compatible adapter.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 from voice_typer.server.asr_errors import CloudEngineError
 from voice_typer.server.model_providers._http import request_json
-from voice_typer.server.model_providers.contracts.llm import ChatMessage
+from voice_typer.server.model_providers.contracts.llm import ChatMessage, CompleteOnlyLlmClient
 from voice_typer.server.model_providers.descriptor import Domain, ModelDescriptor
 from voice_typer.server.model_providers.openai_compat import OpenAiCompatibleChatClient
 
@@ -55,7 +55,7 @@ def list_local_models(
     return out
 
 
-class OllamaChatClient:
+class OllamaChatClient(CompleteOnlyLlmClient):
     """Ollama ``/api/chat`` client (local mode; no OpenAI compatibility layer)."""
 
     provider_id = OLLAMA_PROVIDER_ID
@@ -91,16 +91,6 @@ class OllamaChatClient:
             return str(data["message"]["content"] or "")
         except (KeyError, TypeError) as exc:
             raise CloudEngineError("ollama returned an unexpected chat payload") from exc
-
-    def stream(
-        self,
-        messages: Sequence[ChatMessage],
-        *,
-        max_tokens: int = 1024,
-        timeout_s: float | None = None,
-        abort_event: Any = None,
-    ) -> Iterator[str]:
-        yield self.complete(messages, max_tokens=max_tokens, timeout_s=timeout_s, abort_event=abort_event)
 
 
 class OllamaCloudClient(OpenAiCompatibleChatClient):

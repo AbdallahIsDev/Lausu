@@ -64,9 +64,7 @@ class ConfigMutationMixin(ServiceMixinBase):
             from voice_typer.server import gpu_capability
 
             backend = getattr(self._app.config, "asr_backend", None)
-            capability = gpu_capability.snapshot(
-                active_backend=backend if isinstance(backend, str) else None
-            )
+            capability = gpu_capability.snapshot(active_backend=backend if isinstance(backend, str) else None)
             sanitized["gpu_capability"] = capability
             sanitized["gpu_hardware_present"] = capability["hardware_present"]
         except Exception:  # snapshot must never break get_config
@@ -90,9 +88,7 @@ class ConfigMutationMixin(ServiceMixinBase):
             # plugin that owns dictation ("" when the local model does). The
             # sidebar caption and the tray show this instead of the model
             # name, because the model is not what is transcribing.
-            sanitized["active_plugin_name"] = (
-                internal_plugin_hook.plugin_display_name_for(self._app.config)
-            )
+            sanitized["active_plugin_name"] = internal_plugin_hook.plugin_display_name_for(self._app.config)
         except Exception:  # snapshot must never break get_config
             log.debug("[SERVICE] get_config: plugin name probe failed", exc_info=True)
             sanitized["active_plugin_name"] = ""
@@ -133,6 +129,7 @@ class ConfigMutationMixin(ServiceMixinBase):
         Returns
         """
         return self._config_applier.apply_config(updates)
+
 
     def reset_config_to_defaults(self, *, preserve_api_keys: bool = True) -> dict:
         """factory-reset the in-memory + on-disk config to defaults."""
@@ -218,6 +215,5 @@ class ConfigMutationMixin(ServiceMixinBase):
                 "success": True,
                 "backup_path": str(backup_path) if backup_path.exists() else "",
             }
-
 
 __all__ = ["ConfigMutationMixin"]

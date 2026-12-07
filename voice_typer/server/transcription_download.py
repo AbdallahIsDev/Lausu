@@ -5,12 +5,12 @@ from __future__ import annotations
 import logging
 import threading
 
+# Use the ``transcription`` logger name so log records emitted from this
 from voice_typer.server.asr_errors import (
     ModelIntegrityError,
     ModelNotDownloadedError,
 )
 
-# Use the ``transcription`` logger name so log records emitted from this
 log = logging.getLogger("voice_typer.server.transcription")
 
 _offline_probe_log_gate: set[tuple[str, str, str]] = set()
@@ -180,39 +180,6 @@ def require_model_downloaded(engine, model_size: str, progress_callback=None) ->
             model_size=model_size,
             backend="whisper",
         ) from None
-
-
-def whisper_size_cached(engine, model_size: str) -> bool:
-    """Local-only probe: is ``model_size`` fully present in the HF cache?"""
-    try:
-        from huggingface_hub import snapshot_download
-
-        repo_id, revision = whisper_model_ref(model_size)
-
-        from voice_typer.server._model_integrity import ALLOW_PATTERNS_WHISPER
-
-        snapshot_download(
-            repo_id=repo_id,
-            revision=revision,
-            allow_patterns=ALLOW_PATTERNS_WHISPER,
-            local_files_only=True,
-        )
-        return True
-    except ImportError:
-        # Cannot probe, allow the load attempt (the runtime will
-        return True
-    except Exception as exc:
-        # Cache miss (or local probe failure), never auto-download. The
-        if _is_expected_offline_probe_error(exc):
-            _log_offline_probe_miss_once(
-                "whisper_size_cached",
-                model_size,
-                exc,
-                "[MODEL] cached weights missing for %s: %s",
-            )
-        else:
-            log.debug("[MODEL] cache check failed for %s", model_size, exc_info=True)
-        return False
 
 
 def is_model_snapshot_complete(repo_id: str) -> bool:

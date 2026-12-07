@@ -370,14 +370,6 @@ class _MatchingMixin:
 
     # Callback invocation ──────────────────────────────────────────────
 
-    def _fire_callback(self) -> None:
-        """Invoke the press callback (with exception shielding)."""
-        primary = {
-            "role": "dictation",
-            "callback": getattr(self, "_callback", None),
-        }
-        self._fire_callback_for(primary)
-
     def _fire_callback_for(self, matcher: dict[str, Any]) -> None:
         """Invoke ``matcher["callback"]`` with exception shielding."""
         cb = matcher.get("callback")
@@ -392,14 +384,6 @@ class _MatchingMixin:
                 self.platform_name,
                 role,
             )
-
-    def _fire_on_release(self) -> None:
-        """Invoke the release callback (push-to-talk mode)."""
-        primary = {
-            "role": "dictation",
-            "on_release_callback": self._on_release_callback,
-        }
-        self._fire_on_release_for(primary)
 
     def _fire_on_release_for(self, matcher: dict[str, Any]) -> None:
         """Invoke ``matcher["on_release_callback"]`` with exception

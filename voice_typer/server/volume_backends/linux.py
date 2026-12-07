@@ -12,6 +12,7 @@ from voice_typer.server.volume_backend_base import (
     MicVolumeBackend,
     VolumeBackend,
     VolumeState,
+    record_backend_outcome,
 )
 
 log = logging.getLogger(__name__)
@@ -25,7 +26,6 @@ _LINUX_MIN_SMART_DUCK_POLL_MS = 1500
 _LINUX_MIN_MIC_GUARD_POLL_MS = 2000
 
 # number of consecutive backend failures before a WARNING is
-_BACKEND_ERROR_WARN_THRESHOLD = 3
 
 
 def _run_volume_tool(cmd: list[str], timeout: float = 2.0, tag: str = "VOLUME-LINUX") -> str | None:
@@ -82,21 +82,6 @@ class LinuxVolumeBackend(VolumeBackend):
 
     # See ``WinVolumeBackend._record_error`` / ``_record_success`` for
 
-    def _record_error(self, context: str, exc: BaseException) -> None:
-        self._consecutive_errors += 1
-        if self._consecutive_errors % _BACKEND_ERROR_WARN_THRESHOLD == 0:
-            log.warning(
-                "[VOLUME-LINUX] %s failed %d times in a row (last error: %s) "
-                "— safe-default returned, duck state preserved",
-                context,
-                self._consecutive_errors,
-                exc,
-            )
-
-    def _record_success(self) -> None:
-        if self._consecutive_errors:
-            self._consecutive_errors = 0
-
     def get_state(self) -> VolumeState | None:
         if self._tool == "pactl":
             return self._pactl_get()
@@ -140,7 +125,7 @@ class LinuxVolumeBackend(VolumeBackend):
             asound = Path("/proc/asound")
             if not asound.exists():
                 # success (we successfully determined "not Linux")
-                self._record_success()
+                record_backend_outcome(self, "VOLUME-LINUX", "", None)
                 return True  # not Linux?, duck to be safe
             for card_dir in asound.iterdir():
                 if not card_dir.name.startswith("card"):
@@ -155,17 +140,17 @@ class LinuxVolumeBackend(VolumeBackend):
                             content = status_file.read_text()
                             if "state: RUNNING" in content:
                                 # success, a substream is running.
-                                self._record_success()
+                                record_backend_outcome(self, "VOLUME-LINUX", "", None)
                                 return True
                         except (OSError, PermissionError):
                             continue
             # success, we successfully scanned /proc/asound and
-            self._record_success()
+            record_backend_outcome(self, "VOLUME-LINUX", "", None)
             return False  # no running substreams found
         except Exception as exc:
             log.debug("[VOLUME-LINUX] _alsa_is_playing failed: %s", exc)
             # surface a WARNING after N consecutive failures so a
-            self._record_error("_alsa_is_playing", exc)
+            record_backend_outcome(self, "VOLUME-LINUX", "_alsa_is_playing", exc)
             return True  # safe default
 
     def _run(self, cmd: list[str], timeout: float = 2.0) -> str | None:

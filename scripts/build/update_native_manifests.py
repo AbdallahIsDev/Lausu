@@ -63,13 +63,14 @@ Design notes
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import platform
 import sys
 from collections.abc import Iterable
 from pathlib import Path
+
+from voice_typer.server._hashing import sha256_file
 
 log = logging.getLogger("update_native_manifests")
 
@@ -146,11 +147,6 @@ def _equivalent_names(binary_name: str) -> list[str]:
             seen.add(name)
             result.append(name)
     return result
-
-
-def _sha256_of(path: Path) -> str:
-    """Return the lowercase hex SHA-256 of ``path``'s bytes."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _discover_binaries(native_dir: Path) -> list[Path]:
@@ -230,7 +226,7 @@ def update_manifest(
         if name not in _KNOWN_BINARY_NAMES:
             log.debug("skipping unknown file in native dir: %s", binary)
             continue
-        sha = _sha256_of(binary)
+        sha = sha256_file(binary)
         for key in _equivalent_names(name):
             entry = binaries_section.get(key)
             if not isinstance(entry, dict):

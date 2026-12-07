@@ -385,7 +385,6 @@ def start_accessibility_pulse(app: AppProtocol, initial_state: bool) -> None:
 # monkeypatch seam keeps resolving through this facade).
 from voice_typer.server.startup_config_sync import (  # noqa: E402,F401  # facade re-export
     reconcile_configured_model,
-    reset_onboarding_complete,
     sync_autostart,
 )
 from voice_typer.server.startup_launch_checks import (  # noqa: E402,F401  # facade re-export

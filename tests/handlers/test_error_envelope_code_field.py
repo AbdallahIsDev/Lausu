@@ -128,10 +128,11 @@ class TestHandlerFilesUseHelper:
         for fpath, src in self._handler_files():
             if fpath.name in self.NO_ERROR_ENVELOPE_FILES:
                 continue
-            if "_respond_with_error" not in src and "_error_response" not in src:
+            # ``_wrap`` routes through ``_respond_with_error``, so it counts too.
+            if "_respond_with_error" not in src and "_error_response" not in src and "_wrap(" not in src:
                 missing.append(fpath.name)
         assert not missing, (
-            f"every handler file must use either _respond_with_error or _error_response; missing: {missing}"
+            f"every handler file must use _respond_with_error, _error_response, or _wrap; missing: {missing}"
         )
 
     def test_no_handler_file_has_inline_str_e_envelope(self):

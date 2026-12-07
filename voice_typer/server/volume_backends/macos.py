@@ -12,12 +12,12 @@ from voice_typer.server.volume_backend_base import (
     MicVolumeBackend,
     VolumeBackend,
     VolumeState,
+    record_backend_outcome,
 )
 
 log = logging.getLogger(__name__)
 
 # number of consecutive backend failures before a WARNING is
-_BACKEND_ERROR_WARN_THRESHOLD = 3
 
 
 def _try_import_coreaudio() -> SimpleNamespace:
@@ -125,21 +125,6 @@ class MacVolumeBackend(VolumeBackend):
         return True  # osascript is always available on macOS
 
     # See ``WinVolumeBackend._record_error`` / ``_record_success`` for
-
-    def _record_error(self, context: str, exc: BaseException) -> None:
-        self._consecutive_errors += 1
-        if self._consecutive_errors % _BACKEND_ERROR_WARN_THRESHOLD == 0:
-            log.warning(
-                "[VOLUME-MAC] %s failed %d times in a row (last error: %s) "
-                "— safe-default returned, duck state preserved",
-                context,
-                self._consecutive_errors,
-                exc,
-            )
-
-    def _record_success(self) -> None:
-        if self._consecutive_errors:
-            self._consecutive_errors = 0
 
     def get_state(self) -> VolumeState | None:
         if self._use_coreaudio:
@@ -430,18 +415,20 @@ class MacVolumeBackend(VolumeBackend):
             if result.returncode != 0:
                 log.debug("[VOLUME-MAC] osascript error: %s", result.stderr.strip())
                 # track non-zero exit as an error (osascript ran
-                self._record_error(
+                record_backend_outcome(
+                    self,
+                    "VOLUME-MAC",
                     "_osascript_run",
                     RuntimeError(f"osascript exit {result.returncode}: {result.stderr.strip()}"),
                 )
                 return None
             # success, reset the counter.
-            self._record_success()
+            record_backend_outcome(self, "VOLUME-MAC", "", None)
             return result.stdout.strip()
         except Exception as exc:
             log.debug("[VOLUME-MAC] osascript failed: %s", exc)
             # surface a WARNING after N consecutive failures so a
-            self._record_error("_osascript_run", exc)
+            record_backend_outcome(self, "VOLUME-MAC", "_osascript_run", exc)
             return None
 
     def _osascript_get_state(self) -> VolumeState | None:
@@ -458,13 +445,13 @@ class MacVolumeBackend(VolumeBackend):
                 vol_str,
             )
             # parsing failure is a distinct error from a
-            self._record_error("_osascript_get_state", exc)
+            record_backend_outcome(self, "VOLUME-MAC", "_osascript_get_state", exc)
             return None
         mute_str = self._osascript_run("output muted of (get volume settings)")
         muted = mute_str is not None and mute_str.lower() == "true"
         # only reset the counter if BOTH queries succeeded.  If
         if mute_str is not None:
-            self._record_success()
+            record_backend_outcome(self, "VOLUME-MAC", "", None)
         return VolumeState(linear=max(0.0, min(1.0, vol)), muted=muted)
 
     def _osascript_set(self, level: float, muted: bool | None) -> bool:

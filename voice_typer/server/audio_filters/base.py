@@ -82,6 +82,121 @@ class AudioFilter(ABC):
         """Human-readable reason for degradation, or empty string."""
         return ""
 
+    def _check_sample_rate(self, sample_rate: int) -> None:
+        """Debug-only guard: coefficients were designed at ``self._sample_rate``."""
+        assert sample_rate == self._sample_rate, (
+            f"{type(self).__name__} built at {self._sample_rate} Hz, called with {sample_rate} Hz"
+        )
+
+
+class EnvelopeDbGainFilter(AudioFilter):
+    """Shared envelope-follower dB-gain core behind Compressor and Limiter.
+
+    The limiter is exactly this core with a brick-wall slope (1.0) and
+    unity output gain; the compressor is the same core with a ratio
+    slope and a makeup gain.
+    """
+
+    def __init__(
+        self,
+        *,
+        threshold_db: float,
+        slope: float,
+        attack_ms: float,
+        release_ms: float,
+        output_gain_db: float,
+        sample_rate: int,
+    ) -> None:
+        self._threshold_db = float(threshold_db)
+        self._slope = float(slope)
+        self._output_gain = db_to_mul(output_gain_db)
+        self._sample_rate = int(sample_rate)
+        self._attack_coeff = one_pole_coeff(self._sample_rate, attack_ms / 1000.0)
+        self._release_coeff = one_pole_coeff(self._sample_rate, release_ms / 1000.0)
+        self._envelope: float = 0.0
+        self._attack_b = np.array([1.0 - self._attack_coeff], dtype=np.float64)
+        self._attack_a = np.array([1.0, -self._attack_coeff], dtype=np.float64)
+        self._release_b = np.array([1.0 - self._release_coeff], dtype=np.float64)
+        self._release_a = np.array([1.0, -self._release_coeff], dtype=np.float64)
+        self._zi_buf = np.zeros(1, dtype=np.float64)
+        self._env_db_buf: np.ndarray | None = None
+        self._gain_buf: np.ndarray | None = None
+        self._output_f64_buf: np.ndarray | None = None
+        self._output_f32_buf: np.ndarray | None = None
+
+    def process(self, audio: np.ndarray, sample_rate: int) -> np.ndarray | None:
+        self._check_sample_rate(sample_rate)
+        if audio.size == 0:
+            return audio
+
+        original_shape = audio.shape
+        samples = np.ravel(audio).astype(np.float32, copy=False)
+        n = len(samples)
+        if n == 0:
+            return audio
+
+        abs_x = np.abs(samples).astype(np.float64)
+
+        # Envelope follower via two parallel one-pole IIR filters.
+        self._zi_buf[0] = self._envelope
+        attack_env, _ = _get_lfilter()(
+            self._attack_b,
+            self._attack_a,
+            abs_x,
+            zi=self._zi_buf,
+        )
+        self._zi_buf[0] = self._envelope
+        release_env, _ = _get_lfilter()(
+            self._release_b,
+            self._release_a,
+            abs_x,
+            zi=self._zi_buf,
+        )
+        env = np.maximum(attack_env, release_env, out=attack_env)
+
+        # dB-domain gain (vectorized). env_db = 20*log10(env) where env>1e-10
+        above_floor = env > 1e-10
+        if self._env_db_buf is None or self._env_db_buf.shape[0] < n:
+            cap = max(n, 1024)
+            self._env_db_buf = np.empty(cap, dtype=np.float64)
+        env_db = self._env_db_buf[:n]
+        np.copyto(env_db, env, where=above_floor)
+        env_db[~above_floor] = 1.0
+        np.log10(env_db, out=env_db)
+        env_db *= 20.0
+        # gain_db = slope * (threshold_db - env_db) in-place.
+        env_db *= -self._slope
+        env_db += self._slope * self._threshold_db
+        np.minimum(env_db, 0.0, out=env_db)
+        gain_db = env_db
+        if self._gain_buf is None or self._gain_buf.shape[0] < n:
+            cap = max(n, 1024)
+            self._gain_buf = np.empty(cap, dtype=np.float64)
+            self._output_f64_buf = np.empty(cap, dtype=np.float64)
+            self._output_f32_buf = np.empty(cap, dtype=np.float32)
+        gain = self._gain_buf[:n]
+        np.divide(gain_db, 20.0, out=gain)
+        np.power(10.0, gain, out=gain)
+        gain *= self._output_gain
+        np.copyto(gain, self._output_gain, where=~above_floor)
+
+        assert self._output_f64_buf is not None
+        assert self._output_f32_buf is not None
+        output_f64 = self._output_f64_buf[:n]
+        np.multiply(samples, gain, out=output_f64, casting="same_kind")
+        output = self._output_f32_buf[:n]
+        np.copyto(output, output_f64, casting="same_kind")
+        self._envelope = float(env[-1])
+        return output.reshape(original_shape)
+
+    def reset(self) -> None:
+        self._envelope = 0.0
+        if self._env_db_buf is not None:
+            self._env_db_buf.fill(0)
+        for buf in (self._gain_buf, self._output_f64_buf, self._output_f32_buf):
+            if buf is not None:
+                buf.fill(0)
+
 
 class FilterChain:
     """Ordered list of :class:`AudioFilter` instances."""
@@ -183,8 +298,6 @@ _lfilter = None
 _lfilter_import_error: Exception | None = None
 _sosfilt = None
 _sosfilt_import_error: Exception | None = None
-_sosfilt_zi = None
-_sosfilt_zi_import_error: Exception | None = None
 
 
 def _get_sosfilt():
@@ -202,23 +315,6 @@ def _get_sosfilt():
         _sosfilt_import_error = exc
         raise
     return _sosfilt
-
-
-def _get_sosfilt_zi():
-    """Return scipy.signal.sosfilt_zi, importing it lazily on first call."""
-    global _sosfilt_zi, _sosfilt_zi_import_error
-    if _sosfilt_zi is not None:
-        return _sosfilt_zi
-    if _sosfilt_zi_import_error is not None:
-        raise _sosfilt_zi_import_error
-    try:
-        from scipy.signal import sosfilt_zi as _szi
-
-        _sosfilt_zi = _szi
-    except ImportError as exc:
-        _sosfilt_zi_import_error = exc
-        raise
-    return _sosfilt_zi
 
 
 def _get_lfilter():

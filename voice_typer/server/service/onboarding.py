@@ -45,17 +45,6 @@ class OnboardingMixin(ServiceMixinBase):
             log.exception("[SERVICE] onboarding_check_permissions failed: %s", exc)
             return {"platform": "unknown", "state": "unknown", "needed": False, "instructions": None}
 
-    def onboarding_get_step(self) -> dict:
-        """Get current onboarding step info."""
-        ctrl = getattr(self, "_onboarding", None)
-        if ctrl is None:
-            return {"error": "Onboarding not started"}
-        return {
-            "step": ctrl.current_step,
-            "total_steps": ctrl.total_steps,
-            "step_name": ctrl.step_name,
-        }
-
     def onboarding_next_step(self) -> dict:
         """Advance to next onboarding step."""
         ctrl = getattr(self, "_onboarding", None)
