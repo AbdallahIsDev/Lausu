@@ -236,6 +236,98 @@ describe("InfoTooltip, contextLabel disambiguation (BG-R13)", () => {
 		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
 	});
 
+	it("mouse-out closes the tooltip even when the click focused the trigger", async () => {
+		render(
+			withProvider(<InfoTooltip text="Pin help" contextLabel="Pin field" />),
+		);
+		const trigger = screen.getByRole("button", {
+			name: "More info about Pin field",
+		});
+		fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+		await screen.findByRole("tooltip");
+
+		// Real browser order for a mouse click: pointerdown, then the
+		// press focuses the button, then click.
+		fireEvent.pointerDown(trigger, { pointerType: "mouse" });
+		trigger.focus();
+		fireEvent.click(trigger);
+		expect(screen.getByRole("tooltip")).toBeInTheDocument();
+		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+
+		fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
+		);
+	});
+
+	it("re-hovering after a click-focused mouse-out reopens the tooltip", async () => {
+		render(
+			withProvider(
+				<InfoTooltip text="Rehover help" contextLabel="Rehover field" />,
+			),
+		);
+		const trigger = screen.getByRole("button", {
+			name: "More info about Rehover field",
+		});
+		fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+		await screen.findByRole("tooltip");
+
+		fireEvent.pointerDown(trigger, { pointerType: "mouse" });
+		trigger.focus();
+		fireEvent.click(trigger);
+		fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
+		);
+
+		fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeTruthy(),
+		);
+	});
+
+	it("keyboard focus without a pointer press stays open on click and closes on blur", async () => {
+		render(
+			withProvider(<InfoTooltip text="Keys help" contextLabel="Keys field" />),
+		);
+		const trigger = screen.getByRole("button", {
+			name: "More info about Keys field",
+		});
+		trigger.focus();
+		await screen.findByRole("tooltip");
+
+		// Enter/Space activation: a click with no preceding pointerdown.
+		fireEvent.click(trigger);
+		expect(screen.getByRole("tooltip")).toBeInTheDocument();
+		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+
+		trigger.blur();
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
+		);
+	});
+
+	it("Escape closes a click-focused tooltip", async () => {
+		render(
+			withProvider(<InfoTooltip text="Esc help" contextLabel="Esc field" />),
+		);
+		const trigger = screen.getByRole("button", {
+			name: "More info about Esc field",
+		});
+		fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+		await screen.findByRole("tooltip");
+
+		fireEvent.pointerDown(trigger, { pointerType: "mouse" });
+		trigger.focus();
+		fireEvent.click(trigger);
+		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
+
+		fireEvent.keyDown(document, { key: "Escape" });
+		await waitFor(() =>
+			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
+		);
+	});
+
 	it("ZU-32: does NOT mount its own <TooltipProvider data-slot='tooltip-provider'> (per-caller provider removed)", () => {
 		// The per-caller provider defeated skipDelayDuration across
 		//multiple InfoTooltip callers on the same page. After ,
