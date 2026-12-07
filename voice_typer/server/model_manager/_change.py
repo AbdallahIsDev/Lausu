@@ -62,6 +62,9 @@ class ChangeMixin(ChangeEventsMixin):
     _pending_backend_change: str | None
     _model_change_thread: threading.Thread | None
     _backend_change_thread: threading.Thread | None
+    _pending_apply_thread: threading.Thread | None
+    _pending_apply_lock: threading.Lock
+    _applying_pending_change: bool
 
     if TYPE_CHECKING:
         # Methods provided by the sibling mixins at runtime
@@ -229,7 +232,12 @@ class ChangeMixin(ChangeEventsMixin):
         if not self._app.config.save():
             log.warning("[MODEL] config.save() returned False, model change may not persist")
 
-        if self._app.recorder.recording or not self._app._busy_event.is_set():
+        # A pending-apply worker is the sanctioned end-of-cycle applier:
+        # it must not re-defer onto itself when the next recording has
+        # already opened the mic (decode pinning + ready-wait cover it).
+        if not getattr(self, "_applying_pending_change", False) and (
+            self._app.recorder.recording or not self._app._busy_event.is_set()
+        ):
             log.info(
                 "[CONFIG] Model changed to %s (%s); applying after active work",
                 _friendly_model_label(model_size, new_backend),
@@ -510,7 +518,7 @@ class ChangeMixin(ChangeEventsMixin):
                     )
                     rec_now = False
                     busy_now = False
-                if rec_now or busy_now:
+                if (rec_now or busy_now) and not getattr(self, "_applying_pending_change", False):
                     log.info(
                         "[CONFIG] Backend change to %s deferred (recording=%s, "
                         "busy=%s at lock-acquire time); applying after active work",
@@ -606,3 +614,53 @@ class ChangeMixin(ChangeEventsMixin):
             self._set_active_backend_blocking(pending_backend)
             applied = True
         return applied
+
+    def apply_pending_model_change_async(self) -> bool:
+        """Kick the deferred apply on a daemon worker; never blocks the caller.
+
+        Single-flight: a second kick while the worker runs is a no-op.
+        Returns False when nothing is pending.
+        """
+        lock = getattr(self, "_pending_apply_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._pending_apply_lock = lock
+        with lock:
+            thread = getattr(self, "_pending_apply_thread", None)
+            if thread is not None and thread.is_alive():
+                # The worker clears the pending fields when it starts,
+                # so liveness is checked before the pending peek.
+                return True
+            pending = getattr(self, "_pending_model_change", None)
+            pending_backend = getattr(self, "_pending_backend_change", None)
+            if pending is None and pending_backend is None:
+                return False
+            thread = threading.Thread(
+                target=self._apply_pending_model_change_worker,
+                name="PendingModelChange",
+                daemon=True,
+            )
+            self._pending_apply_thread = thread
+            thread.start()
+        try:
+            self._app._thread_registry.register(
+                name="PendingModelChange",
+                thread=thread,
+                stop_event=None,
+                join_timeout=3.0,
+            )
+        except Exception:
+            log.debug("[MODEL] Failed to register PendingModelChange thread", exc_info=True)
+        return True
+
+    def _apply_pending_model_change_worker(self) -> None:
+        # The defer re-checks in the blocking variants must not bounce
+        # this apply back to pending when the next recording is already
+        # open; cycle pinning + the decode ready-wait cover that window.
+        self._applying_pending_change = True
+        try:
+            self.apply_pending_model_change()
+        except Exception:
+            log.exception("[MODEL] Failed to apply pending model change; continuing")
+        finally:
+            self._applying_pending_change = False

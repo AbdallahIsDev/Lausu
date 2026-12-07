@@ -481,6 +481,16 @@ class LoadingMixin:
                 return engine
             return None
 
+        pending_apply = getattr(self, "_pending_apply_thread", None)
+        if pending_apply is not None and pending_apply.is_alive() and pending_apply is not threading.current_thread():
+            log.info("[MODEL] pending model apply in flight, transcribe path joining it")
+            pending_apply.join(timeout=MODEL_BACKGROUND_LOAD_JOIN_SECONDS)
+            engine = self.active_transcriber()
+            if engine is not None and getattr(engine, "is_loaded", False):
+                log.info("[MODEL] model became ready while waiting; transcription resumes")
+                return engine
+            return None
+
         if not self._lazy_init_lock.acquire(timeout=timeout):
             log.warning(
                 "[MODEL] gave up after %.0fs waiting for the model to finish loading",
@@ -530,6 +540,13 @@ class LoadingMixin:
             self.cancel_idle_unload_timer()
             bg_loader.join(timeout=MODEL_BACKGROUND_LOAD_JOIN_SECONDS)
             return self.active_transcriber()
+        pending_apply = getattr(self, "_pending_apply_thread", None)
+        if pending_apply is not None and pending_apply.is_alive() and pending_apply is not threading.current_thread():
+            # A deferred switch is applying on its own worker: join it
+            # instead of racing a second load of the same backend.
+            log.info("[MODEL] pending model apply in flight, joining it instead of duplicate sync load")
+            self.cancel_idle_unload_timer()
+            pending_apply.join(timeout=MODEL_BACKGROUND_LOAD_JOIN_SECONDS)
         # cancel any pending idle-unload timer, the user is
         self.cancel_idle_unload_timer()
         # race-safe lazy init. The ``backend = config.asr_backend`` read

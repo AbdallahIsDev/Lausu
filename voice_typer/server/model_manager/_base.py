@@ -61,6 +61,9 @@ class ModelManagerCore:
         self._pending_model_change: str | None = None
         # sibling to ``_pending_model_change``: captures a
         self._pending_backend_change: str | None = None
+        self._pending_apply_thread: threading.Thread | None = None
+        self._pending_apply_lock = threading.Lock()
+        self._applying_pending_change: bool = False
 
         # PERF-015: LRU tracking for loaded models.
         self._model_access_times: dict[str, float] = {}

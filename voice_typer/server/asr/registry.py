@@ -111,6 +111,13 @@ class RegistryCore:
             # lookup stays total without a KeyError risk.
             return self._backends.get(name or "")
 
+    def name_for_engine(self, engine: AsrBackend | None) -> str | None:
+        """Registered name for an engine object, or None when unregistered."""
+        if engine is None:
+            return None
+        with self._lock:
+            return next((name for name, backend in self._backends.items() if backend is engine), None)
+
     @property
     def active_name(self) -> str:
         """Return the name of the active backend."""
