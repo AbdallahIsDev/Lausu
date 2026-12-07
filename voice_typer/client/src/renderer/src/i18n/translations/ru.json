@@ -2136,6 +2136,10 @@
 			"no_model_selected": "Модель не выбрана.\nПерейдите на страницу моделей, чтобы выбрать модель.",
 			"load_failed_critical": "Не удалось загрузить речевую модель.\nПриложение продолжит работу. Нажмите {hotkey}, чтобы повторить загрузку."
 		},
+		"internal_plugin": {
+			"selection_deferred": "Движок диктовки изменится после текущей записи.",
+			"recording_cancelled": "Текущая запись отменена, поскольку движок диктовки изменился."
+		},
 		"settings_controller": {
 			"autostart_toggle_failed_title": "{appName}",
 			"autostart_toggle_failed_body": "Не удалось изменить настройку автозапуска.\n{error}",

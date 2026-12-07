@@ -16,9 +16,11 @@ log = logging.getLogger(__name__)
 
 class DeleteImportMixin:
     if TYPE_CHECKING:
-        # Method provided by StatusMixin at runtime in the assembled
+        # Methods provided by StatusMixin at runtime in the assembled
         # ModelMixin (mixin.py).
         def _compute_model_status(self) -> dict[str, object]: ...
+
+        def _invalidate_model_status_cache(self) -> None: ...
 
     def _invalidate_tray_model_cache(self, context: str) -> None:
         """Best-effort tray-submenu cache invalidation shared by delete/import."""
@@ -85,6 +87,15 @@ class DeleteImportMixin:
                 "reason": "not_downloaded",
                 "message": _t("notify.model.delete.not_downloaded", model=model_name),
             }
+
+        # IN-USE GUARD: a deferred flip leaves config naming the NEW model
+        # while the OLD engine is still loaded and serving the in-flight
+        # dictation. Deleting that old model by plain rmtree would hit the
+        # mmap lock (or silently unlink under a live engine); deleting the
+        # pending target would break the deferred load still owed.
+        refusal = self._delete_in_use_refusal(model_name, meta.backend, current_model)
+        if refusal is not None:
+            return refusal
 
         # ACTIVE-DELETE: the configured model CAN be deleted. Unload the
         if is_active:
@@ -242,10 +253,8 @@ class DeleteImportMixin:
                 )
         return updates, replacement
 
-    def _delete_active_model(self, model_name: str, repo_id: str, model_dir, current_backend: str) -> dict[str, object]:
-        """Delete the CONFIGURED model (ACTIVE-DELETE)."""
-        import shutil
-
+    def _dictation_in_flight(self) -> bool:
+        """Recorder live, or the app busy event clear (dictation running)."""
         recorder = getattr(self._app, "recorder", None)
         busy_event = getattr(self._app, "_busy_event", None)
         in_flight = getattr(recorder, "recording", False) is True
@@ -254,7 +263,76 @@ class DeleteImportMixin:
                 in_flight = not bool(busy_event.is_set())
             except Exception:
                 in_flight = False
-        if in_flight:
+        return in_flight
+
+    @staticmethod
+    def _backend_family_matches(left: str, right: str) -> bool:
+        if left == right:
+            return True
+        family = ("whisper", "distil-whisper")
+        return left in family and right in family
+
+    def _delete_in_use_refusal(
+        self, model_name: str, target_backend: str, current_model: str
+    ) -> dict[str, object] | None:
+        """Refuse deleting a model still in use after a deferred flip.
+
+        Standalone checks (no serving-engine capture needed): the pending
+        change target itself, a loaded registry backend for the target's
+        backend family, or the registry-active backend — each while a
+        dictation (or the deferred flip it caused) is engaged. Strict
+        type reads keep mock-shaped models/registries from matching.
+        """
+        models = getattr(self._app, "models", None)
+        if models is None:
+            return None
+        pending_model = getattr(models, "_pending_model_change", None)
+        pending_model = pending_model if isinstance(pending_model, str) and pending_model else None
+        pending_backend = getattr(models, "_pending_backend_change", None)
+        pending_backend = pending_backend if isinstance(pending_backend, str) and pending_backend else None
+
+        def _refuse() -> dict[str, object]:
+            log.info(
+                "[SERVICE] delete_model: refusing delete of '%s' while dictation is in flight",
+                model_name,
+            )
+            return {
+                "success": False,
+                "reason": "dictation_in_flight",
+                "message": _t("notify.model.delete.active_refused_recording"),
+            }
+
+        if pending_model is not None and pending_model == model_name:
+            return _refuse()
+        if pending_backend is not None and pending_backend == target_backend and model_name == current_model:
+            return _refuse()
+        if not self._dictation_in_flight() and pending_model is None and pending_backend is None:
+            return None
+
+        registry = getattr(models, "_registry", None) or getattr(models, "registry", None)
+        if registry is None:
+            return None
+        names = getattr(registry, "available_backends", None)
+        if callable(names):
+            names = names()
+        if isinstance(names, (list, tuple, set)):
+            get_backend = getattr(registry, "get", None)
+            for name in names:
+                if not isinstance(name, str) or not self._backend_family_matches(name, target_backend):
+                    continue
+                backend = get_backend(name) if callable(get_backend) else None
+                if backend is not None and getattr(backend, "is_loaded", False) is True:
+                    return _refuse()
+        active_name = getattr(registry, "active_name", None)
+        if isinstance(active_name, str) and active_name and self._backend_family_matches(active_name, target_backend):
+            return _refuse()
+        return None
+
+    def _delete_active_model(self, model_name: str, repo_id: str, model_dir, current_backend: str) -> dict[str, object]:
+        """Delete the CONFIGURED model (ACTIVE-DELETE)."""
+        import shutil
+
+        if self._dictation_in_flight():
             log.info(
                 "[SERVICE] delete_model: refusing active delete of '%s' while dictation is in flight",
                 model_name,
