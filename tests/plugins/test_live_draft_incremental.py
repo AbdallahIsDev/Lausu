@@ -467,11 +467,11 @@ def test_plugin_delivery_uses_the_real_stop_step(monkeypatch: pytest.MonkeyPatch
 
     calls: list[str] = []
 
-    def fake_translate(self: Any, text: str) -> str:
+    def fake_translate(_app: Any, text: str) -> str:
         calls.append(text)
         return "T:" + text
 
-    monkeypatch.setattr(delivery_mod._PluginTranslationStep, "_translate", fake_translate)
+    monkeypatch.setattr(delivery_mod, "translate_for_dictation_step", fake_translate)
     monkeypatch.setattr(event_bus, "publish", lambda *_a, **_k: None)
 
     class Clipboard:
@@ -507,6 +507,320 @@ def test_plugin_delivery_uses_the_real_stop_step(monkeypatch: pytest.MonkeyPatch
     assert calls == ["source"]
     assert counts.translated is True
     assert app._last_transcription == "T:source"
+
+
+class _Clipboard:
+    _clipboard_seq = 1
+
+    def __init__(self) -> None:
+        self.copies: list[str] = []
+
+    def copy(self, text: str) -> str:
+        self.copies.append(text)
+        return text
+
+    def paste(self, **_kw: Any) -> None:
+        return None
+
+
+class _History:
+    def __init__(self) -> None:
+        self.rows: list[str] = []
+
+    def add_transcription(self, text: str, **_kw: Any) -> int:
+        self.rows.append(text)
+        return 1
+
+
+def _delivery_app(enabled: bool) -> Any:
+    config = _config_for_stop(enabled)
+    config.auto_capitalize = True
+    config.device = ""
+    return SimpleNamespace(
+        config=config,
+        clipboard=_Clipboard(),
+        history_db=_History(),
+        tray=SimpleNamespace(notify=lambda *_a: None),
+    )
+
+
+def _delivery_log(messages: list[str]) -> Any:
+    return SimpleNamespace(
+        debug=lambda *_a, **_k: None,
+        info=lambda *_a, **_k: None,
+        warning=lambda *_a, **_k: None,
+        error=lambda *_a, **_k: None,
+        exception=lambda fmt, *_a, **_k: messages.append(fmt % _a if _a else fmt),
+    )
+
+
+def test_plugin_off_delivery_matches_legacy_success_and_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With incremental OFF, real deliver_transcription equals the old path."""
+    from tools.internal_plugins._common import delivery as delivery_mod
+    from voice_typer.server import event_bus
+    from voice_typer.server.translation import service as svc
+
+    published: list[Any] = []
+    monkeypatch.setattr(event_bus, "publish", lambda payload: published.append(payload))
+
+    def legacy(app: Any, text: str) -> str:
+        config = app.config
+        if config is None or not bool(getattr(config, "translation_enabled", False)):
+            return text
+        return svc.translate_text(
+            text,
+            config,
+            str(getattr(config, "translation_target_language", "") or ""),
+            str(getattr(config, "language", "") or ""),
+            app=app,
+        )
+
+    def run_once(translate: Any, use_legacy: bool) -> tuple[Any, list[str], list[str], list[str]]:
+        app = _delivery_app(False)
+        messages: list[str] = []
+        with monkeypatch.context() as patch:
+            patch.setattr(svc, "translate_text", translate)
+            patch.setattr(
+                delivery_mod,
+                "translate_for_dictation_step",
+                legacy if use_legacy else delivery_mod.translate_for_dictation_step,
+            )
+            counts = delivery_mod.deliver_transcription(
+                app, "source", 1.0, "plugin", _delivery_log(messages)
+            )
+        return counts, app.clipboard.copies, app.history_db.rows, messages
+
+    def success(_text: str, *_a: Any, **_k: Any) -> str:
+        return "TRANS"
+
+    legacy_ok = run_once(success, True)
+    current_ok = run_once(success, False)
+    assert legacy_ok == current_ok
+    assert current_ok[2] == ["TRANS"] and current_ok[0].translated is True
+
+    def fail(_text: str, *_a: Any, **_k: Any) -> str:
+        raise RuntimeError("model down")
+
+    legacy_bad = run_once(fail, True)
+    current_bad = run_once(fail, False)
+    assert legacy_bad == current_bad
+    assert current_bad[2] == ["source"] and current_bad[0].translated is False
+    assert "translation failed" in current_bad[3][0]
+
+
+def _bare_plugin_session(plugin: Any, monkeypatch: pytest.MonkeyPatch, app: Any) -> Any:
+    log = SimpleNamespace(
+        debug=lambda *_a, **_k: None,
+        info=lambda *_a, **_k: None,
+        warning=lambda *_a, **_k: None,
+        error=lambda *_a, **_k: None,
+        exception=lambda *_a, **_k: None,
+    )
+    session = plugin.PluginSession(app, log=log)
+    monkeypatch.setattr(session, "_ensure_daemon", lambda: True)
+    monkeypatch.setattr(session, "_ensure_browser", lambda *_a, **_k: True)
+    monkeypatch.setattr(session, "_status", lambda: ready_snapshot(state="recording", browser="connected"))
+    monkeypatch.setattr(session, "_session_events", lambda *, start: None)
+    monkeypatch.setattr(session, "_duck", lambda: None)
+    monkeypatch.setattr(session, "_restore_volume", lambda: None)
+    monkeypatch.setattr(session, "_critical_notify", lambda *_a: None)
+    monkeypatch.setattr(session, "_notify", lambda *_a: None)
+    monkeypatch.setattr(session, "_watch_platform", lambda: None)
+    monkeypatch.setattr(session, "_deliver", lambda *_a, **_k: None)
+    monkeypatch.setattr(plugin, "LevelMeter", lambda _app: SimpleNamespace(start=lambda: None, stop=lambda: None))
+    return session
+
+
+class _FakeEngine:
+    def __init__(self) -> None:
+        self.cancels = 0
+        self.summaries = 0
+
+    def cancel(self) -> None:
+        self.cancels += 1
+
+    def log_summary(self) -> None:
+        self.summaries += 1
+
+
+def test_plugin_cancel_abandons_engine_and_next_cycle_is_fresh(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from voice_typer.server.translation import incremental_session as sess
+
+    app = _delivery_app(True)
+    session = _bare_plugin_session(plugin, monkeypatch, app)
+    first = _FakeEngine()
+    setattr(app, sess.ENGINE_ATTR, first)
+    with session._lock:
+        session._active = True
+    assert session.cancel() is True
+    assert (first.cancels, first.summaries) == (1, 1)
+    assert getattr(app, sess.ENGINE_ATTR, None) is None
+
+    second = _FakeEngine()
+    setattr(app, sess.ENGINE_ATTR, second)
+    session.cancel()
+    assert (second.cancels, second.summaries) == (1, 1)
+    assert first.cancels == 1
+
+
+def test_plugin_no_transcript_and_browser_loss_abandon_engine(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from voice_typer.server.translation import incremental_session as sess
+
+    for path in ("finish", "browser_lost"):
+        app = _delivery_app(True)
+        session = _bare_plugin_session(plugin, monkeypatch, app)
+        engine = _FakeEngine()
+        setattr(app, sess.ENGINE_ATTR, engine)
+        monkeypatch.setattr(session, "_read_draft", lambda *_a, **_k: "")
+        monkeypatch.setattr(session, "_emit_snapshot_summary", lambda: None)
+        with session._lock:
+            session._active = True
+        if path == "finish":
+            session._finish({"text": ""}, cycle=1, captured=0.0, elapsed=0.0)
+        else:
+            session._recover_lost_cycle(trigger="page")
+        assert (engine.cancels, engine.summaries) == (1, 1), path
+        assert getattr(app, sess.ENGINE_ATTR, None) is None, path
+
+
+def test_plugin_stop_failure_and_start_failure_abandon_engine(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from voice_typer.server.translation import incremental_session as sess
+
+    app = _delivery_app(True)
+    session = _bare_plugin_session(plugin, monkeypatch, app)
+    engine = _FakeEngine()
+    setattr(app, sess.ENGINE_ATTR, engine)
+
+    def posts(path: str, timeout: float | None = None) -> dict:
+        if path == "/draft-snapshot":
+            return {"text": ""}
+        raise RuntimeError("stop bridge down")
+
+    monkeypatch.setattr(session, "_post", posts)
+    monkeypatch.setattr(session, "_read_draft", lambda *_a, **_k: "")
+    monkeypatch.setattr(session, "_emit_snapshot_summary", lambda: None)
+    with session._lock:
+        session._active = True
+    session.stop()
+    assert (engine.cancels, engine.summaries) == (1, 1)
+
+    failed_app = _delivery_app(True)
+    failed_session = _bare_plugin_session(plugin, monkeypatch, failed_app)
+    failed_engine = _FakeEngine()
+
+    def attach_and_fail() -> None:
+        setattr(failed_app, sess.ENGINE_ATTR, failed_engine)
+        raise RuntimeError("meter failed")
+
+    monkeypatch.setattr(failed_session, "_start", attach_and_fail)
+    with pytest.raises(RuntimeError, match="meter failed"):
+        failed_session.start()
+    assert (failed_engine.cancels, failed_engine.summaries) == (1, 1)
+    assert getattr(failed_app, sess.ENGINE_ATTR, None) is None
+
+
+def test_second_plugin_start_does_not_create_second_engine(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from voice_typer.server.translation import incremental_session as sess
+
+    app = _delivery_app(True)
+    session = _bare_plugin_session(plugin, monkeypatch, app)
+    calls: list[int] = []
+    engine = _FakeEngine()
+
+    def fake_start(_app: Any) -> Any:
+        calls.append(1)
+        setattr(app, sess.ENGINE_ATTR, engine)
+        return engine
+
+    monkeypatch.setattr(sess, "start_for_dictation", fake_start)
+    monkeypatch.setattr(session, "_post", lambda *_a, **_k: {})
+    with dictation_origin.user_action("hotkey"):
+        session.start()
+        session.start()
+    assert calls == [1]
+    assert getattr(app, sess.ENGINE_ATTR, None) is engine
+
+
+def test_plugin_full_chain_on_and_off(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Real session, real poll, real stop, real delivery, real stop step."""
+    from tools.internal_plugins._common import delivery as delivery_mod
+    from voice_typer.server import event_bus
+    from voice_typer.server.translation import incremental_session as sess
+
+    for enabled in (True, False):
+        http_calls: list[str] = []
+        _patch_translation_at_http_boundary(monkeypatch, http_calls)
+        config = _config_for_stop(enabled)
+        config.auto_capitalize = True
+        config.device = ""
+        app = SimpleNamespace(
+            config=config,
+            clipboard=_Clipboard(),
+            history_db=_History(),
+            tray=SimpleNamespace(notify=lambda *_a: None),
+        )
+        session, _delivered, _messages, _ = _session(
+            plugin,
+            monkeypatch,
+            [0.0],
+            posts=lambda path, timeout=None: (
+                {"text": LONG_DRAFT} if path == "/draft-snapshot"
+                else {"text": LONG_STOP, "duration_s": 1.0} if path == "/stop"
+                else {}
+            ),
+            engine=None,
+            app=app,
+            config=config,
+        )
+        monkeypatch.setattr(plugin.session, "_capture_target_snapshot", lambda: None)
+        monkeypatch.setattr(event_bus, "publish", lambda *_a, **_k: None)
+
+        def real_deliver(
+            text: str, duration: float, _app: Any = app, **kwargs: Any
+        ) -> Any:
+            return delivery_mod.deliver_transcription(
+                _app, text, duration, "plugin", _delivery_log([]), **kwargs
+            )
+
+        monkeypatch.setattr(session, "_deliver", real_deliver)
+        with caplog.at_level(logging.INFO, logger="voice_typer.server.translation.incremental"):
+            with dictation_origin.user_action("hotkey"):
+                session.start()
+            engine = getattr(app, sess.ENGINE_ATTR, None)
+            session._poll_live_text()
+            session._poll_live_text()
+            for _ in range(100):
+                if http_calls:
+                    break
+                _REAL_SLEEP(0.01)
+            before_stop = len(http_calls)
+            session.stop()
+
+        assert app._last_transcription.startswith("T")
+        assert app.history_db.rows == [app._last_transcription]
+        assert getattr(app, sess.ENGINE_ATTR, None) is None
+        if enabled:
+            assert engine is not None
+            assert before_stop >= 1, "ON must issue a speculative request"
+            assert engine.counters().reused >= 1
+            assert "incremental enabled" in caplog.text
+            assert "incremental done" in caplog.text
+        else:
+            assert engine is None
+            assert before_stop == 0, "OFF must issue no speculative request"
+        caplog.clear()
 
 
 def test_failing_bridge_never_breaks_recording_or_stop(

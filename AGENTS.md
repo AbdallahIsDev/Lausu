@@ -1382,6 +1382,13 @@ Rationale: A plugin transcribes in the browser and never records or decodes loca
 Applies to: All agents, all modes, all sub-agents.
 ```
 
+```
+C-PLUGIN-5
+Rule: Do NOT leave a speculative translation engine attached to the app after a plugin dictation cycle that does not deliver; every cancel, failure, no-transcript, browser-loss and start-failure exit must abandon it exactly once and clear the handle before the next cycle.
+Rationale: A leaked engine keeps background requests and stale chunks alive, so the next dictation reuses text from a cycle the user never delivered (2026-12-07).
+Applies to: All agents, all modes, all sub-agents.
+```
+
 ---
 
 ## How to add / edit constraints

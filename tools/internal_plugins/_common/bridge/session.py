@@ -753,6 +753,9 @@ class PluginSession:
             self._pending_stop_snapshot = None
         try:
             self._start()
+        except Exception:
+            self._abandon_incremental("cancelled")
+            raise
         finally:
             with self._lock:
                 self._starting = False
@@ -1184,6 +1187,7 @@ class PluginSession:
         text = self._read_draft(timeout=3.0, purpose="recovery") or self._live_snapshot
         self._emit_snapshot_summary()
         if not text:
+            self._abandon_incremental("cancelled")
             self._log.warning(
                 "[PLUGIN] browser lost mid-dictation (cycle=#%d, trigger=%s, captured=%s); nothing was pasted",
                 self._cycle,
@@ -1279,6 +1283,15 @@ class PluginSession:
             with self._lock:
                 self._stopping = False
 
+    def _abandon_incremental(self, reason: str = "cancelled") -> None:
+        """Abandon a speculative engine on any exit that does not deliver."""
+        try:
+            from voice_typer.server.translation.incremental_session import cancel_for_dictation
+
+            cancel_for_dictation(self._app, reason)
+        except Exception:
+            self._log.debug("[PLUGIN] incremental abandon failed", exc_info=True)
+
     def _stop_meter(self) -> None:
         meter, self._meter = self._meter, None
         if meter is not None:
@@ -1339,6 +1352,7 @@ class PluginSession:
                 self._notify(
                     "No transcript arrived in time. Nothing was pasted; check the dictation window and try again."
                 )
+            self._abandon_incremental("cancelled")
             return
         t_deliver = time.monotonic()
         if target_snapshot is not None and _accepts_kwarg(self._deliver, "target_snapshot"):
@@ -1441,6 +1455,7 @@ class PluginSession:
                     self._stop_requested = False
                     self._restart_requested = False
                     self._log.info("[PLUGIN] start cancelled (ESC, cycle=#%d)", self._cycle)
+                self._abandon_incremental("cancelled")
                 return False
             self._active = False
             self._pending_stop_snapshot = None
@@ -1451,6 +1466,7 @@ class PluginSession:
             self._cycle,
             self._copy.duration(time.monotonic() - self._t0) if self._t0 else " 0.0s",
         )
+        self._abandon_incremental("cancelled")
         self._stop_meter()
         try:
             self._post("/cancel", timeout=30.0)

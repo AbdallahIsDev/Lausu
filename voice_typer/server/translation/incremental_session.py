@@ -223,11 +223,13 @@ def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
     if engine is None:
         log_inert_stop(app)
         return None
+    cancelled = False
     try:
         stale = _stale_reason(app, engine)
         if stale is not None:
             try:
                 engine.cancel()
+                cancelled = True
                 engine.log_summary()
             except Exception:
                 log.debug("[TRANSLATE] incremental stale-prefix drop failed", exc_info=True)
@@ -242,6 +244,11 @@ def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
         log.debug("[TRANSLATE] incremental finalize failed; normal path", exc_info=True)
         return None
     finally:
+        if not cancelled:
+            try:
+                engine.cancel()
+            except Exception:
+                log.debug("[TRANSLATE] incremental stop cleanup failed", exc_info=True)
         _clear(app)
 
 
@@ -262,13 +269,9 @@ def cancel_for_dictation(app: Any, reason: str = "cancelled") -> None:
 
 
 def _clear(app: Any) -> None:
-    try:
-        engine = getattr(app, ENGINE_ATTR, None)
-        if engine is not None:
-            engine.cancel()
-    finally:
-        setattr(app, ENGINE_ATTR, None)
-        setattr(app, _STATE_ATTR, None)
+    """Clear the handle; callers cancel the engine exactly once before this."""
+    setattr(app, ENGINE_ATTR, None)
+    setattr(app, _STATE_ATTR, None)
 
 
 __all__ = [

@@ -1354,16 +1354,26 @@ def _variants_p(
 _TEST_GLOSSARY = "\n".join(
     (
         "البلجن => plugin",
-        "البلاجن => plugin",
         "بلجن => plugin",
+        "الجريد => grid",
         "جريد => grid",
         "جريد اتنين في اتنين => 2-by-2 grid",
+        "الكاردز => cards",
         "كاردز => cards",
+        "البوتنز => buttons",
         "بوتنز => buttons",
-        "بوتن => button",
-        "كارد => card",
-        "تشيل الكاردز => remove the cards",
-        "تشيل => remove",
+        "المودال => modal",
+        "مودال => modal",
+        "البوپ أب => pop-up",
+        "التوجل => toggle",
+        "الهوتكي => hotkey",
+        "الكاش => cache",
+        "الإعداد => setting",
+        "الفرع => branch",
+        "الكوميت => commit",
+        "الشريط الجانبي => sidebar",
+        "التبويب => tab",
+        "القائمة المنسدلة => dropdown",
     )
 )
 
@@ -1483,6 +1493,107 @@ def _item3(
     return "\n".join(lines)
 
 
+def _item3_glossary(
+    config: Any,
+    service: Any,
+    items: list[tuple[str, Path]],
+    target: str,
+    *,
+    wpm: int,
+    snapshot_s: float,
+    stability_s: float,
+) -> str:
+    from voice_typer.server.translation.chunking import estimate_tokens
+
+    paths = dict(items)
+    if "3" not in paths:
+        return "ITEM3_MISSING"
+    original = paths["3"].read_text(encoding="utf-8-sig")
+    lines = [
+        f"GLOSSARY_TERMS count={len(_TEST_GLOSSARY.splitlines())} "
+        f"tokens={estimate_tokens(_TEST_GLOSSARY)}"
+    ]
+    previous_glossary = service.glossary
+    service.glossary = _TEST_GLOSSARY
+    try:
+        b_outputs: list[str] = []
+        for run in range(3):
+            answer, outcome = _b_run(config, original, target)
+            b_outputs.append(answer)
+            (_REPORT_ROOT / f"quality-13j-item3-glossary-B-run{run}.txt").write_text(
+                answer, encoding="utf-8"
+            )
+            verdicts = " ".join(f"{key}={value}" for key, value in _item3_counts(answer).items())
+            lines.append(f"B_GLOSSARY_RUN run={run} outcome={outcome} {verdicts}")
+        lines.append(_count_line("B_GLOSSARY_TOTAL", b_outputs))
+
+        variant = ProductionVariant("P2", 512, 0)
+        p2_outputs: list[str] = []
+        for run in range(3):
+            replay = _run_virtual(
+                config,
+                service,
+                original,
+                "3",
+                target,
+                variant,
+                b_outputs,
+                wpm=wpm,
+                snapshot_s=snapshot_s,
+                stability_s=stability_s,
+            )
+            p2_outputs.append(replay.text)
+            (_REPORT_ROOT / f"quality-13j-item3-glossary-P2-run{run}.txt").write_text(
+                replay.text, encoding="utf-8"
+            )
+            lines.append(
+                f"P2_GLOSSARY_RUN run={run} chunks={len(replay.sources)} "
+                f"tokens={','.join(str(value) for value in replay.chunk_tokens)} "
+                f"reused_tokens={replay.counters['pre_stop_tokens']} guard={replay.guard_hits} "
+                f"fallback={replay.counters['fallback']} fail_reason={replay.counters['fail_reason']} "
+                + " ".join(f"{k}={v}" for k, v in _item3_counts(replay.text).items())
+            )
+        lines.append(_count_line("P2_GLOSSARY_TOTAL", p2_outputs))
+    finally:
+        service.glossary = previous_glossary
+
+    (_REPORT_ROOT / "quality-13j-item3-glossary.txt").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+    return "\n".join(lines)
+
+
+def _glossary_holdout(config: Any, service: Any, target: str) -> str:
+    from voice_typer.server.translation.chunking import estimate_tokens
+
+    lines: list[str] = []
+    lines.append(f"GLOSSARY_TERMS count={len(_TEST_GLOSSARY.splitlines())} tokens={estimate_tokens(_TEST_GLOSSARY)}")
+    previous = service.glossary
+    try:
+        for path in sorted(_REPORT_ROOT.glob("heldout-*.txt")):
+            text = path.read_text(encoding="utf-8-sig")
+            name = path.stem.removeprefix("heldout-")
+            for label, glossary in (("base", ""), ("glossary", _TEST_GLOSSARY)):
+                service.glossary = glossary
+                times: list[float] = []
+                for run in range(3):
+                    started = time.perf_counter()
+                    answer, outcome = _b_run(config, text, target)
+                    times.append(time.perf_counter() - started)
+                    (_REPORT_ROOT / f"heldout-{name}-{label}-run{run}.txt").write_text(answer, encoding="utf-8")
+                    lines.append(
+                        f"HELDOUT text={name} mode={label} run={run} outcome={outcome} seconds={times[-1]:.3f}"
+                    )
+                lines.append(
+                    f"HELDOUT_SUMMARY text={name} mode={label} mean_seconds="
+                    f"{sum(times) / len(times):.3f}"
+                )
+    finally:
+        service.glossary = previous
+    (_REPORT_ROOT / "quality-13j-glossary-holdout.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quality-only", action="store_true", help="required dev-mode gate")
@@ -1498,6 +1609,8 @@ def main(argv: list[str] | None = None) -> int:
             "variants-p",
             "realtime-p",
             "item3",
+            "item3-glossary",
+            "glossary-holdout",
         ),
         required=True,
     )
@@ -1533,6 +1646,7 @@ def main(argv: list[str] | None = None) -> int:
             "variants-p",
             "realtime-p",
             "item3",
+            "item3-glossary",
         }
         config.translation_target_language = args.target
         config.language = "ar"
@@ -1575,6 +1689,10 @@ def main(argv: list[str] | None = None) -> int:
                 lines.append(_realtime_p(config, service, items, args.target, **common))
             elif args.mode == "item3":
                 lines.append(_item3(config, service, items, args.target, **common))
+            elif args.mode == "item3-glossary":
+                lines.append(_item3_glossary(config, service, items, args.target, **common))
+            elif args.mode == "glossary-holdout":
+                lines.append(_glossary_holdout(config, service, args.target))
             else:
                 lines.append(
                     _variants_p(
@@ -1599,7 +1717,15 @@ def main(argv: list[str] | None = None) -> int:
     suffix = args.mode + ("-serial" if args.serial else "") + (f"-item{args.item}" if args.item else "")
     prefix = (
         "quality-13h"
-        if args.mode in {"fidelity", "context-format", "variants-p", "realtime-p", "item3"}
+        if args.mode in {
+            "fidelity",
+            "context-format",
+            "variants-p",
+            "realtime-p",
+            "item3",
+            "item3-glossary",
+            "glossary-holdout",
+        }
         else "quality-13g"
     )
     (_REPORT_ROOT / f"{prefix}-{suffix}.txt").write_text(

@@ -234,6 +234,27 @@ def test_cancel_clears_the_engine_and_stops_the_worker(fake_lifecycle, fake_serv
     assert [t for t in threading.enumerate() if t.name == "IncrementalTranslation"] == []
 
 
+def test_stop_cancels_the_worker_exactly_once(fake_lifecycle, fake_service, monkeypatch):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    cancels: list[int] = []
+    original_cancel = engine.cancel
+
+    def count_cancel() -> None:
+        cancels.append(1)
+        original_cancel()
+
+    monkeypatch.setattr(engine, "cancel", count_cancel)
+    engine.observe(LONG + "Second sentence. ")
+    engine.observe(LONG + "Second sentence. ")
+    Step(app)._translate(LONG + "Second sentence. ")
+
+    assert cancels == [1]
+    assert getattr(app, sess.ENGINE_ATTR, None) is None
+
+
 # ── privacy ──────────────────────────────────────────────────────────────────
 def test_no_source_or_translated_text_reaches_the_log(fake_lifecycle, fake_service, monkeypatch, caplog):
     monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")

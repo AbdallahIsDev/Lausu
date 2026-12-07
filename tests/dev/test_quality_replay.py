@@ -5,6 +5,9 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "dev" / "quality_replay.py"
@@ -85,3 +88,47 @@ def test_snapshot_plan_matches_100wpm() -> None:
     assert plan[2] == ("one two three four five six", 2.0)
     assert len(plan) == 3 + 8
     assert plan[-1][1] == 11.0
+
+
+def test_item3_glossary_mode_runs_three_each_and_restores_glossary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    source = tmp_path / "3-original.txt"
+    source.write_text("source", encoding="utf-8")
+    answer = "using the plugin, a 2-by-2 grid, remove all the cards"
+    calls = {"b": 0, "p2": 0}
+
+    def fake_b(config: object, text: str, target: str) -> tuple[str, str]:
+        calls["b"] += 1
+        return answer, "translated"
+
+    def fake_virtual(*args: object, **kwargs: object) -> SimpleNamespace:
+        calls["p2"] += 1
+        return SimpleNamespace(
+            text=answer,
+            sources=["source"],
+            chunk_tokens=[512],
+            counters={"pre_stop_tokens": 42, "fallback": 0, "fail_reason": "none"},
+            guard_hits=0,
+        )
+
+    monkeypatch.setattr(mod, "_REPORT_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "_b_run", fake_b)
+    monkeypatch.setattr(mod, "_run_virtual", fake_virtual)
+
+    service = SimpleNamespace(glossary="")
+    report = mod._item3_glossary(
+        SimpleNamespace(),
+        service,
+        [("3", source)],
+        "en",
+        wpm=100,
+        snapshot_s=1.0,
+        stability_s=6.0,
+    )
+
+    assert calls == {"b": 3, "p2": 3}
+    assert service.glossary == ""
+    assert "B_GLOSSARY_TOTAL correct=9 error=0 unclear=0" in report
+    assert "P2_GLOSSARY_TOTAL correct=9 error=0 unclear=0" in report
+    assert "P2_GLOSSARY_RUN run=2 chunks=1" in report

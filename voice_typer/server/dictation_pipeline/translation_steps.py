@@ -129,3 +129,33 @@ class _TranslationStepMixin:
             cancel_for_dictation(app, reason)
         except Exception:
             log.debug("[TRANSLATE] incremental cleanup failed", exc_info=True)
+
+
+class DictationTranslationStep(_TranslationStepMixin):
+    """Public stop-step entry for callers outside :class:`DictationPipeline`."""
+
+    def __init__(self, app: Any) -> None:
+        self._app = app
+
+
+def translate_for_dictation_step(app: Any, text: str) -> str:
+    """Run Stage B once, preserving the old path when incremental is off."""
+    config = getattr(app, "config", None)
+    if config is None or not bool(getattr(config, "translation_enabled", False)):
+        return text
+    if not bool(getattr(config, "incremental_translation_enabled", False)):
+        from voice_typer.server.translation.incremental_session import ENGINE_ATTR, cancel_for_dictation
+
+        # A setting changed mid-cycle still needs its engine abandoned.
+        if getattr(app, ENGINE_ATTR, None) is not None:
+            cancel_for_dictation(app, "setting_off")
+        from voice_typer.server.translation.service import translate_text
+
+        return translate_text(
+            text,
+            config,
+            str(getattr(config, "translation_target_language", "") or ""),
+            str(getattr(config, "language", "") or ""),
+            app=app,
+        )
+    return DictationTranslationStep(app)._translate(text)
