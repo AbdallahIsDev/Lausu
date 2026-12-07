@@ -1,14 +1,10 @@
 import { memo, useEffect, useState } from "react";
 import { t } from "@/i18n/i18n";
+import { formatMmSs } from "@/lib/format";
 
 export interface RecordingTimerProps {
 	/** Whether a recording is in progress. When false the timer renders nothing. */
 	isRecording: boolean;
-}
-
-/** Format total seconds as zero-padded MM:SS (e.g. 65 → "01:05"). */
-export function formatElapsedSeconds(totalSec: number): string {
-	return `${String(Math.floor(totalSec / 60)).padStart(2, "0")}:${String(totalSec % 60).padStart(2, "0")}`;
 }
 
 export function RecordingTimer({ isRecording }: RecordingTimerProps) {
@@ -29,7 +25,7 @@ export function RecordingTimer({ isRecording }: RecordingTimerProps) {
 
 	if (!isRecording) return null;
 
-	const duration = formatElapsedSeconds(elapsedSec);
+	const duration = formatMmSs(elapsedSec);
 	return (
 		<span
 			className="font-mono text-sm tabular-nums text-muted-foreground"

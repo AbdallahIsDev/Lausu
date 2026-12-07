@@ -455,7 +455,7 @@ describe("useSettingsConfig, initial load failure surfaces loadError", () => {
 		await result.current.loadConfig();
 
 		await waitFor(() => {
-			expect(result.current.loadError).toBe("backend unreachable");
+			expect(result.current.loadError).toBe("settings.loadFailedDescription");
 		});
 		// NOTE: `config` itself may be non-null here, the hook seeds it
 		// from its module-level cache (populated by earlier successful
@@ -478,7 +478,7 @@ describe("useSettingsConfig, initial load failure surfaces loadError", () => {
 
 		await result.current.loadConfig();
 		await waitFor(() => {
-			expect(result.current.loadError).toBe("backend unreachable");
+			expect(result.current.loadError).toBe("settings.loadFailedDescription");
 		});
 
 		failGetConfig = false;

@@ -203,7 +203,6 @@ export class ErrorBoundary extends Component<
 
 			return (
 				<ErrorState
-					message={this.state.error?.message ?? t("errorBoundary.unknownError")}
 					retryCount={this.state.retryCount}
 					copied={this.state.copied}
 					onTryAgain={this.handleReset}

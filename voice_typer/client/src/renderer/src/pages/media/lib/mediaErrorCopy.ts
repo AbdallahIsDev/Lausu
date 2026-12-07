@@ -63,11 +63,6 @@ export function isNoModelError(code: string | null | undefined): boolean {
 	return code === "server.no_model";
 }
 
-/** True when the failure is retryable a moment later (model still loading). */
-export function isRetryableLater(code: string | null | undefined): boolean {
-	return code === "model_loading" || code === "server.model_loading";
-}
-
 /** True when a multi-item link needs the count interpolated into its copy. */
 export function isMultiItemError(code: string | null | undefined): boolean {
 	return code === "multi_item_url";

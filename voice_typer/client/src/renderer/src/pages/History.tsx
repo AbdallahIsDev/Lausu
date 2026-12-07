@@ -20,10 +20,11 @@ import { Spinner } from "@/components/feedback/Spinner";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { Button } from "@/components/ui/button";
 import { useLatestRef } from "@/hooks/useLatestRef";
+import { useMountRerace } from "@/hooks/useMountRerace";
 import { useNavigation } from "@/hooks/useNavigation";
 import { usePython } from "@/hooks/usePython";
 import { getLocale, t } from "@/i18n/i18n";
-import { MOUNT_RERACE_FAST_WINDOW_MS } from "@/lib/snapshotCache";
+import { PAGE_SHELL_CLASS } from "@/lib/utils";
 import { useGlobalSearch } from "@/stores/useGlobalSearch";
 import {
 	HISTORY_PAGE_SIZE,
@@ -156,37 +157,13 @@ export default function HistoryPage() {
 	// unmount cancels).
 	// The query is read live from the store so filter changes keep
 	// flowing through useHistorySearchReload, not this mount effect.
-	useEffect(() => {
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout> | null = null;
-		const startedAt = Date.now();
-		void (peekHistoryPrefetch() ?? Promise.resolve()).then(() => {
-			if (cancelled) return;
-			if (
-				useGlobalSearch.getState().query.trim() === "" &&
-				isHistoryCacheFresh()
-			) {
-				hydrateFromCache();
-				return;
-			}
-			void runLoad().then((ok) => {
-				// Re-race only fast failures (C-CACHE-10).
-				if (
-					!ok &&
-					!cancelled &&
-					Date.now() - startedAt < MOUNT_RERACE_FAST_WINDOW_MS
-				) {
-					timer = setTimeout(() => {
-						if (!cancelled) void runLoad();
-					}, 8000);
-				}
-			});
-		});
-		return () => {
-			cancelled = true;
-			if (timer !== null) clearTimeout(timer);
-		};
-	}, [runLoad, hydrateFromCache]);
+
+	useMountRerace(runLoad, [runLoad, hydrateFromCache], {
+		awaitPrefetch: () => peekHistoryPrefetch(),
+		isFresh: () =>
+			useGlobalSearch.getState().query.trim() === "" && isHistoryCacheFresh(),
+		hydrate: hydrateFromCache,
+	});
 
 	// Debounced reload driven by the GLOBAL search store, a 200ms-
 	// delayed fresh load whenever the query (or the favorites filter)
@@ -247,7 +224,7 @@ export default function HistoryPage() {
 
 	return (
 		<>
-			<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+			<div className={PAGE_SHELL_CLASS}>
 				<PageHeading
 					title={t("history.title")}
 					description={

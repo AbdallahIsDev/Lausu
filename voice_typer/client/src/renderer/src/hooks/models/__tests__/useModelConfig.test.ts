@@ -32,7 +32,7 @@ vi.mock("@/i18n/i18n", () => ({
 }));
 
 // ── Helpers ──────────────────────────────────────────────────────────
-import { isModelStatusFresh } from "@/hooks/models/modelStatusCache";
+import { readModelStatusSnapshot } from "@/hooks/models/modelStatusCache";
 import { useModelConfig } from "@/hooks/models/useModelConfig";
 import { __resetIpcCacheForTests } from "@/lib/ipcCache";
 import { __resetPrefetchFlightsForTests } from "@/lib/snapshotCache";
@@ -184,7 +184,7 @@ describe("useModelConfig, loadConfig (parallelized fetch)", () => {
 		// endless spinner.
 		expect(result.current.config).toBeNull();
 		await waitFor(() => {
-			expect(result.current.loadError).toBe("backend down");
+			expect(result.current.loadError).toBe("models.loadFailedDescription");
 		});
 	});
 
@@ -205,7 +205,7 @@ describe("useModelConfig, loadConfig (parallelized fetch)", () => {
 		const { result } = renderHook(() => useModelConfig(args));
 
 		await waitFor(() => {
-			expect(result.current.loadError).toBe("backend down");
+			expect(result.current.loadError).toBe("models.loadFailedDescription");
 		});
 		expect(result.current.config).toBeNull();
 
@@ -545,7 +545,9 @@ describe("useModelConfig, shared status snapshot (C-CACHE-5)", () => {
 			expect(result.current.config).not.toBeNull();
 		});
 		// Mount wrote a fresh snapshot; an explicit refresh must still stat.
-		expect(isModelStatusFresh()).toBe(true);
+		expect(
+			Date.now() - (readModelStatusSnapshot()?.fetchedAt ?? 0),
+		).toBeLessThan(30_000);
 		callMock.mockClear();
 		stubAll({ "large-v3": { downloaded: false, deps_ok: true } });
 		await act(async () => {

@@ -78,6 +78,17 @@ export default function App() {
 		canGoForward,
 	} = useNavigation();
 
+	// Back/forward stay usable on the crash screen: navigating away
+	// clears the boundary first so the destination actually mounts.
+	const handleGoBack = useCallback(() => {
+		if (hasError) setHasError(false);
+		goBack();
+	}, [goBack, hasError]);
+	const handleGoForward = useCallback(() => {
+		if (hasError) setHasError(false);
+		goForward();
+	}, [goForward, hasError]);
+
 	useOnboardingRouteGuard({ currentPage, replace });
 
 	const hotkeyFromConfig = useAppStore((s) => s.config?.hotkey);
@@ -152,7 +163,7 @@ export default function App() {
 		textSize,
 		setTextSize,
 	} = useTheme(call);
-	const { recordingState, connectionStatus, lastError, handleRetryConnection } =
+	const { recordingState, connectionStatus, handleRetryConnection } =
 		useConnection({ call, currentPage, navigate });
 
 	// Nav only when the backend is usable, not in onboarding, and no
@@ -195,7 +206,7 @@ export default function App() {
 	// Spoken language outside the active model's own language list: the
 	// backend refused the start, so the fix is a different model.
 	useModelLanguageUnsupportedToast(t, () => navigate("models"));
-	usePluginFailureToast();
+	usePluginFailureToast(t);
 	useTrayFallbackToast(t);
 	useCloudFallbackToast(t);
 	useHistoryIntegrityToast(t);
@@ -249,8 +260,8 @@ export default function App() {
 			<div className="flex h-screen flex-col overflow-hidden bg-sidebar font-sans text-foreground">
 				<TitleBar
 					onToggleSidebar={handleToggleSidebar}
-					onGoBack={goBack}
-					onGoForward={goForward}
+					onGoBack={handleGoBack}
+					onGoForward={handleGoForward}
 					canGoBack={canGoBack}
 					canGoForward={canGoForward}
 					isMaximized={isMaximized}
@@ -272,8 +283,11 @@ export default function App() {
 					// Status screens keep a visible bar (drag / theme /
 					// window buttons) but drop everything else, plus a
 					// card-colored bottom rule. Exactly the states where
-					// the main column is NOT a page.
-					minimalChrome={connectionStatus !== "connected" || hasError}
+					// the main column is NOT a page. The crash screen is
+					// NOT minimal: back/forward stay (a page exists
+					// behind it), sidebar-owned controls still hide via
+					// sidebarVisible above.
+					minimalChrome={connectionStatus !== "connected"}
 				/>
 				{/* Pinned LTR so the sidebar keeps its physical left edge in
 					    every locale; only the main column mirrors with the UI. */}
@@ -316,7 +330,6 @@ export default function App() {
 									) : (
 										<ConnectionStatusScreen
 											status={connectionStatus}
-											lastError={lastError}
 											onRetry={handleRetryConnection}
 											connectingProgress={connectingProgress}
 										/>

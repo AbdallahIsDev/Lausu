@@ -200,24 +200,3 @@ export function showUndoableToast(
 	};
 	dispatchToast(type, message, opts);
 }
-
-export function showRetryableToast(
-	message: string,
-	onRetry: () => void,
-	options: {
-		retryLabel?: string;
-		type?: SnackbarType;
-		timeoutMs?: number;
-	} = {},
-): void {
-	const { retryLabel = t("common.retry"), type = "error", timeoutMs } = options;
-	const duration = timeoutMs ?? SNACKBAR_DEFAULT_DURATION_MS[type];
-	const opts = {
-		duration,
-		action: {
-			label: retryLabel,
-			onClick: onRetry,
-		},
-	};
-	dispatchToast(type, message, opts);
-}

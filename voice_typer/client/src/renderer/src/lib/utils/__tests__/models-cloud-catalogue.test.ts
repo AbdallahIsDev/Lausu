@@ -9,13 +9,13 @@
  * combined.
  */
 import { describe, expect, it } from "vitest";
+import { formatWer } from "@/lib/format";
 import type { CloudProvider } from "@/lib/utils/models";
 import {
 	applyActiveState,
 	CLOUD_PROVIDERS,
 	cloudModelLabel,
 	formatCloudWer,
-	formatWer,
 	hasActiveSpeechModel,
 	INITIAL_MODELS,
 	isCloudModelActive,

@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useNavigation } from "@/hooks/useNavigation";
 import { useT } from "@/i18n/i18n";
-import { cn } from "@/lib/utils";
+import { cn, PAGE_SHELL_CLASS } from "@/lib/utils";
 import { useMediaSourceStore } from "@/stores/mediaSourceStore";
 import { MediaJobRowView } from "./media/components/MediaJobRow";
 import { reportBatchLimited, useMediaJobs } from "./media/hooks/useMediaJobs";
@@ -200,7 +200,7 @@ export default function MediaPage() {
 	);
 
 	return (
-		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+		<div className={PAGE_SHELL_CLASS}>
 			<PageHeading
 				title={t("media.title")}
 				description={t("media.description")}

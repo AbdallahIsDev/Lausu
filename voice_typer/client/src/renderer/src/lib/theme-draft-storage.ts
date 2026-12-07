@@ -9,6 +9,7 @@
 // and reused by any caller that needs crash-recovery for the
 // custom-theme draft.
 
+import { isCustomThemeData } from "@/lib/theme-storage-keys";
 import type { CustomThemeData } from "@/themes";
 
 // localStorage key under which the custom-theme draft is persisted.
@@ -41,13 +42,8 @@ export function loadDraftFromLS(): CustomThemeData | null {
 		// CustomThemeData: consumers index `light` / `dark` directly, so a
 		// missing half crashes them. Invalid shape → null (the function's
 		// documented "no value" contract, no sentinel object).
-		if (
-			parsed &&
-			typeof parsed === "object" &&
-			"light" in parsed &&
-			"dark" in parsed
-		) {
-			return parsed as CustomThemeData;
+		if (isCustomThemeData(parsed)) {
+			return parsed;
 		}
 	} catch {
 		return null;

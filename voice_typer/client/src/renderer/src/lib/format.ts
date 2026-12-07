@@ -408,6 +408,38 @@ export function formatClockDuration(
 	return `${pad(m)}:${pad(s)}`;
 }
 
+/** Elapsed clock as MM:SS with unbounded minutes (e.g. "75:05" past an hour). */
+export function formatMmSs(totalSeconds: number): string {
+	const mins = Math.floor(totalSeconds / 60);
+	const secs = Math.floor(totalSeconds % 60);
+	return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+/**
+ * Disk-size formatter for diagnostics/prewarm rows: MB steps, one-decimal
+ * GB, literal "0 MB" at or below zero. Distinct from formatBytes
+ * (byte-accurate across all units).
+ */
+export function formatDiskBytes(bytes: number, locale?: Locale): string {
+	if (bytes <= 0) return "0 MB";
+	const loc = resolveLocale(locale);
+	const gb = bytes / (1024 * 1024 * 1024);
+	if (gb >= 1) {
+		return _getCachedNumberFormat(loc, {
+			style: "unit",
+			unit: "gigabyte",
+			minimumFractionDigits: 1,
+			maximumFractionDigits: 1,
+		}).format(gb);
+	}
+	const mb = bytes / (1024 * 1024);
+	return _getCachedNumberFormat(loc, {
+		style: "unit",
+		unit: "megabyte",
+		maximumFractionDigits: 0,
+	}).format(Math.round(mb));
+}
+
 /**
  * Format a transfer rate (bytes per second) using locale-aware unit
  * formatting.

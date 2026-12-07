@@ -39,6 +39,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { CSSProperties } from "react";
 import { useMemo } from "react";
+import { createPortal } from "react-dom";
 import { Skeleton } from "skullet/react";
 import PageHeading from "@/components/common/PageHeading";
 import { RefreshShareActions } from "@/components/common/RefreshShareActions";
@@ -64,12 +65,15 @@ import {
 import { t } from "@/i18n/i18n";
 import { compactNumber, formatDuration } from "@/lib/format";
 import { useThemePalette } from "@/lib/theme-palette";
-import { formatDevice, formatModel } from "@/lib/utils/configDisplay";
+import { cn, PAGE_SHELL_CLASS } from "@/lib/utils";
 import { computeTrend } from "@/pages/dashboard/lib/trend";
 import { ActivityHeatmap } from "./dashboard/components/ActivityHeatmap";
 import { ActivityChart } from "./dashboard/components/SevenDayActivityChart";
 import { useDashboardData } from "./dashboard/hooks/useDashboardData";
-import { SAMPLE_DASHBOARD } from "./dashboard/lib/sample";
+import {
+	type DashboardBodyPayload,
+	SAMPLE_DASHBOARD,
+} from "./dashboard/lib/sample";
 
 // Hidden share-image capture target container style.
 // Hoisted to a module-level constant so the object identity is stable
@@ -102,11 +106,15 @@ function renderNoDataDescription(template: string, hotkey: string) {
 	);
 }
 
+// Off-screen capture mount: fixed far-left so the node is laid out at
+// export size but never painted on screen, whatever stacking context
+// ancestors create (the page-enter transform used to confine the old
+// absolute+zIndex:-100 node into visibility for one frame). Rendered
+// through a portal to <body> for the same reason.
 const SHARE_IMAGE_CAPTURE_STYLE: CSSProperties = {
-	position: "absolute",
+	position: "fixed",
 	top: 0,
-	left: 0,
-	zIndex: -100,
+	left: -10000,
 	pointerEvents: "none",
 };
 
@@ -148,34 +156,26 @@ export default function DashboardPage() {
 	// defeating the React.memo wrapper on StatsShareImage.
 	// Declared with the other top-level hooks so the hook order is
 	// stable across renders (rules-of-hooks).
+	// Share image follows the SELECTED range (Today / 7 Days / …), the
+	// same period the cards above show — never today's slice when the
+	// user picked another window.
 	const shareStats = useMemo(
 		() =>
-			data && configRaw
+			data
 				? computeShareStats(
 						{
-							count: data.todayCount,
-							chars: data.todayChars,
-							word_count: data.todayWordCount,
-							duration: data.todayDuration,
+							count: period.count,
+							chars: period.chars,
+							word_count: period.wordCount,
+							duration: period.duration,
 						},
-						configRaw.asr_backend,
 						{
-							totalCount: data.totalCount,
-							totalWords: data.totalWords,
-							totalDuration: data.totalDuration,
-							activeDays: data.activeDays,
+							activeDays: period.activeDays,
 							currentStreak: data.currentStreak,
-							// Only include the setup line when a model is genuinely
-							// installed (data.model/device are null otherwise) —
-							// the share image never claims a model that isn't
-							// there, and the values are pre-formatted for
-							// display ("Tiny", "GPU").
-							model: data.model ? formatModel(data.model) : "",
-							device: data.device ? formatDevice(data.device) : "",
 						},
 					)
 				: null,
-		[data, configRaw],
+		[data, period],
 	);
 
 	// Plain (non-memoised) action map: stable function identities from
@@ -194,18 +194,12 @@ export default function DashboardPage() {
 	const shareDisabled =
 		!data ||
 		!configRaw ||
-		!canShareStats({
-			todayCount: data?.todayCount ?? 0,
-			totalCount: data?.totalCount ?? 0,
-		});
+		!canShareStats({ todayCount: period.count, totalCount: 0 });
 
-	// Measured wrap covers the stat + chart + heatmap body only: the
-	// heading stays mounted outside (C-CACHE-6), errors and the
-	// first-run empty state stay bespoke outside the wrap.
 	const isCustomLoading = range === "custom" && !customReady;
 	if ((!data || isCustomLoading) && fetchError) {
 		return (
-			<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center gap-4 px-16 pt-20 pb-6">
+			<div className={cn(PAGE_SHELL_CLASS, "items-center justify-center")}>
 				<EmptyState
 					variant="error"
 					icon={AlertCircleIcon}
@@ -217,7 +211,10 @@ export default function DashboardPage() {
 			</div>
 		);
 	}
-	const bodyData =
+	// Measured wrap covers the stat + chart + heatmap body only: the
+	// heading + actions stay mounted outside (C-CACHE-6), errors and
+	// the first-run empty state stay bespoke outside the wrap.
+	const bodyData: DashboardBodyPayload | null =
 		data && !isCustomLoading
 			? {
 					data,
@@ -231,13 +228,11 @@ export default function DashboardPage() {
 					configRaw: configRaw ?? SAMPLE_CONFIG,
 				}
 			: null;
-	// First-run shows its own empty state once loaded; while loading
-	// the wrap shows the sample instead of claiming empty.
 	const isFirstRunLoaded =
 		data !== null && data.totalCount === 0 && !isCustomLoading;
 
 	return (
-		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+		<div className={cn("analytics-page", PAGE_SHELL_CLASS)}>
 			<PageHeading
 				title={t("analytics.title")}
 				description={t("analytics.description")}
@@ -246,27 +241,27 @@ export default function DashboardPage() {
 					agoLabel={agoLabel}
 					onRefresh={handleManualRefresh}
 					refreshing={refreshing}
-					showRefresh={data !== null}
+					refreshDisabled={!data || isCustomLoading}
 					actions={shareActions}
 					stats={shareStats}
 					palette={themePalette}
 					shareDisabled={shareDisabled}
 				/>
 			</PageHeading>
-
 			{/* amber keyboard-permission banner, placed
 				immediately under PageHeading so the user sees the "click to
 				fix" prompt before scrolling into the analytics cards. Renders
 				null when permission is granted / not needed, so the layout is
 				unchanged on platforms where the banner doesn't apply. */}
 			<KeyboardPermissionBanner />
-
 			{isFirstRunLoaded ? (
 				<EmptyState
 					icon={Mic02Icon}
 					title={t("analytics.noDataTitle")}
 					description={renderNoDataDescription(
-						t("analytics.noDataDescription", { hotkey: NO_DATA_HOTKEY_MARKER }),
+						t("analytics.noDataDescription", {
+							hotkey: NO_DATA_HOTKEY_MARKER,
+						}),
 						formatHotkey(configRaw?.hotkey || HOTKEY_DEFAULT),
 					)}
 					actionLabel={t("analytics.startDictation")}
@@ -277,7 +272,7 @@ export default function DashboardPage() {
 				<Skeleton
 					data={bodyData}
 					sample={SAMPLE_DASHBOARD}
-					id="dashboard"
+					id="dashboard-body"
 					label={skeletonLoadingLabel()}
 				>
 					{(p) => {
@@ -418,13 +413,11 @@ export default function DashboardPage() {
 								{/* NOTE: no "no dictations in this period" caption here —
 						the empty chart already communicates "no data". */}
 
-								<div skullet-block="">
-									<ActivityChart
-										range={range}
-										activity={activity}
-										customWindowLabel={customWindowLabel}
-									/>
-								</div>
+								<ActivityChart
+									range={range}
+									activity={activity}
+									customWindowLabel={customWindowLabel}
+								/>
 								{/* Custom windows that hit the page cap serve sampled
 				    stats: say so under the chart, next to the numbers
 				    it qualifies. The animator (C-ANIM-1) smooths the
@@ -452,24 +445,26 @@ export default function DashboardPage() {
 						reason: both count the whole history, not the selected
 						window, so they must not sit next to range-aware
 						numbers. */}
-								<div skullet-block="">
-									<ActivityHeatmap
-										heatmap={heatmap}
-										currentStreak={d.currentStreak}
-									/>
-								</div>
+								<ActivityHeatmap
+									heatmap={heatmap}
+									currentStreak={d.currentStreak}
+								/>
 							</div>
 						);
 					}}
 				</Skeleton>
 			)}
 
-			{/* Hidden share-image capture target (no clipPath, EXPORT-FIX). */}
-			<div ref={imageRef} aria-hidden style={SHARE_IMAGE_CAPTURE_STYLE}>
-				{shareStats && (
-					<StatsShareImage stats={shareStats} palette={themePalette} />
-				)}
-			</div>
+			{/* Hidden share-image capture target, portaled to <body> so no
+			    ancestor stacking context can ever paint it on screen. */}
+			{createPortal(
+				<div ref={imageRef} aria-hidden style={SHARE_IMAGE_CAPTURE_STYLE}>
+					{shareStats && (
+						<StatsShareImage stats={shareStats} palette={themePalette} />
+					)}
+				</div>,
+				document.body,
+			)}
 		</div>
 	);
 }

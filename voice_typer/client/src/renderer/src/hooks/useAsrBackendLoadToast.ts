@@ -24,8 +24,7 @@
 
 import { usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
-import { useDegradationToastStore } from "@/stores/degradationToastStore";
-import { capToastDescription } from "./capToastDescription";
+import { claimDegradationSlot } from "@/stores/degradationToastStore";
 import { SNACKBAR_DEFAULT_DURATION_MS, useSnackbar } from "./useSnackbar";
 
 /** Sonner id of the load-failure toast (single replaceable surface). */
@@ -52,23 +51,33 @@ export function useAsrBackendLoadToast(
 				: typeof payload.backend === "string"
 					? payload.backend
 					: "unknown";
-		const failureReason =
-			typeof payload.failure_reason === "string"
-				? capToastDescription(payload.failure_reason)
-				: undefined;
+		// Backend failure text stays in the log; the toast description
+		// is the plain localised line below.
+		if (
+			typeof payload.failure_reason === "string" &&
+			payload.failure_reason !== ""
+		) {
+			console.warn(
+				"[renderer:useAsrBackendLoadToast] backend load failed:",
+				payload.failure_reason,
+			);
+		}
 
 		const now = Date.now();
-		const store = useDegradationToastStore.getState();
-		const last = store.asrBackendLoadFailedAt;
-		if (last !== null && now - last < LOAD_FAILED_TOAST_COOLDOWN_MS) {
+		if (
+			!claimDegradationSlot(
+				(s) => s.asrBackendLoadFailedAt,
+				(s, ts) => s.setAsrBackendLoadFailedAt(ts),
+				LOAD_FAILED_TOAST_COOLDOWN_MS,
+				now,
+			)
+		) {
 			return undefined;
 		}
-		store.setAsrBackendLoadFailedAt(now);
-		store.setLastAnyToastShownAt(now);
 
 		showSnack(t("models.snack.loadFailed", { name: modelSize }), "error", {
 			id: LOAD_FAILED_TOAST_ID,
-			description: failureReason,
+			description: t("errors.unknownBackend"),
 			duration: SNACKBAR_DEFAULT_DURATION_MS.error,
 			action: {
 				label: t("common.openModels"),

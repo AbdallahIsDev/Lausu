@@ -20,6 +20,7 @@ import { useSettingsConfig } from "@/components/settings/useSettingsConfig";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useT } from "@/i18n/i18n";
+import { PAGE_SHELL_CLASS } from "@/lib/utils";
 import { DomainCard } from "./components/DomainCard";
 import { ProviderCard } from "./components/ProviderCard";
 import { ProviderKeyDialog } from "./components/ProviderKeyDialog";
@@ -43,7 +44,7 @@ export default function Providers() {
 		) ?? null;
 
 	return (
-		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+		<div className={PAGE_SHELL_CLASS}>
 			<PageHeading
 				title={t("providers.title")}
 				description={t("providers.subtitle")}

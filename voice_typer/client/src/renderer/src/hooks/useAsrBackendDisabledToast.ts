@@ -19,7 +19,7 @@
 
 import { usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
-import { useDegradationToastStore } from "@/stores/degradationToastStore";
+import { claimDegradationSlot } from "@/stores/degradationToastStore";
 import { SNACKBAR_DEFAULT_DURATION_MS, useSnackbar } from "./useSnackbar";
 
 const ASR_DISABLED_TOAST_COOLDOWN_MS = 900_000;
@@ -37,17 +37,17 @@ export function useAsrBackendDisabledToast(
 			typeof payload.backend === "string" ? payload.backend : "unknown";
 
 		const now = Date.now();
-		const store = useDegradationToastStore.getState();
-		const last = store.asrBackendDisabledAt[backend];
-		if (last !== undefined && now - last < ASR_DISABLED_TOAST_COOLDOWN_MS) {
+		if (
+			!claimDegradationSlot(
+				(s) => s.asrBackendDisabledAt[backend],
+				(s, ts) => s.setAsrBackendDisabledAt(backend, ts),
+				ASR_DISABLED_TOAST_COOLDOWN_MS,
+				now,
+				DEGRADATION_TOAST_DEDUPE_MS,
+			)
+		) {
 			return undefined;
 		}
-		const lastShown = store.lastAnyToastShownAt;
-		if (lastShown !== null && now - lastShown < DEGRADATION_TOAST_DEDUPE_MS) {
-			return undefined;
-		}
-		store.setAsrBackendDisabledAt(backend, now);
-		store.setLastAnyToastShownAt(now);
 
 		showSnack(t("degradation.asrBackendDisabled", { backend }), "warning", {
 			id: `asr-backend-disabled:${backend}`,

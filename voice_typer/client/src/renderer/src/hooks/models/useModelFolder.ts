@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import type { PythonCall } from "@/hooks/usePython";
 import { t } from "@/i18n/i18n";
-import { type DiskInfo, formatErrorMessage } from "@/lib/utils/models";
+import { userFacingErrorMessage } from "@/lib/errors/userFacingErrorMessage";
+import type { DiskInfo } from "@/lib/utils/models";
 import { expireModelStatusSnapshot } from "./modelStatusCache";
 
 // ── Types ─────────────────────────────────────────────────────────────
@@ -105,7 +106,9 @@ export function useModelFolder({
 			}
 		} catch (err) {
 			showSnack(
-				t("models.import.failed", { error: formatErrorMessage(err) }),
+				t("models.import.failed", {
+					error: userFacingErrorMessage(err, t, t("errors.unknown")),
+				}),
 				"error",
 			);
 		} finally {

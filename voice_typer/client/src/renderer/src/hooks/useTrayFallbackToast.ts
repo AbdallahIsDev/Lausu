@@ -20,7 +20,7 @@
 
 import { usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
-import { useDegradationToastStore } from "@/stores/degradationToastStore";
+import { claimDegradationSlot } from "@/stores/degradationToastStore";
 import { capToastDescription } from "./capToastDescription";
 import { SNACKBAR_DEFAULT_DURATION_MS, useSnackbar } from "./useSnackbar";
 
@@ -49,13 +49,16 @@ export function useTrayFallbackToast(t: TranslateFn): void {
 						: undefined;
 
 		const now = Date.now();
-		const store = useDegradationToastStore.getState();
-		const last = store.trayFallbackShownAt;
-		if (last !== null && now - last < TRAY_FALLBACK_TOAST_COOLDOWN_MS) {
+		if (
+			!claimDegradationSlot(
+				(s) => s.trayFallbackShownAt,
+				(s, ts) => s.setTrayFallbackShownAt(ts),
+				TRAY_FALLBACK_TOAST_COOLDOWN_MS,
+				now,
+			)
+		) {
 			return undefined;
 		}
-		store.setTrayFallbackShownAt(now);
-		store.setLastAnyToastShownAt(now);
 
 		showSnack(t("degradation.trayUnavailable"), "warning", {
 			id: TRAY_FALLBACK_TOAST_ID,

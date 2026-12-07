@@ -1,4 +1,5 @@
 import type { LausuConfig } from "@/types/config";
+import type { HistoryRecord } from "@/types/ipc";
 
 // Sample config for measured skeletons. This file exists so that
 // `<Skeleton data sample>` can render the real page unseen while
@@ -165,3 +166,43 @@ export const SAMPLE_CONFIG: LausuConfig = {
 	vocabulary_auto_confidence_threshold: 0.7,
 	vocabulary_auto_apply_threshold: 0.95,
 };
+
+/** Format a Date as the UTC `YYYY-MM-DD HH:MM:SS` shape history rows carry. */
+export function formatSampleStamp(d: Date): string {
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+
+/** UTC stamp `daysAgo` days before today at the given hour. */
+export function sampleUtcStamp(
+	daysAgo: number,
+	hour: number,
+	minute = 0,
+): string {
+	const d = new Date();
+	d.setUTCDate(d.getUTCDate() - daysAgo);
+	d.setUTCHours(hour, minute, 0);
+	return formatSampleStamp(d);
+}
+
+/** One measured-skeleton history row with derived word/char counts. */
+export function makeSampleRecord(
+	id: number,
+	timestamp: string,
+	text: string,
+	duration: number,
+	favorite = 0,
+): HistoryRecord {
+	return {
+		id,
+		text,
+		timestamp,
+		duration,
+		model: "tiny",
+		device: "cpu",
+		word_count: text.trim().split(/\s+/).length,
+		char_count: text.length,
+		favorite,
+		language: "en",
+	};
+}

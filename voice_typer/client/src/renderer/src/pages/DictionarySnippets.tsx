@@ -12,6 +12,7 @@ import { useSettingsConfig } from "@/components/settings/useSettingsConfig";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useNavigation } from "@/hooks/useNavigation";
 import { useT } from "@/i18n/i18n";
+import { PAGE_SHELL_CLASS } from "@/lib/utils";
 import type { DictionaryTab } from "@/router/routes";
 import TemplatesPage from "./Templates";
 import VocabularyPage from "./Vocabulary";
@@ -35,7 +36,7 @@ export default function DictionarySnippetsPage() {
 	}, [loadConfigOnMount]);
 
 	return (
-		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+		<div className={PAGE_SHELL_CLASS}>
 			<div className="flex items-start justify-between gap-4">
 				<PageHeading
 					title={t("dictionarySnippets.title")}

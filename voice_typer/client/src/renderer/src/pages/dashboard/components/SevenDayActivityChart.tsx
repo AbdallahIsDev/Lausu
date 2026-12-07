@@ -153,13 +153,17 @@ export function ActivityChart({
 				</p>
 			</div>
 
+			{/* skullet-block: the chart body skeletonizes as one rect INSIDE
+			    this card, so the card's own border/radius/padding frame it. */}
 			<div
+				skullet-block=""
 				role="img"
 				aria-label={t("analytics.activityChartAria", {
 					range: rangeLabel,
 					counts: ariaCounts,
 				})}
-				className="flex flex-col gap-2"
+				className="flex flex-col gap-2 rounded-lg"
+				style={{ borderRadius: "8px" }}
 			>
 				<div className="flex gap-2">
 					{/* Y axis: unique tick labels (max / mid / 0; mid is

@@ -351,6 +351,32 @@ describe("ActivityList preview and transcript modal", () => {
 		});
 	});
 
+	it("list-row copy fetches the full text when the preview is truncated", async () => {
+		const fetchFullText = vi.fn().mockResolvedValue("THE COMPLETE TRANSCRIPT");
+		render(
+			<ActivityList
+				items={[
+					rec(11, localIso(0, 12), {
+						text_truncated: true,
+						text: "truncated preview…",
+					}),
+				]}
+				lineClamp={3}
+				onFetchFullText={fetchFullText}
+			/>,
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: t("history.copyText") }),
+		);
+		const writeText = navigator.clipboard.writeText as ReturnType<typeof vi.fn>;
+		await waitFor(() => {
+			expect(fetchFullText).toHaveBeenCalledWith(11);
+			expect(writeText).toHaveBeenCalledWith("THE COMPLETE TRANSCRIPT");
+		});
+		// No modal opened by the row copy.
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
 	it("modal transcript uses auto text wrap, not the global balance", async () => {
 		// The global `html, body { text-wrap: balance }` would otherwise be
 		// inherited by the modal text. `text-wrap-auto` is NOT a Tailwind

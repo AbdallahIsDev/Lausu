@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import type { PythonCall } from "@/hooks/usePython";
 import { t } from "@/i18n/i18n";
-import { formatErrorMessage, type ModelInfo } from "@/lib/utils/models";
+import { userFacingErrorMessage } from "@/lib/errors/userFacingErrorMessage";
+import type { ModelInfo } from "@/lib/utils/models";
 import type { LausuConfig } from "@/types/config";
 import { patchCachedModelDownloaded } from "./modelStatusCache";
 
@@ -118,7 +119,7 @@ export function useModelSelection({
 				showSnack(
 					t("models.snack.selectFailed", {
 						name: model.name,
-						error: formatErrorMessage(err),
+						error: userFacingErrorMessage(err, t, t("errors.unknown")),
 					}),
 					"error",
 				);
@@ -194,7 +195,7 @@ export function useModelSelection({
 		} catch (err) {
 			showSnack(
 				t("models.snack.deleteFailedError", {
-					error: formatErrorMessage(err),
+					error: userFacingErrorMessage(err, t, t("errors.unknown")),
 				}),
 				"error",
 			);

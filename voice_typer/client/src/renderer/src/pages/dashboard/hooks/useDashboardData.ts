@@ -29,13 +29,11 @@ import { fetchSharedModelStatus } from "@/hooks/models/modelStatusCache";
 import { useDebouncedCallback } from "@/hooks/useDebounce";
 import { useLastUpdated } from "@/hooks/useLastUpdated";
 import { useLatestRef } from "@/hooks/useLatestRef";
+import { useMountRerace } from "@/hooks/useMountRerace";
 import { usePythonEvent } from "@/hooks/usePython";
 import { t } from "@/i18n/i18n";
 import { peekIpcCache, writeIpcCache } from "@/lib/ipcCache";
-import {
-	MOUNT_RERACE_FAST_WINDOW_MS,
-	type PrefetchCall,
-} from "@/lib/snapshotCache";
+import { isSnapshotFresh, type PrefetchCall } from "@/lib/snapshotCache";
 import { resolveActiveModel } from "@/lib/utils/models";
 import { useAnalyticsRange } from "@/stores/useAnalyticsRange";
 import type { LausuConfig } from "@/types/config";
@@ -243,14 +241,6 @@ function readSnapshot(): DashboardSnapshot | null {
 	return null;
 }
 
-function isSnapshotFresh(snap: DashboardSnapshot | null): boolean {
-	return (
-		snap !== null &&
-		snap.fetchedAt > 0 &&
-		Date.now() - snap.fetchedAt < DASHBOARD_CACHE_TTL_MS
-	);
-}
-
 function writeSnapshot(snap: DashboardSnapshot): void {
 	writeIpcCache(DASHBOARD_SNAPSHOT_CACHE_KEY, snap);
 	writeIpcCache(DASHBOARD_CACHE_KEY, snap.data);
@@ -274,7 +264,8 @@ export type { PrefetchCall } from "@/lib/snapshotCache";
 // stays authoritative. Writes only on full success (validated shapes),
 // a partial snapshot would lie to the fresh-cache fast path.
 export function prefetchDashboardData(call: PrefetchCall): Promise<void> {
-	if (isSnapshotFresh(readSnapshot())) return Promise.resolve();
+	if (isSnapshotFresh(readSnapshot(), DASHBOARD_CACHE_TTL_MS))
+		return Promise.resolve();
 	if (dashboardPrefetchInFlight) return dashboardPrefetchInFlight;
 	dashboardPrefetchInFlight = (async () => {
 		try {
@@ -849,52 +840,26 @@ export function useDashboardData({
 	// revalidating would waste the IPCs the cache just saved
 	// (C-CACHE-2). A hover still in flight is awaited first so the
 	// mount piggybacks it instead of duplicating it.
-	useEffect(() => {
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout> | null = null;
-		const startedAt = Date.now();
-		void (peekDashboardPrefetch() ?? Promise.resolve()).then(() => {
-			if (cancelled) return;
+	useMountRerace(refreshData, [refreshData], {
+		awaitPrefetch: () => peekDashboardPrefetch(),
+		isFresh: () => isSnapshotFresh(readSnapshot(), DASHBOARD_CACHE_TTL_MS),
+		hydrate: () => {
 			const snap = readSnapshot();
-			if (isSnapshotFresh(snap)) {
-				// Prefetch landed after first paint: hydrate the state
-				// the null seed could not provide (C-CACHE-2).
-				if (snap && dataRef.current === null) {
-					setData(snap.data);
-					setSample(snap.sample);
-					sampleRef.current = snap.sample;
-					totalCountRef.current = snap.data.totalCount;
-					setCorrectionUsage(snap.correctionUsage);
-					correctionUsageRef.current = snap.correctionUsage;
-					setConfigRaw(snap.configRaw);
-					coldRef.current = {
-						cfg: snap.configRaw,
-						modelStatus: snap.modelStatus,
-					};
-				}
-				return;
+			if (snap && dataRef.current === null) {
+				setData(snap.data);
+				setSample(snap.sample);
+				sampleRef.current = snap.sample;
+				totalCountRef.current = snap.data.totalCount;
+				setCorrectionUsage(snap.correctionUsage);
+				correctionUsageRef.current = snap.correctionUsage;
+				setConfigRaw(snap.configRaw);
+				coldRef.current = {
+					cfg: snap.configRaw,
+					modelStatus: snap.modelStatus,
+				};
 			}
-			void refreshData().then((ok) => {
-				// Re-race only fast failures (refusal before the backend
-				// was up). A slow failure already had the bridge's
-				// cold-start patience — doubling it delays the error
-				// screen by another full wait (C-CACHE-10).
-				if (
-					!ok &&
-					!cancelled &&
-					Date.now() - startedAt < MOUNT_RERACE_FAST_WINDOW_MS
-				) {
-					timer = setTimeout(() => {
-						if (!cancelled) void refreshData();
-					}, 8000);
-				}
-			});
-		});
-		return () => {
-			cancelled = true;
-			if (timer !== null) clearTimeout(timer);
-		};
-	}, [refreshData]);
+		},
+	});
 
 	return {
 		data,

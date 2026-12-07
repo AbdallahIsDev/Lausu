@@ -31,7 +31,6 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -57,7 +56,6 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		render(
 			<ConnectionStatusScreen
 				status="restarting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -72,7 +70,6 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={42}
 			/>,
@@ -87,7 +84,6 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError="boom"
 				onRetry={onRetry}
 				connectingProgress={null}
 			/>,
@@ -99,8 +95,9 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		expect(
 			screen.getByRole("heading", { name: "app.lostConnection" }),
 		).toBeTruthy();
-		// The error message is rendered verbatim.
-		expect(screen.getByText("boom")).toBeTruthy();
+		// The raw error text is never rendered; the localised hint shows.
+		expect(screen.queryByText("boom")).toBeNull();
+		expect(screen.getByText("app.lostConnectionHint")).toBeTruthy();
 		// Single retry affordance: the primary Retry button (the
 		// restarting-only force-retry button is not rendered here).
 		const retryButtons = screen.getAllByRole("button", {
@@ -115,11 +112,10 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		expect(onRetry).toHaveBeenCalled();
 	});
 
-	it("falls back to the lost-connection hint when lastError is null", () => {
+	it("shows the lost-connection hint when disconnected", () => {
 		render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -134,7 +130,6 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -148,7 +143,6 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError="boom"
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -161,19 +155,18 @@ describe("NH-1: ConnectionStatusScreen", () => {
 		) as HTMLElement;
 		expect(root).toBeTruthy();
 		expect(root.getAttribute("role")).toBeNull();
-		// The raw error is the description, announced politely via
+		// The localised hint is the description, announced politely via
 		// role="status" (implicit aria-live="polite"), rendered as a <p>.
 		const status = document.querySelector(
 			'[data-testid="connection-status"] p[role="status"]',
 		);
-		expect(status?.textContent).toBe("boom");
+		expect(status?.textContent).toBe("app.lostConnectionHint");
 	});
 
 	it("renders a calm app-theme card (bg-surface, no destructive wash, h2 title)", () => {
 		render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError="boom"
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,

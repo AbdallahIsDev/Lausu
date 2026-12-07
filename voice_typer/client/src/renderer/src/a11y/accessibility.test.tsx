@@ -297,19 +297,25 @@ vi.mock("@/pages/Settings", () => ({
 // App reads `config.onboarding_completed` to decide whether to show
 // the Onboarding page or the Home page; we return a completed config
 // so App renders the Home route.
-vi.mock("@/stores/appStore", () => ({
-	useAppStore: (selector: (s: unknown) => unknown) =>
-		selector({
-			connectionStatus: "connected",
-			recordingState: "idle",
-			lastError: null,
-			config: { onboarding_completed: true },
-		}),
-	// Shared recovering-status predicate (GAP-A) used by
-	// ConnectionStatusScreen / toasts / live regions.
-	isRecoveringStatus: (status: string) =>
-		status === "restarting" || status === "reconnecting",
-}));
+vi.mock("@/stores/appStore", () => {
+	const state = {
+		connectionStatus: "connected",
+		recordingState: "idle",
+		lastError: null,
+		config: { onboarding_completed: true },
+	};
+	const useAppStore = Object.assign(
+		(selector: (s: unknown) => unknown) => selector(state),
+		{ getState: () => state },
+	);
+	return {
+		useAppStore,
+		// Shared recovering-status predicate (GAP-A) used by
+		// ConnectionStatusScreen / toasts / live regions.
+		isRecoveringStatus: (status: string) =>
+			status === "restarting" || status === "reconnecting",
+	};
+});
 
 // Mock window.window_ bridge (used by TitleBar and some pages for
 // minimize/maximize/openLogs).  App's TitleBar is mocked above so the

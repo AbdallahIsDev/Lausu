@@ -185,15 +185,13 @@ describe("useCollectionImportExport, import round trip", () => {
 		expect(toastSuccess).not.toHaveBeenCalled();
 	});
 
-	it("routes a parse throw to the failed toast with the error message, without persisting", async () => {
+	it("routes a parse throw to the failed toast with plain mapped detail, without persisting", async () => {
 		const { result, persistMerged } = setup();
 		await importText(result.current.handleImportFile, "not json");
 		expect(toastError).toHaveBeenCalledTimes(1);
 		expect(toastError).toHaveBeenCalledWith(
-			// The mocked t() suffixes interpolated params as JSON —
-			// assert the key + an interpolated error payload (the exact
-			// V8 parse message varies across Node versions).
-			expect.stringMatching(/^m\.importFailed:\{"error":".+not json/),
+			// The mocked t() suffixes interpolated params as JSON.
+			'm.importFailed:{"error":"errors.unknown"}',
 		);
 		expect(persistMerged).not.toHaveBeenCalled();
 	});
@@ -217,7 +215,9 @@ describe("useCollectionImportExport, import round trip", () => {
 		await importText(result.current.handleImportFile, '[{"label":"new"}]');
 
 		expect(toastError).toHaveBeenCalledTimes(1);
-		expect(toastError).toHaveBeenCalledWith('m.importFailed:{"error":"boom"}');
+		expect(toastError).toHaveBeenCalledWith(
+			'm.importFailed:{"error":"errors.unknown"}',
+		);
 	});
 
 	it("no-ops on a null/undefined file (picker canceled)", async () => {
@@ -308,7 +308,7 @@ describe("useCollectionImportExport, export round trip", () => {
 		expect(toastSuccess).not.toHaveBeenCalled();
 	});
 
-	it("rejected outcome WITH notifyOnExportRejected surfaces the backend error (the Templates form)", async () => {
+	it("rejected outcome WITH notifyOnExportRejected surfaces the generic failure toast (the Templates form)", async () => {
 		const { result } = setup({
 			exportResult: { success: false, error: "disk full" },
 			notifyOnExportRejected: true,
@@ -316,7 +316,7 @@ describe("useCollectionImportExport, export round trip", () => {
 		await act(async () => {
 			await result.current.doExport("json");
 		});
-		expect(toastError).toHaveBeenCalledWith("disk full");
+		expect(toastError).toHaveBeenCalledWith("m.exportFailed");
 	});
 
 	it("rejected outcome WITH notifyOnExportRejected and no error message falls back to the generic exportFailed key", async () => {

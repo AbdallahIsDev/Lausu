@@ -12,6 +12,8 @@ interface LastUpdatedIndicatorProps {
 	onRefresh: () => void;
 	/** True while the refresh is in-flight (disables the button + shows a spinner). */
 	refreshing?: boolean;
+	/** Disabled without the in-flight spinner (no data to refresh yet). */
+	disabled?: boolean;
 	/** Optional className override for the wrapping container. */
 	className?: string;
 	/** Render the trigger as a bare member of `ActionButtonsGroup`. */
@@ -24,6 +26,7 @@ export function LastUpdatedIndicator({
 	agoLabel,
 	onRefresh,
 	refreshing = false,
+	disabled = false,
 	className,
 	segmented = false,
 	compact = false,
@@ -51,9 +54,13 @@ export function LastUpdatedIndicator({
 			    The button stays disabled while refreshing (muted +
 			    pointer-events-none per the Button base), and its
 			    aria-label/title are untouched. */}
-			<span aria-live="polite" className="sr-only">
-				{t("common.lastUpdatedWithValue", { value: agoLabel })}
-			</span>
+			{/* No live region before first data (disabled): first paint is
+			    the skeleton, which carries zero live regions. */}
+			{!disabled && (
+				<span aria-live="polite" className="sr-only">
+					{t("common.lastUpdatedWithValue", { value: agoLabel })}
+				</span>
+			)}
 			{/* Same box + treatment as the adjacent share trigger
 			    (`variant="outline" size="icon"`), so the two controls in
 			    this cluster read as one row instead of two different
@@ -62,7 +69,7 @@ export function LastUpdatedIndicator({
 				variant={segmented ? "ghost" : "outline"}
 				size="icon"
 				onClick={onRefresh}
-				disabled={refreshing}
+				disabled={refreshing || disabled}
 				aria-label={t("common.refreshAria")}
 				title={`${t("common.lastUpdatedWithValue", { value: agoLabel })} · ${t("common.refreshAria")}`}
 				className={cn(

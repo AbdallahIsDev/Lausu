@@ -14,6 +14,7 @@ import { MeasuredSkeleton } from "@/components/feedback/MeasuredSkeleton";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n/i18n";
+import { PAGE_SHELL_CLASS } from "@/lib/utils";
 import { PluginCard } from "./components/PluginCard";
 import { usePlugins } from "./hooks/usePlugins";
 import { SAMPLE_ACTIVE_PLUGIN, SAMPLE_PLUGINS } from "./lib/sample";
@@ -44,7 +45,7 @@ export default function PluginsPage() {
 
 	if (loadError) {
 		return (
-			<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+			<div className={PAGE_SHELL_CLASS}>
 				<PageHeading
 					title={t("plugins.title")}
 					description={t("plugins.description")}
@@ -62,7 +63,7 @@ export default function PluginsPage() {
 	}
 
 	return (
-		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+		<div className={PAGE_SHELL_CLASS}>
 			<PageHeading
 				title={t("plugins.title")}
 				description={t("plugins.description")}

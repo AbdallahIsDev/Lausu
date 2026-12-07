@@ -20,11 +20,9 @@ import {
 import { useModelDownloadQueue } from "@/components/models/useModelDownloadQueue";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n/i18n";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, formatVram, formatWer } from "@/lib/format";
 import {
 	type DiskInfo,
-	formatVram,
-	formatWer,
 	getModelVariantDisplayName,
 	hasInsufficientDiskSpace,
 	type ModelFamily,

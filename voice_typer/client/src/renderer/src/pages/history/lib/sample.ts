@@ -4,20 +4,17 @@
 // sees before scrolling. Reserving all 50 would draw a
 // multi-thousand-pixel skeleton for a history with three rows;
 // reserving fewer under-reserves every populated first paint.
+
+import {
+	makeSampleRecord,
+	sampleUtcStamp,
+} from "@/components/skullet/sampleConfig";
 import { dateKey } from "@/lib/format";
 import type { HistoryRecord, TodayStats } from "@/types/ipc";
 
 export interface HistoryListPayload {
 	records: HistoryRecord[];
 	stats: TodayStats;
-}
-
-function utcStamp(daysAgo: number, hour: number): string {
-	const d = new Date();
-	d.setUTCDate(d.getUTCDate() - daysAgo);
-	d.setUTCHours(hour, 0, 0, 0);
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
 
 function makeRecord(
@@ -28,18 +25,13 @@ function makeRecord(
 	duration: number,
 	favorite = 0,
 ): HistoryRecord {
-	return {
+	return makeSampleRecord(
 		id,
+		sampleUtcStamp(daysAgo, hour),
 		text,
-		timestamp: utcStamp(daysAgo, hour),
 		duration,
-		model: "tiny",
-		device: "cpu",
-		word_count: text.trim().split(/\s+/).length,
-		char_count: text.length,
 		favorite,
-		language: "en",
-	};
+	);
 }
 
 const SAMPLE_RECORDS: HistoryRecord[] = [

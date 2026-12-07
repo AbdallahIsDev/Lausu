@@ -99,19 +99,21 @@ describe("page shell — one shell for every page-level state screen", () => {
 		it(`${file} — ${branch} sits in the page shell`, () => {
 			const page = FILES.find((f) => f.name === file);
 			expect(page, `${file} not found under pages/`).toBeTruthy();
-			expect(page?.text).toContain(STATE_SHELL);
+			expect(page?.text).toContain("PAGE_SHELL_CLASS");
 		});
 	}
 
 	it("the shell the guard demands is the shell the pages use", () => {
-		// Guard the guard: if STATE_SHELL ever stops matching real markup,
-		// the assertions above would pass vacuously against a typo. The
-		// canonical loaded-page shell (no centring) must also be present.
-		const loaded = FILES.filter((f) =>
-			f.text.includes(
-				"mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6",
-			),
+		// Guard the guard: the constant itself must carry the exact
+		// shell string, and the loaded-page shell must be in wide use.
+		const utils = readFileSync(
+			resolve(__dirname, "../../lib/utils.ts"),
+			"utf8",
 		);
+		expect(utils).toContain(
+			'export const PAGE_SHELL_CLASS =\n\t"mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6";',
+		);
+		const loaded = FILES.filter((f) => f.text.includes("PAGE_SHELL_CLASS"));
 		expect(loaded.length).toBeGreaterThan(5);
 	});
 });

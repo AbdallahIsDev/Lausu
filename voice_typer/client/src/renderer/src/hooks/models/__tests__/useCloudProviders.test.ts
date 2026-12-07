@@ -532,7 +532,7 @@ describe("useCloudProviders, testConnection lifecycle", () => {
 		expect(message).not.toContain("http_error");
 	});
 
-	it("reports an IPC throw as a toast carrying the error message", async () => {
+	it("reports an IPC throw as a toast carrying plain mapped words", async () => {
 		callMock.mockRejectedValue(new Error("network unreachable"));
 		const args = makeHookArgs({ openai: OPENAI_KEY }, makeConfig());
 		const { result } = renderHook(() => useCloudProviders(args));
@@ -542,7 +542,7 @@ describe("useCloudProviders, testConnection lifecycle", () => {
 		});
 
 		expect(showSnackMock).toHaveBeenCalledWith(
-			"models.test.connectionTestFailed: error=network unreachable",
+			"models.test.connectionTestFailed: error=errors.unknown",
 			"error",
 		);
 		expect(result.current.testingProviders.openai).toBeUndefined();
@@ -822,7 +822,7 @@ describe("useCloudProviders, activateCloudModel", () => {
 		});
 
 		expect(showSnackMock).toHaveBeenCalledWith(
-			"models.snack.selectFailed: name=Whisper 1, error=validation failed",
+			"models.snack.selectFailed: name=Whisper 1, error=errors.unknown",
 			"error",
 		);
 		// The UI must stay in sync with what the backend actually

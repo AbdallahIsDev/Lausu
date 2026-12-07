@@ -21,16 +21,10 @@ function StatsShareImageInner({
 	const locale: Locale = getLocale();
 	const isRtl = isRtlLocale(locale);
 
-	// Accent value colour, guaranteed legible against the card surface.
+	// Accent colour for the brand glyph, guaranteed legible on the surface.
 	const accent = legibleOn(
 		palette.primary,
 		palette.surface,
-		palette.foreground,
-	);
-	// Mode-chip colour, guaranteed legible against the background.
-	const modeAccent = legibleOn(
-		palette.primary,
-		palette.background,
 		palette.foreground,
 	);
 
@@ -86,217 +80,111 @@ function StatsShareImageInner({
 							strokeLinecap="round"
 						/>
 					</svg>
-					<div style={{ lineHeight: 1.15 }}>
-						<div
-							style={{
-								fontSize: "22px",
-								fontWeight: 700,
-								letterSpacing: "-0.01em",
-							}}
-						>
-							{APP_NAME}
-						</div>
-						<div
-							style={{
-								fontSize: "14px",
-								color: palette.mutedForeground,
-								fontWeight: 500,
-							}}
-						>
-							{t("stats.shareImage.title")}
-						</div>
-					</div>
-				</div>
-
-				<div
-					style={{
-						display: "flex",
-						alignItems: "center",
-						gap: "10px",
-						padding: "10px 18px",
-						borderRadius: "999px",
-						border: `1px solid ${palette.border}`,
-						background: palette.surface,
-					}}
-				>
-					<span
+					<div
 						style={{
-							width: "10px",
-							height: "10px",
-							borderRadius: "50%",
-							background: modeAccent,
+							fontSize: "22px",
+							fontWeight: 700,
+							letterSpacing: "-0.01em",
+							lineHeight: 1.15,
 						}}
-						aria-hidden
-					/>
-					<span
-						style={{ fontSize: "16px", fontWeight: 600, color: modeAccent }}
 					>
-						{stats.modeDisplay}
-					</span>
-					<span style={{ fontSize: "14px", color: palette.mutedForeground }}>
-						{stats.modeDetail}
-					</span>
+						{APP_NAME}
+					</div>
 				</div>
 			</div>
 
-			{/* ── Stats grid ────────────────────────────────────────── */}
+			{/* ── Stats surface: ONE joined card, hairline dividers, the
+			    same shape as the Analytics page's merged stat card. */}
 			<div
 				style={{
 					flex: 1,
+					margin: "28px 48px 36px",
 					display: "grid",
-					gridTemplateColumns: "repeat(3, 1fr)",
-					gap: "16px",
-					padding: "32px 48px",
+					gridTemplateColumns: "repeat(5, 1fr)",
+					borderRadius: "20px",
+					border: `1px solid color-mix(in srgb, ${palette.border} 8%, transparent)`,
+					background: mixHexColors(palette.surface, palette.foreground, 0.06),
+					overflow: "hidden",
 				}}
 			>
-				<StatCard
-					value={stats.wpmDisplay}
-					valueColor={stats.hasTodayActivity ? accent : palette.mutedForeground}
-					label={t("stats.shareImage.wpm")}
-					detail={
-						stats.hasTodayActivity && stats.fasterThanAvg
-							? stats.fasterThanAvg
-							: t("stats.shareImage.noDictationToday")
-					}
-					palette={palette}
-				/>
-				<StatCard
-					value={stats.minutesSavedDisplay}
-					valueColor={accent}
-					label={t("stats.shareImage.minutesSaved")}
-					detail={t("stats.shareImage.savedVsTyping")}
-					palette={palette}
-				/>
-				<StatCard
-					value={stats.dictations}
-					valueColor={palette.foreground}
-					label={t("stats.shareImage.dictations")}
-					palette={palette}
-				/>
-				<StatCard
-					value={stats.activeDays}
-					valueColor={palette.foreground}
-					label={t("stats.shareImage.activeDays")}
-					detail={stats.activeDaysDetail ?? undefined}
-					palette={palette}
-				/>
-				<StatCard
-					value={stats.words}
-					valueColor={palette.foreground}
-					label={t("stats.shareImage.words")}
-					palette={palette}
-				/>
-				<StatCard
-					value={stats.recordingTime}
-					valueColor={palette.foreground}
-					label={t("stats.shareImage.recordingTime")}
-					palette={palette}
-				/>
+				{[
+					{
+						value: stats.dictations,
+						label: t("stats.shareImage.dictations"),
+						detail: undefined,
+					},
+					{
+						value: stats.words,
+						label: t("stats.shareImage.words"),
+						detail: undefined,
+					},
+					{
+						value: stats.recordingTime,
+						label: t("stats.shareImage.recordingTime"),
+						detail: undefined,
+					},
+					{
+						value: stats.minutesSavedDisplay,
+						label: t("stats.shareImage.minutesSaved"),
+						detail: t("stats.shareImage.savedVsTyping"),
+					},
+					{
+						value: stats.activeDays,
+						label: t("stats.shareImage.activeDays"),
+						detail: stats.activeDaysDetail ?? undefined,
+					},
+				].map((cell, i) => (
+					<div
+						key={cell.label}
+						style={{
+							display: "flex",
+							flexDirection: "column",
+							justifyContent: "center",
+							gap: "8px",
+							padding: "26px 28px",
+							...(i > 0
+								? {
+										borderLeft: `1px solid color-mix(in srgb, ${palette.border} 8%, transparent)`,
+									}
+								: {}),
+						}}
+					>
+						<div
+							style={{
+								fontSize: "15px",
+								fontWeight: 600,
+								color: palette.mutedForeground,
+							}}
+						>
+							{cell.label}
+						</div>
+						<div
+							style={{
+								fontSize: "44px",
+								fontWeight: 750,
+								letterSpacing: "-0.02em",
+								lineHeight: 1,
+								color: palette.foreground,
+								fontVariantNumeric: "tabular-nums",
+								whiteSpace: "nowrap",
+							}}
+						>
+							{cell.value}
+						</div>
+						<div
+							style={{
+								fontSize: "13px",
+								lineHeight: "1.2em",
+								minHeight: "1.2em",
+								color: palette.mutedForeground,
+								opacity: cell.detail ? 0.8 : undefined,
+							}}
+						>
+							{cell.detail ?? ""}
+						</div>
+					</div>
+				))}
 			</div>
-
-			{/* ── Footer: model / device + subtle watermark ─────────── */}
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "space-between",
-					padding: "0 48px 30px",
-					borderTop: `1px solid ${palette.border}`,
-				}}
-			>
-				<div style={{ fontSize: "14px", color: palette.mutedForeground }}>
-					{/* model/device arrive pre-formatted ("Tiny", "GPU") or
-						empty when no model is installed, render as-is. */}
-					{stats.model || stats.device
-						? [stats.model, stats.device].filter(Boolean).join(" · ")
-						: ""}
-				</div>
-				<div
-					style={{
-						fontSize: "13px",
-						color: palette.mutedForeground,
-						letterSpacing: "0.04em",
-					}}
-				>
-					{t("stats.shareImage.exportedFrom", { appName: APP_NAME })}
-				</div>
-			</div>
-		</div>
-	);
-}
-
-/** One card in the stats grid. `detail` is optional, cards without a
- * detail line keep a stable height via a reserved slot. */
-function StatCard({
-	value,
-	valueColor,
-	label,
-	detail,
-	palette,
-}: {
-	value: string;
-	valueColor: string;
-	label: string;
-	detail?: string;
-	palette: StatsThemePalette;
-}) {
-	return (
-		<div
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				justifyContent: "center",
-				gap: "6px",
-				padding: "22px 26px",
-				borderRadius: "16px",
-				// Card surface lifted slightly toward the foreground so the
-				// card is clearly FRAMED against the image background (the
-				// raw --surface token is often nearly identical to --background
-				// in dark themes, making the cards look like floating text).
-				// Both inputs are theme tokens, so the lift stays correct
-				// across every preset.
-				background: mixHexColors(palette.surface, palette.foreground, 0.06),
-				border: `1px solid ${mixHexColors(
-					palette.border,
-					palette.foreground,
-					0.25,
-				)}`,
-			}}
-		>
-			<div
-				style={{
-					fontSize: "46px",
-					fontWeight: 750,
-					letterSpacing: "-0.02em",
-					lineHeight: 1,
-					color: valueColor,
-					fontVariantNumeric: "tabular-nums",
-				}}
-			>
-				{value}
-			</div>
-			<div
-				style={{
-					fontSize: "15px",
-					fontWeight: 600,
-					color: palette.mutedForeground,
-				}}
-			>
-				{label}
-			</div>
-			{detail ? (
-				<div
-					style={{
-						fontSize: "13px",
-						color: palette.mutedForeground,
-						opacity: 0.8,
-					}}
-				>
-					{detail}
-				</div>
-			) : (
-				<div style={{ fontSize: "13px", lineHeight: "1.2em" }} aria-hidden />
-			)}
 		</div>
 	);
 }

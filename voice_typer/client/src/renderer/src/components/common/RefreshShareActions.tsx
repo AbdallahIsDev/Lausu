@@ -18,6 +18,8 @@ export interface RefreshShareActionsProps {
 	refreshing?: boolean;
 	/** Pages that show freshness only once data exists pass false until then. */
 	showRefresh?: boolean;
+	/** Refresh mounted but disabled (no data yet) instead of hidden. */
+	refreshDisabled?: boolean;
 	actions: ShareStatsActions;
 	stats: ShareStats | null;
 	palette: StatsThemePalette;
@@ -35,6 +37,7 @@ export function RefreshShareActions({
 	agoLabel,
 	onRefresh,
 	refreshing = false,
+	refreshDisabled = false,
 	showRefresh = true,
 	actions,
 	stats,
@@ -50,6 +53,7 @@ export function RefreshShareActions({
 					agoLabel={agoLabel}
 					onRefresh={onRefresh}
 					refreshing={refreshing}
+					disabled={refreshDisabled}
 					segmented
 					compact={compact}
 				/>

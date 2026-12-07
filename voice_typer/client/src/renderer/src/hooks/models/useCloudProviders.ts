@@ -17,12 +17,12 @@ import { useCallback, useState } from "react";
 import type { PythonCall } from "@/hooks/usePython";
 import { t } from "@/i18n/i18n";
 import { consentBodyKey, openConsentGate } from "@/lib/consentGate";
+import { userFacingErrorMessage } from "@/lib/errors/userFacingErrorMessage";
 import {
 	type CloudModelRef,
 	type CloudProviderKey,
 	cloudModelLabel,
 	connectionFailureKey,
-	formatErrorMessage,
 	getProviderLabel,
 	isRealtimeGuardOnly,
 	isValidApiKeyFormat,
@@ -278,12 +278,15 @@ export function useCloudProviders({
 					);
 				}
 			} catch (err) {
-				// `formatErrorMessage` only extracts the error's `message`
-				// field, so the `Authorization` header value never reaches
-				// the toast.
+				// Raw detail stays in the log only: the toast gets the
+				// mapped plain words, never the backend's HTTP text.
+				console.error(
+					"[renderer:useCloudProviders] connection test failed:",
+					err,
+				);
 				showSnack(
 					t("models.test.connectionTestFailed", {
-						error: formatErrorMessage(err),
+						error: userFacingErrorMessage(err, t, t("errors.unknown")),
 					}),
 					"error",
 				);
@@ -355,10 +358,11 @@ export function useCloudProviders({
 				// state is NOT merged (the `setConfig` call is above the
 				// throw point only when the write succeeded), so the UI
 				// stays in sync with what the backend actually persisted.
+				console.error("[renderer:useCloudProviders] select model failed:", err);
 				showSnack(
 					t("models.snack.selectFailed", {
 						name: label,
-						error: formatErrorMessage(err),
+						error: userFacingErrorMessage(err, t, t("errors.unknown")),
 					}),
 					"error",
 				);

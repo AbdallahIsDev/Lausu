@@ -20,21 +20,13 @@ import { FALLBACK_THEME_PALETTE } from "@/lib/theme-palette";
 import type { ShareStats } from "@/types/stats";
 
 const TEST_STATS: ShareStats = {
-	wpm: 92,
-	wpmDisplay: "92",
 	minutesSaved: 18,
 	minutesSavedDisplay: "18",
-	modeDisplay: "Offline",
-	modeDetail: "Local Model",
-	fasterThanAvg: "120% faster than avg typer",
-	hasTodayActivity: true,
 	dictations: "42",
 	activeDays: "12",
 	activeDaysDetail: "5-day streak",
 	words: "8400",
 	recordingTime: "1h 12m",
-	model: "Tiny",
-	device: "GPU",
 };
 
 function renderDialog(ui: React.ReactNode) {

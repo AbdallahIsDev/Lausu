@@ -12,8 +12,8 @@
  *   - Shows a localized title + description explaining the disconnect.
  *   - When `status === "connecting"`: shows a Spinner + the
  *     `connectingProgress` value (if any) as a progress bar.
- *   - When `status === "disconnected"`: shows the last error (if any)
- *     and a primary Retry button.
+ *   - When `status === "disconnected"`: shows the localised hint
+ *     (never the raw error text) and a primary Retry button.
  *   - Uses a LOCAL card (bg-surface, subtle border) instead of the shared
  *     `<EmptyState variant="error">`: that error variant paints a
  *     full-card destructive wash + role="alert", which is out of scope
@@ -33,14 +33,12 @@ import { isRecoveringStatus } from "@/stores/appStore";
 
 interface ConnectionStatusScreenProps {
 	status: string;
-	lastError: string | null;
 	onRetry: () => void;
 	connectingProgress: number | null;
 }
 
 export function ConnectionStatusScreen({
 	status,
-	lastError,
 	onRetry,
 	connectingProgress,
 }: ConnectionStatusScreenProps) {
@@ -76,13 +74,11 @@ export function ConnectionStatusScreen({
 			? t("app.restartingBackend")
 			: t("app.lostConnection");
 
-	// For disconnected: surface the raw error verbatim when present
-	// (it's the most actionable signal, e.g. "Python process exited
-	// with code 137"), otherwise fall back to the generic
-	// `lostConnectionHint`. For connecting / restarting: show the
-	// generic "this usually takes a few seconds" hint.
+	// Always the localised hint, never the raw error text (the raw
+	// failure is logged by the connection hook; exit codes and IPC
+	// strings mean nothing to the user standing here).
 	const description = isDisconnected
-		? (lastError ?? t("app.lostConnectionHint"))
+		? t("app.lostConnectionHint")
 		: t("app.restartingHint");
 
 	const progressPercent =

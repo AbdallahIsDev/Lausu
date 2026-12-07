@@ -11,19 +11,23 @@
 
 import { PuzzleIcon } from "@hugeicons/core-free-icons";
 import { useCallback } from "react";
+import { Skeleton } from "skullet/react";
 import { SettingRow } from "@/components/common/SettingRow";
 import { SettingsSection } from "@/components/common/SettingsSection";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n/i18n";
 import { PluginCard } from "@/pages/plugins/components/PluginCard";
 import { usePlugins } from "@/pages/plugins/hooks/usePlugins";
+import { SAMPLE_PLUGINS } from "@/pages/plugins/lib/sample";
 
 export function PluginsPanel() {
 	const t = useT();
 	const {
 		plugins,
 		shared,
+		loading,
 		loadError,
 		loadPlugins,
 		setActivePlugin,
@@ -51,29 +55,43 @@ export function PluginsPanel() {
 					actionLabel={t("plugins.retry")}
 					onAction={() => void loadPlugins()}
 				/>
-			) : plugins.length === 0 ? (
-				<EmptyState
-					icon={PuzzleIcon}
-					title={t("plugins.emptyTitle")}
-					description={t("plugins.emptyDescription")}
-					actionLabel={t("plugins.retry")}
-					onAction={() => void loadPlugins()}
-				/>
 			) : (
-				<div
-					className="grid gap-4"
-					style={{
-						gridTemplateColumns: `repeat(${Math.min(plugins.length, 2)}, minmax(0, 1fr))`,
-					}}
+				// Measured skeleton while the catalog loads: the empty
+				// state only renders after a load completes, never as a
+				// first-frame flash.
+				<Skeleton
+					data={loading ? null : plugins}
+					sample={SAMPLE_PLUGINS}
+					id="plugins-panel"
+					label={skeletonLoadingLabel()}
 				>
-					{plugins.map((plugin) => (
-						<PluginCard
-							key={plugin.id}
-							plugin={plugin}
-							onActivate={handleActivate}
-						/>
-					))}
-				</div>
+					{(items) =>
+						items.length === 0 ? (
+							<EmptyState
+								icon={PuzzleIcon}
+								title={t("plugins.emptyTitle")}
+								description={t("plugins.emptyDescription")}
+								actionLabel={t("plugins.retry")}
+								onAction={() => void loadPlugins()}
+							/>
+						) : (
+							<div
+								className="grid gap-4"
+								style={{
+									gridTemplateColumns: `repeat(${Math.min(items.length, 2)}, minmax(0, 1fr))`,
+								}}
+							>
+								{items.map((plugin) => (
+									<PluginCard
+										key={plugin.id}
+										plugin={plugin}
+										onActivate={handleActivate}
+									/>
+								))}
+							</div>
+						)
+					}
+				</Skeleton>
 			)}
 
 			<SettingsSection

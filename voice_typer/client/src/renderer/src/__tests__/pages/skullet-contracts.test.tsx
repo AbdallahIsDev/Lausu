@@ -64,10 +64,13 @@ describe("samples never leak into role queries", () => {
 		// list a user sees without drawing a multi-thousand-pixel
 		// skeleton for a three-row history (see the sample's comment).
 		expect(SAMPLE_HISTORY_LIST.records).toHaveLength(8);
-		// The shipped build has no plugin workspace (`registry.discover()`
-		// answers []), so the list skeleton measures the empty state rather
-		// than inventing cards the page would never render.
-		expect(SAMPLE_PLUGINS).toEqual([]);
+		// The shipped build carries the internal STT plugins, so the
+		// skeleton measures their cards rather than an empty state.
+		expect(SAMPLE_PLUGINS.map((plugin) => plugin.id)).toEqual([
+			"chatgpt_stt",
+			"anthropic_stt",
+			"google_stt",
+		]);
 		// Skeleton sample for the five registry production models; dev-only
 		// `tiny` is never offered, and the registry default is recommended.
 		expect(SAMPLE_MODEL_OPTIONS.map((option) => option.name)).toEqual([

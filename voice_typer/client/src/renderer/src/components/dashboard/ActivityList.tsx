@@ -227,7 +227,7 @@ const ActivityListRow = memo(function ActivityListRow({
 			ref={rowRef}
 			data-history-row-id={item.id}
 			className={`flex flex-col gap-2 transition-colors ${
-				flushPosition ? flushPadding : "px-4 py-2.5"
+				flushPosition ? flushPadding : "ps-4 py-2.5 pe-2"
 			} ${highlighted ? "bg-primary/5 ring-1 ring-primary" : ""}`}
 		>
 			<div className="flex min-w-0 flex-col gap-1">
@@ -511,17 +511,38 @@ function ActivityListInner({
 		};
 	}, []);
 
-	const handleCopy = useCallback(async (item: HistoryRecord) => {
-		try {
-			await navigator.clipboard.writeText(item.text);
-			setCopiedId(item.id);
-			toast.success(t("history.copiedToClipboard"));
-			if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
-			copyTimeoutRef.current = setTimeout(() => setCopiedId(null), 2000);
-		} catch {
-			toast.error(t("activityList.failedToCopy"));
-		}
-	}, []);
+	const handleCopy = useCallback(
+		async (item: HistoryRecord) => {
+			try {
+				// List rows carry only the truncated preview for long
+				// entries: fetch the full text first so Copy never silently
+				// copies a fragment. No fetcher (legacy callers/tests)
+				// keeps the old copy-what's-held behaviour.
+				let text = item.text;
+				if (item.text_truncated === true) {
+					const fetcher = onFetchFullRecord ?? onFetchFullText;
+					if (fetcher) {
+						const full = await fetcher(item.id);
+						const fullText =
+							typeof full === "string" ? full : (full?.text ?? "");
+						if (!fullText) {
+							toast.error(t("activityList.loadTextFailed"));
+							return;
+						}
+						text = fullText;
+					}
+				}
+				await navigator.clipboard.writeText(text);
+				setCopiedId(item.id);
+				toast.success(t("history.copiedToClipboard"));
+				if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+				copyTimeoutRef.current = setTimeout(() => setCopiedId(null), 2000);
+			} catch {
+				toast.error(t("activityList.failedToCopy"));
+			}
+		},
+		[onFetchFullRecord, onFetchFullText],
+	);
 
 	const closeViewer = useCallback(() => {
 		viewerTokenRef.current += 1;
@@ -582,7 +603,9 @@ function ActivityListInner({
 				: view === "compare" && originalText !== ""
 					? `${t("history.viewFinal")}:\n${finalText}\n\n${t("history.viewOriginal")}:\n${originalText}`
 					: finalText;
-		void handleCopy({ ...viewing.item, text: payload });
+		// text_truncated cleared: payload is already the full (or
+		// view-selected) text, so handleCopy must not refetch Final.
+		void handleCopy({ ...viewing.item, text: payload, text_truncated: false });
 	}, [viewing, view, handleCopy]);
 
 	const viewerTitle = viewing
@@ -727,7 +750,7 @@ function ActivityListInner({
 						<div
 							className={cn(
 								"flex items-end justify-between w-full",
-								flush && "items-center px-4 py-1.5",
+								flush && "items-center ps-4 py-1.5 pe-2",
 							)}
 						>
 							<span className="text-xs font-medium text-foreground">
@@ -802,7 +825,7 @@ function ActivityListInner({
 					<div
 						className={cn(
 							"flex items-end justify-between w-full",
-							flush && "items-center px-4 py-1.5",
+							flush && "items-center ps-4 py-1.5 pe-2",
 						)}
 					>
 						<span className="text-xs font-medium text-foreground">{title}</span>
@@ -826,44 +849,30 @@ function ActivityListInner({
 								aria-labelledby={
 									group.label ? `history-date-${group.key}` : undefined
 								}
-								className={
-									flush
-										? "flex flex-col overflow-hidden rounded-lg bg-border/10 p-0 dark:bg-border/5"
-										: "rounded-lg border-0 border-border/8 bg-border/10 dark:border dark:bg-surface-subtle"
-								}
+								className="flex flex-col overflow-hidden rounded-lg bg-border/10 p-0 dark:bg-border/5"
 							>
 								{group.label && (
-									<div className={flush ? "px-4 py-2.75" : "px-4 pt-3 pb-1"}>
+									<div className="px-4 py-2.75">
 										<h2
 											id={`history-date-${group.key}`}
-											className={
-												flush
-													? "text-xs font-medium text-foreground"
-													: "text-xs font-medium tracking-wide text-muted-foreground"
-											}
+											className="text-xs font-medium text-foreground"
 										>
 											{group.label}
 										</h2>
 									</div>
 								)}
-								<DividedCard
-									variant={flush ? "inset" : "plain"}
-									paddingX={flush ? "px-4" : ""}
-									paddingY={flush ? "py-2.5" : ""}
-								>
+								<DividedCard variant="inset" paddingX="px-4" paddingY="py-2.5">
 									{group.records.map((record, idx) =>
 										renderRow(
 											record,
 											!!group.label,
-											flush
-												? group.records.length === 1
-													? "single"
-													: idx === 0
-														? "first"
-														: idx === group.records.length - 1
-															? "last"
-															: "middle"
-												: undefined,
+											group.records.length === 1
+												? "single"
+												: idx === 0
+													? "first"
+													: idx === group.records.length - 1
+														? "last"
+														: "middle",
 										),
 									)}
 								</DividedCard>

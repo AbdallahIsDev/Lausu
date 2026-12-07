@@ -209,8 +209,9 @@ describe("BG-10: Dashboard Share button always mounted, disabled without data (C
 		// is gone. Availability is a boolean feeding `disabled`.
 		expect(DASHBOARD_SRC).toMatch(/shareDisabled/);
 		expect(DASHBOARD_SRC).toMatch(/!canShareStats\(\s*\{/);
-		expect(DASHBOARD_SRC).toMatch(/todayCount:\s*data\?\.todayCount/);
-		expect(DASHBOARD_SRC).toMatch(/totalCount:\s*data\?\.totalCount/);
+		// Availability follows the SELECTED period, not today.
+		expect(DASHBOARD_SRC).toMatch(/todayCount:\s*period\.count/);
+		expect(DASHBOARD_SRC).toMatch(/totalCount:\s*0/);
 		// (We can't ban the substring entirely, the field is still
 		// read elsewhere, but the specific gating expression
 		// `data.todayCount > 0 && (` is gone.)
@@ -250,13 +251,16 @@ describe("DJ-93: Dashboard share-image container style hoisted to module-level c
 		expect(DASHBOARD_SRC).toMatch(
 			/const\s+SHARE_IMAGE_CAPTURE_STYLE\s*:\s*CSSProperties\s*=/,
 		);
+		// Rendered through a portal to <body>: no ancestor stacking
+		// context (e.g. the page-enter transform) can paint it on screen.
+		expect(DASHBOARD_SRC).toMatch(/createPortal\(/);
 	});
 
 	it("share-image capture container style values are present in the hoisted constant", () => {
-		// Pin the four style values that the share-image capture target
-		// depends on: position:absolute (off-screen positioning),
-		// top:0 + left:0 (anchor to top-left), zIndex:-100 (behind
-		// everything else), pointerEvents:none (invisible to mouse).
+		// Pin the style values that the share-image capture target
+		// depends on: position:fixed far off-screen (left:-10000),
+		// pointerEvents:none. No zIndex trick — the portal mount is
+		// what keeps it invisible in every stacking context.
 		// The values are checked inside the constant declaration block
 		// (between `SHARE_IMAGE_CAPTURE_STYLE: CSSProperties = {` and the
 		// closing `}`), not anywhere else in the file, so a future
@@ -267,10 +271,10 @@ describe("DJ-93: Dashboard share-image container style hoisted to module-level c
 		const constBlockEnd = DASHBOARD_SRC.indexOf("};", constStart);
 		expect(constBlockEnd).toBeGreaterThan(constStart);
 		const constBlock = DASHBOARD_SRC.slice(constStart, constBlockEnd + 2);
-		expect(constBlock).toMatch(/position:\s*"absolute"/);
+		expect(constBlock).toMatch(/position:\s*"fixed"/);
 		expect(constBlock).toMatch(/top:\s*0/);
-		expect(constBlock).toMatch(/left:\s*0/);
-		expect(constBlock).toMatch(/zIndex:\s*-100/);
+		expect(constBlock).toMatch(/left:\s*-10000/);
+		expect(constBlock).not.toMatch(/zIndex/);
 		expect(constBlock).toMatch(/pointerEvents:\s*"none"/);
 	});
 
@@ -309,7 +313,7 @@ describe("Dashboard noDataDescription interpolates {hotkey} from config", () => 
 		// so the shortcut renders as keycaps (C-UI-1) rather than raw
 		// config syntax (`<caps_lock>`).
 		expect(DASHBOARD_SRC).toMatch(
-			/noDataDescription",\s*\{\s*hotkey:\s*NO_DATA_HOTKEY_MARKER\s*\}\)[\s\S]*?formatHotkey\(configRaw\?\.hotkey\s*\|\|\s*HOTKEY_DEFAULT\)/,
+			/noDataDescription",\s*\{\s*hotkey:\s*NO_DATA_HOTKEY_MARKER,?\s*\}\)[\s\S]*?formatHotkey\(configRaw\?\.hotkey\s*\|\|\s*HOTKEY_DEFAULT\)/,
 		);
 		// The marker is rendered through HotkeyChips, not as plain text.
 		expect(DASHBOARD_SRC).toMatch(/renderNoDataDescription\(/);
@@ -600,7 +604,7 @@ describe("Analytics polish: stat-card spacing, sublabel pruning, header chrome",
 		// POLISH round 2: the cell carries a minimum height so the
 		// auto-top-margin actually has room to spread (a cell only as
 		// tall as its content leaves no breathing space).
-		expect(statCardSrc).toMatch(/min-h-24/);
+		expect(statCardSrc).toMatch(/min-h-17/);
 		// The moved derived-metric cells (Longest session / Corrections)
 		// are StatCards now, so they share this exact rhythm.
 	});
@@ -678,7 +682,8 @@ describe("Range + refresh controls live outside the scrolling body", () => {
 
 		expect(heading).toBeTruthy();
 		expect(heading).toContain("<RefreshShareActions");
-		expect(heading).toContain("showRefresh={data !== null}");
+		// Refresh is always mounted, disabled until data lands.
+		expect(heading).toContain("refreshDisabled={!data || isCustomLoading}");
 		// …and the old standalone row is gone.
 		expect(DASHBOARD_SRC).not.toMatch(
 			/flex flex-wrap items-center justify-between gap-3 pb-2/,

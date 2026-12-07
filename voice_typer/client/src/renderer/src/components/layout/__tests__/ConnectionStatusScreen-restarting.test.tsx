@@ -35,7 +35,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -60,7 +59,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -75,7 +73,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="restarting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -98,7 +95,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="restarting"
-				lastError={null}
 				onRetry={onRetry}
 				connectingProgress={null}
 			/>,
@@ -117,7 +113,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="reconnecting"
-				lastError={null}
 				onRetry={onRetry}
 				connectingProgress={null}
 			/>,
@@ -139,7 +134,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -151,7 +145,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError="boom"
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -163,7 +156,6 @@ describe("ConnectionStatusScreen, roleless wrapper + restarting spinner + force-
 		render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,

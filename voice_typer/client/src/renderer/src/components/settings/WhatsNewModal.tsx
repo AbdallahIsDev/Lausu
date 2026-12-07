@@ -13,6 +13,7 @@
 
 import changelogRaw from "virtual:release-notes";
 import { memo, type ReactNode, useMemo } from "react";
+import { APP_VERSION } from "@/branding";
 import { Modal, ModalFooter } from "@/components/common/Modal";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,9 +22,6 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { useT } from "@/i18n/i18n";
-import pkg from "../../../../../package.json";
-
-const APP_VERSION = pkg.version as string;
 
 interface ReleaseSection {
 	title: string;

@@ -72,7 +72,6 @@ describe("F-17: axe-core WCAG scan, ConnectionStatusScreen (all three states)", 
 		const { container } = render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -84,7 +83,6 @@ describe("F-17: axe-core WCAG scan, ConnectionStatusScreen (all three states)", 
 		const { container } = render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={42}
 			/>,
@@ -96,7 +94,6 @@ describe("F-17: axe-core WCAG scan, ConnectionStatusScreen (all three states)", 
 		const { container } = render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError="Python process exited with code 137"
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -108,7 +105,6 @@ describe("F-17: axe-core WCAG scan, ConnectionStatusScreen (all three states)", 
 		const { container } = render(
 			<ConnectionStatusScreen
 				status="disconnected"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -120,7 +116,6 @@ describe("F-17: axe-core WCAG scan, ConnectionStatusScreen (all three states)", 
 		const { container } = render(
 			<ConnectionStatusScreen
 				status="restarting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,
@@ -144,7 +139,6 @@ describe("F-17: axe-core WCAG scan, ConnectionStatusScreen (all three states)", 
 		const { container } = render(
 			<ConnectionStatusScreen
 				status="connecting"
-				lastError={null}
 				onRetry={vi.fn()}
 				connectingProgress={null}
 			/>,

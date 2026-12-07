@@ -10,7 +10,11 @@ import { useNavigation } from "@/hooks/useNavigation";
 import { usePython, usePythonEvent } from "@/hooks/usePython";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
-import { consentBodyKey, openConsentGate } from "@/lib/consentGate";
+import {
+	ONBOARDING_CONSENT_FIELDS as CONSENT_FIELDS,
+	consentBodyKey,
+	openConsentGate,
+} from "@/lib/consentGate";
 import {
 	CLOUD_PROVIDERS,
 	type CloudProviderKey,
@@ -19,20 +23,6 @@ import {
 import type { LausuConfig } from "@/types/config";
 import { HOTKEY_DEFAULT, MODEL_DEFAULT } from "../lib/constants";
 import type { ModelOption, StepInfo } from "../lib/types";
-
-// The seven consent flags surfaced on the consolidated Consent step
-// (voice biometric, HuggingFace, configured cloud ASR,
-// LLM polish). Module-level so useCallbacks/effects can list it as a
-// stable dep without re-creating the array every render.
-const CONSENT_FIELDS = [
-	"voice_biometric_consent",
-	"huggingface_consent",
-	"cloud_openai_consent",
-	"cloud_groq_consent",
-	"cloud_deepgram_consent",
-	"cloud_gemini_consent",
-	"llm_polish_consent",
-] as const;
 
 export type BackendChoice = "local" | "cloud";
 
@@ -708,10 +698,11 @@ export function useOnboardingWizard(
 		await applyOnboarding();
 	}, [guardCloudConsent, applyOnboarding]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: callRef is a useLatestRef mirror, .current must NOT become a dep
 	const handlePrev = useCallback(async () => {
 		setSubmitting(true);
 		try {
-			const newStep = await call<StepInfo>("onboarding_prev_step");
+			const newStep = await callRef.current<StepInfo>("onboarding_prev_step");
 			setStep(newStep);
 		} catch (err) {
 			console.error("[renderer:useOnboardingWizard] Failed to go back:", err);
@@ -719,7 +710,7 @@ export function useOnboardingWizard(
 		} finally {
 			setSubmitting(false);
 		}
-	}, [call, showSnack]);
+	}, [showSnack]);
 
 	// Skip is a SECOND VALID COMPLETION PATH on the backend (onboarding.skip
 	// marks the status document complete). We deliberately do NOT persist the

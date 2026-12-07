@@ -304,11 +304,7 @@ export function useMicrophoneData({
 				// path can show a retry EmptyState instead of an
 				// ambiguous empty list.
 				if (!isCancelled()) {
-					setLoadError(
-						err instanceof Error
-							? err.message
-							: t("microphone.loadFailedDescription"),
-					);
+					setLoadError(t("microphone.loadFailedDescription"));
 				}
 			} finally {
 				if (!isCancelled()) setLoading(false);

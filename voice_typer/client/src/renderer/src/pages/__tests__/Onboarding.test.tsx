@@ -461,8 +461,8 @@ describe("Onboarding init failure", () => {
 				"The app encountered an unexpected error. Your data is safe.",
 			),
 		).toBeTruthy();
-		const raw = screen.getByText("backend exploded");
-		expect(raw.tagName).toBe("PRE");
+		// Raw backend text is never rendered on the failure screen.
+		expect(screen.queryByText("backend exploded")).toBeNull();
 		expect(screen.getByRole("button", { name: "Copy error" })).toBeTruthy();
 	});
 });

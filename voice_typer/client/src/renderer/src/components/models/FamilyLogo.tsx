@@ -1,4 +1,5 @@
 import deepgram from "@/assets/models/deepgram.svg";
+import google from "@/assets/models/google.svg";
 import nvidia from "@/assets/models/nvidia.svg";
 import openai from "@/assets/models/openai.svg";
 import qwen from "@/assets/models/qwen.svg";
@@ -9,9 +10,9 @@ const FAMILY_LOGO: Record<string, string> = {
 	qwen,
 	parakeet: nvidia,
 	deepgram,
-	// Cloud provider key → the SAME asset the Plugins page serves
-	// from `src/renderer/public` (single source, no duplicate).
-	gemini: "/plugin-icons/google.svg",
+	// Cloud provider key → the SAME bundled asset the Plugins page uses
+	// (single source, no duplicate, no runtime fetch).
+	gemini: google,
 };
 
 // Black/white logos that must flip to white under the `.dark` theme.

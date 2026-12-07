@@ -211,7 +211,8 @@ describe("History date-grouped list", () => {
 		});
 
 		// Clicking the transcript preview opens the lazy full-text modal.
-		fireEvent.click(screen.getByTestId("activity-row-preview"));
+		// Role query: the aria-hidden sample pane carries the same preview.
+		fireEvent.click(screen.getByRole("button", { name: "View transcript" }));
 
 		await waitFor(() => {
 			expect(mockCall).toHaveBeenCalledWith(

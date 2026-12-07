@@ -330,11 +330,7 @@ export function ShareStatsDialog({
 							{t("stats.shareImage.saveAs")}
 						</Button>
 
-						<div aria-hidden="true" className="h-px bg-border/5" />
-						<p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-							{t("stats.shareImage.socialShare")}
-						</p>
-						<div className="grid grid-cols-2 gap-2">
+						<div className="grid grid-cols-4 gap-2">
 							{SOCIAL_TARGETS.map((target) => (
 								<Button
 									key={target.key}
@@ -343,8 +339,9 @@ export function ShareStatsDialog({
 									onClick={() => void handleSocial(target)}
 									// Same icon→label gap as the local action buttons
 									// (sm size defaults to gap-1; the local buttons
-									// use the default gap-2).
-									className="justify-start gap-2"
+									// use the default gap-2). w-full: each button
+									// fills its grid cell edge to edge.
+									className="w-full justify-start gap-2"
 								>
 									<HugeiconsIcon
 										icon={target.icon}

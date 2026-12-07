@@ -141,12 +141,17 @@ export function ActivityHeatmap({
 				)}
 			</div>
 
+			{/* skullet-block: the grid skeletonizes as one rect INSIDE this
+			    card, so the card's own border/radius/padding frame it. */}
 			<div
+				skullet-block=""
 				role="img"
 				aria-label={t("analytics.heatmap.aria", {
 					total: String(total),
 					days: String(activeDays),
 				})}
+				className="rounded-lg"
+				style={{ borderRadius: "8px" }}
 			>
 				{/* One interaction provider for chart AND legend, placed above
 				    both: `HeatmapInteractionBoundary` requires one, and the
@@ -163,7 +168,7 @@ export function ActivityHeatmap({
 							layout="fluid"
 							// Reserved geometry (C-LIFE-2): the vendored chart
 							// measures its box via ParentSize, whose initial
-							// size is 0×0 — the first frame renders a 28px
+							// size is 0×0 — the first frame renders a 8px
 							// stub that jumps to full height on measure.
 							// Fluid height is exact math (top margin 28 +
 							// 7 rows × (W − left 40) / 53 columns), so W/H
@@ -173,7 +178,7 @@ export function ActivityHeatmap({
 							// holds its height from first paint and the
 							// measured grid fills the reservation instead of
 							// pushing the page down.
-							className="aspect-[6/1] min-h-16"
+							className="aspect-6/1 min-h-16"
 							// Right margin reclaimed so the grid ends flush with
 							// the card's content box: the chart reserved 16px of
 							// its own right padding on top of the card's `p-4`,

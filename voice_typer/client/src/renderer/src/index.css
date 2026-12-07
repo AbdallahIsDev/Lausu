@@ -854,6 +854,46 @@
 	animation: mountFade 150ms ease-out;
 }
 
+/* Page-switch transition (owner request 2026-12-07): the incoming page
+   settles in with a slight scale + blur clear. Applied by PageSwitch on
+   route change only (never on first mount). Transform/filter only, so
+   the compositor runs it without layout work. */
+@keyframes pageEnter {
+	from {
+		opacity: 0;
+		filter: blur(6px);
+		transform: scale(0.985);
+	}
+
+	to {
+		opacity: 1;
+		filter: blur(0);
+		transform: scale(1);
+	}
+}
+
+.page-enter {
+	animation: pageEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Skullet bars inherit measured geometry; text/canvas leaves measure
+   radius 0, so their bars render sharp-cornered against the rounded
+   cards around them. On Analytics (where the chart/heatmap blocks are
+   the large visible surfaces) round every bar to match the card
+   language. Inline radius from the measurer still wins elsewhere. */
+.analytics-page [skullet-bar] {
+	/* biome-ignore lint/complexity/noImportantStyles: must outrank skullet's inline radius */
+	border-radius: 8px !important;
+}
+
+/* Icon/media leaves are painted directly by skullet's injected
+   background (no bar element), so their measured radius 0 stays sharp
+   against the rounded cards. Round those leaves the same way. */
+.analytics-page [skullet-loading] :is(svg, img, canvas) {
+	/* biome-ignore lint/complexity/noImportantStyles: must outrank skullet's inline radius */
+	border-radius: 8px !important;
+}
+
 /* The app-wide `*` kill-switch below does NOT beat class utilities
    (0,1,0 beats 0,0,0 in the cascade), so these classes carry their own
    reduce override, placed after the base for the tie-break (C-ANIM-3). */
@@ -863,6 +903,10 @@
 	}
 
 	.mount-fade {
+		animation: none;
+	}
+
+	.page-enter {
 		animation: none;
 	}
 }

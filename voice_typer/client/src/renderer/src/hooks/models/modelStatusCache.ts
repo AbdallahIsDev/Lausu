@@ -15,7 +15,6 @@ import { peekIpcCache, writeIpcCache } from "@/lib/ipcCache";
 import {
 	isSnapshotFresh,
 	type PrefetchCall,
-	peekValueFlight,
 	shareFlight,
 	type TimestampedSnapshot,
 } from "@/lib/snapshotCache";
@@ -57,11 +56,6 @@ export function writeModelStatusSnapshot(status: ModelStatusResponse): void {
 		status,
 		fetchedAt: Date.now(),
 	} satisfies ModelStatusSnapshot);
-}
-
-/** True when a fresh snapshot makes a disk stat redundant. */
-export function isModelStatusFresh(): boolean {
-	return isSnapshotFresh(readModelStatusSnapshot(), MODEL_STATUS_TTL_MS);
 }
 
 // Force the next reader to re-stat (disk changed under us: a download
@@ -118,11 +112,6 @@ export function fetchSharedModelStatus(
 			return readModelStatusSnapshot()?.status ?? null;
 		},
 	);
-}
-
-/** In-flight shared fetch, if any. */
-export function peekModelStatusFlight(): Promise<ModelStatusResponse | null> | null {
-	return peekValueFlight<ModelStatusResponse | null>(MODEL_STATUS_SNAPSHOT_KEY);
 }
 
 // Hover/focus prefetch for the Models page: warms the status snapshot

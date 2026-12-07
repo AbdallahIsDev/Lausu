@@ -83,12 +83,12 @@ export function StatCard({
 		// right, baseline-aligned so the percentage sits on the
 		// number's own line instead of under it. `mt-auto` on that
 		// row pins the icon+label row to the top of the stretched
-		// cell and pushes the number down; `min-h-24` guarantees the
+		// cell and pushes the number down; `min-h-17` guarantees the
 		// breathing room even when the group's tallest cell is
 		// otherwise only as tall as its content.
 		<div
 			className={cn(
-				"flex min-h-24 flex-col gap-2",
+				"flex min-h-17 flex-col gap-6",
 				flushPosition === "first"
 					? "ps-0 pe-3"
 					: flushPosition === "last"

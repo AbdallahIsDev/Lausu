@@ -1,6 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import googleLogo from "@/assets/models/google.svg";
 import { FamilyLogo } from "@/components/models/FamilyLogo";
 import { groupModelsByFamily, type ModelInfo } from "@/lib/utils/models";
 
@@ -114,14 +115,11 @@ describe("FamilyLogo, one logo per family", () => {
 	});
 
 	it("maps gemini → the shared Plugins-page Google icon, never inverted", () => {
-		// `gemini` reuses `/plugin-icons/google.svg` (the same asset
-		// `pluginIcon.ts` serves on the Plugins page). Public-dir URLs
-		// are not inlined, so assert the literal path. Multicolor brand
+		// `gemini` reuses the bundled google.svg asset (the same import
+		// `pluginIcon.ts` serves on the Plugins page). Multicolor brand
 		// mark, like Qwen/NVIDIA it never inverts.
 		const { container } = render(<FamilyLogo family="gemini" />);
-		expect(getImg(container).getAttribute("src")).toBe(
-			"/plugin-icons/google.svg",
-		);
+		expect(getImg(container).getAttribute("src")).toBe(googleLogo);
 		expect(getImg(container).className).not.toContain("invert");
 	});
 

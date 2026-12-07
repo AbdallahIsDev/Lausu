@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { RouteSkeleton } from "@/components/feedback/skeletons";
 import { Button } from "@/components/ui/button";
 import { usePluginsUnlocked } from "@/hooks/usePluginCatalog";
@@ -48,6 +48,12 @@ export function PageSwitch({
 	// About & Privacy) resolve to their current home even if a caller
 	// bypasses the nav store and hands this switch the old literal.
 	const resolved = resolvePageAlias(page);
+	// Page-enter transition on SWITCHES only: the first mount paints
+	// instantly (no animation), later route changes settle in.
+	const mountedRef = useRef(false);
+	useEffect(() => {
+		mountedRef.current = true;
+	}, []);
 
 	const renderPage = () => {
 		switch (resolved.page) {
@@ -121,6 +127,11 @@ export function PageSwitch({
 	};
 
 	return (
-		<Suspense fallback={<RouteSuspenseFallback />}>{renderPage()}</Suspense>
+		<div
+			key={resolved.page}
+			className={mountedRef.current ? "page-enter h-full" : "h-full"}
+		>
+			<Suspense fallback={<RouteSuspenseFallback />}>{renderPage()}</Suspense>
+		</div>
 	);
 }

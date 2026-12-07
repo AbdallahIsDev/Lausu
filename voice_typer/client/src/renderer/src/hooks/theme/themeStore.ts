@@ -1,10 +1,9 @@
 import { create } from "zustand";
 import {
-	detectInitialThemeMode,
-	LS_CUSTOM_THEME,
 	LS_TEXT_SIZE,
-	LS_THEME_MODE,
 	LS_THEME_PRESET,
+	readLsCustomTheme,
+	readLsThemeMode,
 } from "@/lib/theme-storage-keys";
 import { type CustomThemeData, THEMES } from "@/themes";
 import type { LausuConfig } from "@/types/config";
@@ -13,20 +12,6 @@ import type { LausuConfig } from "@/types/config";
 // ``lib/theme-storage-keys.ts`` (single source of truth) so the
 // bootstrap and the hook cannot drift out of sync, a one-sided key
 // one, producing a FOUC on every launch).
-
-export function readLsThemeMode(): LausuConfig["theme_mode"] {
-	try {
-		const v = localStorage.getItem(LS_THEME_MODE);
-		if (v === "light" || v === "dark") return v;
-	} catch (e) {
-		// localStorage read failure, using default. Common in SSR,
-		// sandboxed renderers, or when storage is disabled.
-		console.warn("[renderer:useTheme] readLsThemeMode failed:", e);
-	}
-	// No explicit choice (absent or legacy "system"): detect the OS
-	// scheme once; detection failure falls back to dark.
-	return detectInitialThemeMode();
-}
 
 export function readLsThemePreset(): LausuConfig["theme_preset"] {
 	try {
@@ -46,27 +31,6 @@ export function readLsThemePreset(): LausuConfig["theme_preset"] {
 		console.warn("[renderer:useTheme] readLsThemePreset failed:", e);
 	}
 	return "default";
-}
-
-export function readLsCustomTheme(): CustomThemeData | null {
-	try {
-		const raw = localStorage.getItem(LS_CUSTOM_THEME);
-		if (raw) {
-			const parsed = JSON.parse(raw);
-			if (
-				parsed &&
-				typeof parsed === "object" &&
-				"light" in parsed &&
-				"dark" in parsed
-			) {
-				return parsed as CustomThemeData;
-			}
-		}
-	} catch (e) {
-		// localStorage parse failure, using default.
-		console.warn("[renderer:useTheme] readLsCustomTheme parse failed:", e);
-	}
-	return null;
 }
 
 export function readLsTextSize(): number {

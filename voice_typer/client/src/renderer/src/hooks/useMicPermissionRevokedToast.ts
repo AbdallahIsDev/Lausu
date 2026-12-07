@@ -22,7 +22,7 @@
 
 import { usePython, usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
-import { useDegradationToastStore } from "@/stores/degradationToastStore";
+import { claimDegradationSlot } from "@/stores/degradationToastStore";
 import { SNACKBAR_DEFAULT_DURATION_MS, useSnackbar } from "./useSnackbar";
 
 /** Sonner id (single replaceable surface). */
@@ -40,16 +40,16 @@ export function useMicPermissionRevokedToast(
 
 	usePythonEvent("microphone_permission_revoked", () => {
 		const now = Date.now();
-		const store = useDegradationToastStore.getState();
-		const last = store.micPermissionRevokedAt;
 		if (
-			last !== null &&
-			now - last < MIC_PERMISSION_REVOKED_TOAST_COOLDOWN_MS
+			!claimDegradationSlot(
+				(s) => s.micPermissionRevokedAt,
+				(s, ts) => s.setMicPermissionRevokedAt(ts),
+				MIC_PERMISSION_REVOKED_TOAST_COOLDOWN_MS,
+				now,
+			)
 		) {
 			return undefined;
 		}
-		store.setMicPermissionRevokedAt(now);
-		store.setLastAnyToastShownAt(now);
 
 		const openSettings = () => {
 			if (onOpenSettings) {

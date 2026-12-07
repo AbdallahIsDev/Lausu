@@ -176,11 +176,26 @@ vi.mock("@/hooks/usePython", () => ({
 	usePythonEvent: vi.fn(),
 }));
 
-// Mock useAppStore
-vi.mock("@/stores/appStore", () => ({
-	useAppStore: (selector: (s: { config: typeof STUB_CONFIG }) => unknown) =>
-		selector({ config: STUB_CONFIG }),
-}));
+// Mock useAppStore. The getState seam (used by Home's config
+// listeners since the store-derived hotkey) answers from the same
+// stub snapshot.
+vi.mock("@/stores/appStore", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/stores/appStore")>();
+	return {
+		...actual,
+		useAppStore: Object.assign(
+			(selector: (s: { config: typeof STUB_CONFIG }) => unknown) =>
+				selector({ config: STUB_CONFIG }),
+			{
+				getState: () => ({
+					config: STUB_CONFIG,
+					setConfig: () => {},
+					mergeConfig: () => {},
+				}),
+			},
+		),
+	};
+});
 
 //additional mocks for the new page tests (Home, Settings,
 // Models, Microphone, Dashboard).  Each of these pages pulls in heavy
@@ -502,21 +517,13 @@ describe("axe-core automated WCAG scan, interactive surfaces", () => {
 					revealInFolder: vi.fn().mockResolvedValue(undefined),
 				}}
 				stats={{
-					wpm: 92,
-					wpmDisplay: "92",
 					minutesSaved: 18,
 					minutesSavedDisplay: "18",
-					modeDisplay: "Offline",
-					modeDetail: "Local Model",
-					fasterThanAvg: "120% faster than avg typer",
-					hasTodayActivity: true,
 					dictations: "42",
 					activeDays: "12",
 					activeDaysDetail: "5-day streak",
 					words: "8400",
 					recordingTime: "1h 12m",
-					model: "Tiny",
-					device: "GPU",
 				}}
 				palette={FALLBACK_THEME_PALETTE}
 			/>,

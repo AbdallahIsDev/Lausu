@@ -158,7 +158,7 @@ describe("CloudProvidersPanel, provider brand logos + collapsible groups", () =>
 		const srcs = Array.from(imgs).map((i) => i.getAttribute("src") ?? "");
 		expect(srcs.some((s) => s.includes("OpenAI%20icon"))).toBe(true);
 		expect(srcs.some((s) => s.includes("Deepgram%20icon"))).toBe(true);
-		expect(srcs.some((s) => s.includes("/plugin-icons/google.svg"))).toBe(true);
+		expect(srcs.some((s) => s.includes("google.svg"))).toBe(true);
 
 		// groq keeps the generic shield glyph in its group header.
 		const shields = screen

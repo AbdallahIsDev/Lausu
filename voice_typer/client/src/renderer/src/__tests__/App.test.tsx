@@ -495,11 +495,12 @@ describe("App failure chrome", () => {
 		await waitFor(() => {
 			expect(screen.getByText("Something went wrong")).toBeTruthy();
 		});
+		// The crash screen is NOT minimal chrome: back/forward stay
+		// usable (a page exists behind the failure), while the sidebar
+		// still disappears with the failure state.
 		expect(screen.getByTestId("titlebar").getAttribute("data-minimal")).toBe(
-			"true",
+			"false",
 		);
-		// Dead navigation must disappear with the failure, not sit there
-		// looking clickable while the boundary holds the screen.
 		expect(screen.queryByTestId("sidebar")).toBeNull();
 	});
 });

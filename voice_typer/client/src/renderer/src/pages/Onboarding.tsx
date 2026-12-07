@@ -218,7 +218,6 @@ export default function OnboardingPage({
 	if (initError) {
 		return (
 			<ErrorState
-				message={initError}
 				retryCount={0}
 				copied={false}
 				onTryAgain={retryInit}

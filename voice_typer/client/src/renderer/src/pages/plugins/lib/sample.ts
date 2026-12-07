@@ -1,11 +1,38 @@
 import type { PluginInfo } from "@/types/plugins";
 
-// Measured-skeleton sample for the Plugins list. `registry.discover()`
-// answers `[]` on a build without a plugin workspace (the shipped case),
-// and the page renders its empty state for that — so the sample is the
-// empty list too. Four invented cards measured a grid the page never
-// showed on first load.
-export const SAMPLE_PLUGINS: PluginInfo[] = [];
+// Measured-skeleton sample for the Plugins list: the three built-in
+// plugins this surface exists for (mirrors tools/internal_plugins
+// manifests), so the loading skeleton reserves the real card grid
+// instead of flashing the empty state before the catalog lands.
+export const SAMPLE_PLUGINS: PluginInfo[] = [
+	{
+		id: "chatgpt_stt",
+		name: "ChatGPT STT",
+		description:
+			"Dictates through ChatGPT's own microphone in your own Chrome window.",
+		vendor: "OpenAI",
+		icon: "chatgpt",
+		active: true,
+	},
+	{
+		id: "anthropic_stt",
+		name: "Claude STT",
+		description:
+			"Dictates through Claude's microphone in your own Chrome window.",
+		vendor: "Anthropic",
+		icon: "anthropic",
+		active: false,
+	},
+	{
+		id: "google_stt",
+		name: "Google STT",
+		description:
+			"Dictates through Gemini's microphone in your own Chrome window.",
+		vendor: "Google",
+		icon: "google",
+		active: false,
+	},
+];
 
 // Measured-skeleton sample for the shared-settings block below the cards.
 // It reserves the exact heading + two rows while `get_config` is in flight,

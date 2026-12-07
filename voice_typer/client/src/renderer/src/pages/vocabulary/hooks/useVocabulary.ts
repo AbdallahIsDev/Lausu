@@ -20,13 +20,13 @@ import { toast } from "sonner";
 import { useFilterState } from "@/hooks/useFilterState";
 import { useFuzzyFilter } from "@/hooks/useFuzzySearch";
 import { useLatestRef } from "@/hooks/useLatestRef";
+import { useMountRerace } from "@/hooks/useMountRerace";
 import type { PythonCall } from "@/hooks/usePython";
 import { showUndoableToast } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
 import { peekIpcCache, writeIpcCache } from "@/lib/ipcCache";
 import {
 	isSnapshotFresh,
-	MOUNT_RERACE_FAST_WINDOW_MS,
 	type PrefetchCall,
 	peekPrefetchFlight,
 	runPrefetchFlight,
@@ -326,19 +326,9 @@ export function useVocabulary({
 			// stale content beats wiping the page. The page still renders
 			// the retry EmptyState when there is genuinely nothing to show
 			// (entries.length === 0).
-			//fix #8: capture the error message so the render
-			// path can show a retry EmptyState instead of an ambiguous
-			// empty list.
-			// Use the i18n key so the message localises with the UI
-			// locale. If the caught error is a real Error instance we
-			// still surface its .message (which may come from the
-			// backend); otherwise we fall back to the localised
-			// description.
-			setLoadError(
-				err instanceof Error
-					? err.message
-					: t("vocabulary.loadFailedDescription"),
-			);
+			// Show the localised description, never the raw error text
+			// (the raw error is in the log line above).
+			setLoadError(t("vocabulary.loadFailedDescription"));
 			return false;
 		} finally {
 			setLoading(false);
@@ -374,35 +364,16 @@ export function useVocabulary({
 	// (Dashboard/Models pattern): a failed mount load re-races once
 	// after 8s so a boot-time failure heals without manual Retry; a
 	// second failure keeps the error screen (bounded, unmount cancels).
-	useEffect(() => {
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout> | null = null;
-		const startedAt = Date.now();
-		void (peekVocabPrefetch() ?? Promise.resolve()).then(() => {
-			if (cancelled) return;
-			if (isVocabCacheFresh()) {
-				hydrateFromCache();
-				return;
-			}
-			void loadVocabulary().then((ok) => {
-				// Re-race only fast failures (C-CACHE-10).
-				if (
-					!ok &&
-					!cancelled &&
-					Date.now() - startedAt < MOUNT_RERACE_FAST_WINDOW_MS
-				) {
-					timer = setTimeout(() => {
-						if (!cancelled) void loadVocabulary();
-					}, 8000);
-				}
-			});
-			loadUsage();
-		});
-		return () => {
-			cancelled = true;
-			if (timer !== null) clearTimeout(timer);
-		};
-	}, [loadVocabulary, loadUsage, hydrateFromCache]);
+	useMountRerace(
+		loadVocabulary,
+		[loadVocabulary, loadUsage, hydrateFromCache],
+		{
+			awaitPrefetch: () => peekVocabPrefetch(),
+			isFresh: isVocabCacheFresh,
+			hydrate: hydrateFromCache,
+			afterLoad: loadUsage,
+		},
+	);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: callRef is a useLatestRef mirror: reading .current in a stale closure is the hook's documented contract, .current must NOT become a dep
 	const persistVocabulary = useCallback(

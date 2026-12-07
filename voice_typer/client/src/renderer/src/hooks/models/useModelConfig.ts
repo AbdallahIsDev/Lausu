@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { safeApiKey } from "@/hooks/models/useCloudProviders";
 import { useLatestRef } from "@/hooks/useLatestRef";
+import { useMountRerace } from "@/hooks/useMountRerace";
 import { type PythonCall, usePythonEvent } from "@/hooks/usePython";
+import { t } from "@/i18n/i18n";
 import { peekIpcCache, writeIpcCache } from "@/lib/ipcCache";
 import {
 	isSnapshotFresh,
-	MOUNT_RERACE_FAST_WINDOW_MS,
 	type PrefetchCall,
 	runPrefetchFlight,
 } from "@/lib/snapshotCache";
@@ -299,11 +300,7 @@ export function useModelConfig({
 				// Surface the failure so the page can leave the loading
 				// branch and render the load-failure EmptyState (Retry)
 				// instead of spinning forever on a null config.
-				setLoadError(
-					cfgResult.reason instanceof Error
-						? cfgResult.reason.message
-						: String(cfgResult.reason),
-				);
+				setLoadError(t("models.loadFailedDescription"));
 			}
 
 			if (statusResult.status === "fulfilled") {
@@ -372,34 +369,8 @@ export function useModelConfig({
 		}
 	}, []);
 
-	// Fire loadConfig on mount. Cold-start storm (mirrors the dashboard
-	// re-race): a mount racing a still-booting backend fails fast with
-	// no config and no recovery — the page would sit on the load-failure
-	// screen until manual Retry even though the backend comes up seconds
-	// later. One delayed re-race heals that; a second failure keeps the
-	// error screen (bounded: exactly one extra attempt, unmount cancels).
-	useEffect(() => {
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout> | null = null;
-		const startedAt = Date.now();
-		void loadConfig().then((ok) => {
-			// Re-race only fast failures (C-CACHE-10): a slow failure
-			// already had the bridge's cold-start patience.
-			if (
-				!ok &&
-				!cancelled &&
-				Date.now() - startedAt < MOUNT_RERACE_FAST_WINDOW_MS
-			) {
-				timer = setTimeout(() => {
-					if (!cancelled) void loadConfig();
-				}, 8000);
-			}
-		});
-		return () => {
-			cancelled = true;
-			if (timer !== null) clearTimeout(timer);
-		};
-	}, [loadConfig]);
+	// Fire loadConfig on mount with the bounded cold-start re-race.
+	useMountRerace(loadConfig, [loadConfig]);
 
 	// ── config_changed event subscription ───────────────────────────
 	// The backend pushes `config_changed` whenever `set_config` runs.

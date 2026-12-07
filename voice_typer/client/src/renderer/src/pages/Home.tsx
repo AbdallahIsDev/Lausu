@@ -30,6 +30,7 @@
 // it stays here in the composition root rather than moving into a hook.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Skeleton } from "skullet/react";
 import { RefreshShareActions } from "@/components/common/RefreshShareActions";
 import ActivityList from "@/components/dashboard/ActivityList";
@@ -50,7 +51,6 @@ import {
 } from "@/hooks/useStatsShare";
 import { t } from "@/i18n/i18n";
 import { useThemePalette } from "@/lib/theme-palette";
-import { formatDevice, formatModel } from "@/lib/utils/configDisplay";
 import { isNoModelSelected } from "@/lib/utils/models";
 import { useHistoryTextFetcher } from "@/pages/history/hooks/useHistoryTextFetcher";
 import { HOTKEY_DEFAULT } from "@/pages/onboarding/lib/constants";
@@ -448,24 +448,11 @@ export default function Home() {
 	// across unrelated re-renders (e.g. recordingState transitions,
 	// hotkey changes). Without this, every Home re-render produced
 	// a fresh `computeShareStats(...)` return value, defeating the
-	// React.memo wrapper on StatsShareImage. Keyed on `stats` and
-	// `cfg?.asr_backend`, the only inputs `computeShareStats` reads.
-	// Home's share image derives from the today-stats cache + config
-	// (no lifetime aggregates on this page), `computeShareStats`
-	// defaults the lifetime fields to today's values, and the model /
-	// device come from the config snapshot.
-	const asrBackend = cfg?.asr_backend;
+	// React.memo wrapper on StatsShareImage. Keyed on `stats`, the
+	// only input `computeShareStats` reads (Home shares today).
 	const shareImageStats = useMemo(
-		() =>
-			stats && asrBackend
-				? computeShareStats(stats, asrBackend, {
-						// Pre-formatted display values ("Tiny", "GPU"), the
-						// share image renders them as-is.
-						model: cfg?.model_size ? formatModel(cfg.model_size) : "",
-						device: cfg?.device ? formatDevice(cfg.device) : "",
-					})
-				: null,
-		[stats, asrBackend, cfg?.model_size, cfg?.device],
+		() => (stats && cfg ? computeShareStats(stats) : null),
+		[stats, cfg],
 	);
 
 	// Inline status text shown in the dynamic status line below the mic
@@ -646,7 +633,7 @@ export default function Home() {
 					{(d) => {
 						const statsContent = (
 							<>
-								<div className="flex items-end justify-between px-4 py-1.5">
+								<div className="flex items-end justify-between ps-4 py-1.5 pe-2">
 									<span className="text-xs font-medium text-foreground pb-1">
 										{t("home.todayStats")}
 									</span>
@@ -684,22 +671,25 @@ export default function Home() {
 				</MeasuredSkeleton>
 			)}
 
-			<div
-				ref={imageRef}
-				aria-hidden
-				style={{
-					position: "absolute",
-					top: 0,
-					left: 0,
-					zIndex: -100,
-					pointerEvents: "none",
-					clipPath: "inset(50% 50% 50% 50%)",
-				}}
-			>
-				{shareImageStats && (
-					<StatsShareImage stats={shareImageStats} palette={themePalette} />
-				)}
-			</div>
+			{/* Capture target portaled to <body> off-screen: no ancestor
+			    stacking context can ever paint it on screen. */}
+			{createPortal(
+				<div
+					ref={imageRef}
+					aria-hidden
+					style={{
+						position: "fixed",
+						top: 0,
+						left: -10000,
+						pointerEvents: "none",
+					}}
+				>
+					{shareImageStats && (
+						<StatsShareImage stats={shareImageStats} palette={themePalette} />
+					)}
+				</div>,
+				document.body,
+			)}
 
 			{/* Measured wrap: null only while the first load is in flight with
 				nothing cached, so a loaded-but-empty list still shows its

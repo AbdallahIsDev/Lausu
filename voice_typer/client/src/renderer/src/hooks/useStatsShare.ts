@@ -7,9 +7,6 @@ import type { ShareStats } from "@/types/stats";
 
 const AVG_TYPING_WPM = 40;
 
-/** Cloud ASR backends. */
-const CLOUD_BACKENDS = new Set(["openai", "groq", "deepgram"]);
-
 /** Default export filename (the `.png` extension is appended by the
  * main process / fallback download). */
 export const STATS_IMAGE_FILENAME = "lausu-stats";
@@ -35,40 +32,21 @@ export interface ShareStatsExtras {
 	activeDays?: number;
 	/** Current day streak (0 = none). */
 	currentStreak?: number;
-	/** ASR model name. */
-	model?: string;
-	/** Device (e.g. "cpu"). */
-	device?: string;
 }
 
 export function computeShareStats(
 	todayStats: TodayStats,
-	asrBackend: string,
 	extras?: ShareStatsExtras,
 ): ShareStats {
 	const durationMinutes = todayStats.duration / 60;
-	const hasTodayActivity = todayStats.count > 0 && durationMinutes > 0;
-	const wpm = hasTodayActivity
-		? Math.round(todayStats.word_count / durationMinutes)
-		: 0;
+	const hasActivity = todayStats.count > 0 && durationMinutes > 0;
 
-	const minutesSaved = hasTodayActivity
+	const minutesSaved = hasActivity
 		? Math.max(
 				0,
 				Math.round(todayStats.word_count / AVG_TYPING_WPM - durationMinutes),
 			)
 		: 0;
-
-	const isCloud = CLOUD_BACKENDS.has(asrBackend);
-	const modeDisplay = isCloud
-		? t("stats.shareImage.cloudMode")
-		: t("stats.shareImage.offlineMode");
-	const modeDetail = isCloud
-		? t("stats.shareImage.cloudApi")
-		: t("stats.shareImage.localModel");
-
-	const fasterPercent =
-		wpm > 0 ? Math.round(((wpm - AVG_TYPING_WPM) / AVG_TYPING_WPM) * 100) : 0;
 
 	const totalCount = extras?.totalCount ?? todayStats.count;
 	const totalWords = extras?.totalWords ?? todayStats.word_count;
@@ -77,18 +55,8 @@ export function computeShareStats(
 	const currentStreak = extras?.currentStreak ?? 0;
 
 	return {
-		wpm,
-		wpmDisplay: hasTodayActivity ? String(wpm) : "—",
 		minutesSaved,
 		minutesSavedDisplay: String(minutesSaved),
-		modeDisplay,
-		modeDetail,
-		fasterThanAvg: hasTodayActivity
-			? t("stats.shareImage.fasterThanAvg", {
-					percent: String(fasterPercent),
-				})
-			: null,
-		hasTodayActivity,
 		dictations: compactNumber(totalCount, { localeAware: true }),
 		activeDays: compactNumber(activeDays, { localeAware: true }),
 		activeDaysDetail:
@@ -99,8 +67,6 @@ export function computeShareStats(
 				: null,
 		words: compactNumber(totalWords, { localeAware: true }),
 		recordingTime: formatDuration(totalDuration),
-		model: extras?.model ?? "",
-		device: extras?.device ?? "",
 	};
 }
 

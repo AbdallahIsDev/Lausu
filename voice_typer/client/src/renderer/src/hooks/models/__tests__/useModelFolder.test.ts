@@ -191,9 +191,9 @@ describe("useModelFolder, handleImportModel error paths", () => {
 			await result.current.handleImportModel();
 		});
 
-		// Error snack surfaced with the formatted error message.
+		// Error snack surfaced with plain mapped detail, never raw text.
 		expect(showSnackMock).toHaveBeenCalledWith(
-			expect.stringContaining("EACCES permission denied"),
+			expect.stringContaining("errors.unknown"),
 			"error",
 		);
 		// isImporting cleared in the finally block, even on error.
@@ -230,14 +230,16 @@ describe("useModelFolder, handleImportModel success path", () => {
 
 	it("expires the shared status snapshot so the reload re-stats the disk", async () => {
 		const { writeIpcCache } = await import("@/lib/ipcCache");
-		const { isModelStatusFresh } = await import(
+		const { readModelStatusSnapshot } = await import(
 			"@/hooks/models/modelStatusCache"
 		);
 		writeIpcCache("models.statusSnapshot", {
 			status: { tiny: { downloaded: false, deps_ok: true } },
 			fetchedAt: Date.now(),
 		});
-		expect(isModelStatusFresh()).toBe(true);
+		expect(
+			Date.now() - (readModelStatusSnapshot()?.fetchedAt ?? 0),
+		).toBeLessThan(30_000);
 
 		setOpenModelImportDialog(async () => ({
 			canceled: false,
@@ -256,7 +258,7 @@ describe("useModelFolder, handleImportModel success path", () => {
 		});
 
 		expect(loadConfigMock).toHaveBeenCalledTimes(1);
-		expect(isModelStatusFresh()).toBe(false);
+		expect(readModelStatusSnapshot()?.fetchedAt).toBe(0);
 	});
 });
 

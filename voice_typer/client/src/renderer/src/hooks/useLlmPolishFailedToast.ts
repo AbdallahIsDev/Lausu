@@ -14,7 +14,7 @@
 
 import { usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
-import { useDegradationToastStore } from "@/stores/degradationToastStore";
+import { claimDegradationSlot } from "@/stores/degradationToastStore";
 import { SNACKBAR_DEFAULT_DURATION_MS, useSnackbar } from "./useSnackbar";
 
 const LLM_POLISH_TOAST_COOLDOWN_MS = 300_000;
@@ -23,13 +23,16 @@ export function useLlmPolishFailedToast(t: TranslateFn): void {
 	const { showSnack } = useSnackbar();
 	usePythonEvent("llm_polish_failed", (): (() => void) | undefined => {
 		const now = Date.now();
-		const store = useDegradationToastStore.getState();
-		const last = store.llmPolishFailedAt;
-		if (last !== null && now - last < LLM_POLISH_TOAST_COOLDOWN_MS) {
+		if (
+			!claimDegradationSlot(
+				(s) => s.llmPolishFailedAt,
+				(s, ts) => s.setLlmPolishFailedAt(ts),
+				LLM_POLISH_TOAST_COOLDOWN_MS,
+				now,
+			)
+		) {
 			return undefined;
 		}
-		store.setLlmPolishFailedAt(now);
-		store.setLastAnyToastShownAt(now);
 
 		showSnack(t("degradation.llmPolishFailed"), "warning", {
 			id: "llm-polish-failed",

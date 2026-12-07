@@ -54,6 +54,22 @@ describe("history view-switch motion", () => {
 		);
 	});
 
+	it("page-enter combines blur + scale with its own reduced-motion override", () => {
+		const frames = css.slice(css.indexOf("@keyframes pageEnter"));
+		const body = frames.slice(0, frames.indexOf("\n}", frames.indexOf("to {")));
+		expect(body).toContain("filter: blur(");
+		expect(body).toContain("transform: scale(");
+		expect(block(".page-enter")).toMatch(/animation: pageEnter \d+ms/);
+		// The scoped C-ANIM-3 block (the one carrying .mount-fade's
+		// override) sits after the base rule and disables page-enter.
+		const scopedStart = css.indexOf(
+			"@media (prefers-reduced-motion: reduce)",
+			css.indexOf(".mount-fade {"),
+		);
+		expect(css.slice(scopedStart)).toContain(".page-enter");
+		expect(css.indexOf(".page-enter {")).toBeLessThan(scopedStart);
+	});
+
 	it("transitions the content-box height and disables it on reduced motion", () => {
 		expect(block(".history-content-height")).toMatch(
 			/transition: height \d+ms/,

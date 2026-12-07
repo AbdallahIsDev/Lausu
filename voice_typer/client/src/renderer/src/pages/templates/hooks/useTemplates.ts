@@ -17,13 +17,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFilterState } from "@/hooks/useFilterState";
 import { useFuzzyFilter } from "@/hooks/useFuzzySearch";
 import { useLatestRef } from "@/hooks/useLatestRef";
+import { useMountRerace } from "@/hooks/useMountRerace";
 import type { PythonCall } from "@/hooks/usePython";
 import { showUndoableToast } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
 import { peekIpcCache, writeIpcCache } from "@/lib/ipcCache";
 import {
 	isSnapshotFresh,
-	MOUNT_RERACE_FAST_WINDOW_MS,
 	type PrefetchCall,
 	peekPrefetchFlight,
 	runPrefetchFlight,
@@ -282,16 +282,9 @@ export function useTemplates({
 			// SWR: keep the seeded/previous rows on a failed revalidation —
 			// stale content beats wiping the page. The load-failure
 			// EmptyState still renders when there is genuinely nothing.
-			//replace hardcoded English fallback with the
-			// localised i18n key. If the caught error is a real
-			// Error instance we still surface its .message (which
-			// may come from the backend and carry useful detail);
-			// otherwise we fall back to the localised description.
-			setLoadError(
-				err instanceof Error
-					? err.message
-					: t("templates.loadFailedDescription"),
-			);
+			// Show the localised description, never the raw error text
+			// (the raw error is in the log line above).
+			setLoadError(t("templates.loadFailedDescription"));
 			ok = false;
 		} finally {
 			setLoading(false);
@@ -318,34 +311,11 @@ export function useTemplates({
 	// (Dashboard/Models pattern): a failed mount load re-races once
 	// after 8s so a boot-time failure heals without manual Retry; a
 	// second failure keeps the error screen (bounded, unmount cancels).
-	useEffect(() => {
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout> | null = null;
-		const startedAt = Date.now();
-		void (peekTemplatesPrefetch() ?? Promise.resolve()).then(() => {
-			if (cancelled) return;
-			if (isTemplatesCacheFresh()) {
-				hydrateFromCache();
-				return;
-			}
-			void loadRows().then((ok) => {
-				// Re-race only fast failures (C-CACHE-10).
-				if (
-					!ok &&
-					!cancelled &&
-					Date.now() - startedAt < MOUNT_RERACE_FAST_WINDOW_MS
-				) {
-					timer = setTimeout(() => {
-						if (!cancelled) void loadRows();
-					}, 8000);
-				}
-			});
-		});
-		return () => {
-			cancelled = true;
-			if (timer !== null) clearTimeout(timer);
-		};
-	}, [loadRows, hydrateFromCache]);
+	useMountRerace(loadRows, [loadRows, hydrateFromCache], {
+		awaitPrefetch: () => peekTemplatesPrefetch(),
+		isFresh: isTemplatesCacheFresh,
+		hydrate: hydrateFromCache,
+	});
 
 	//R7-F10: instant-delete path (no confirm dialog).
 	// Triggered by the trash icon.  The legacy ConfirmDialog flow

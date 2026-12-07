@@ -3,7 +3,11 @@
 // (data + period + activity + heatmap + corrections + range), built
 // from fake records so no component reads an undefined field while
 // its shape is measured.
-import { SAMPLE_CONFIG } from "@/components/skullet/sampleConfig";
+import {
+	makeSampleRecord,
+	SAMPLE_CONFIG,
+	sampleUtcStamp,
+} from "@/components/skullet/sampleConfig";
 import { dateKey, localDateKey } from "@/lib/format";
 import type { LausuConfig } from "@/types/config";
 import type { HistoryRecord } from "@/types/ipc";
@@ -45,14 +49,6 @@ const SAMPLE_TEXTS = [
 	"Remember to lock the office on your way out tonight.",
 ] as const;
 
-function utcStamp(daysAgo: number, hour: number, minute = 0): string {
-	const d = new Date();
-	d.setUTCDate(d.getUTCDate() - daysAgo);
-	d.setUTCHours(hour, minute, 0, 0);
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-}
-
 function makeRecord(
 	id: number,
 	daysAgo: number,
@@ -61,18 +57,13 @@ function makeRecord(
 	duration: number,
 	favorite = 0,
 ): HistoryRecord {
-	return {
+	return makeSampleRecord(
 		id,
+		sampleUtcStamp(daysAgo, hour),
 		text,
-		timestamp: utcStamp(daysAgo, hour),
 		duration,
-		model: "tiny",
-		device: "cpu",
-		word_count: text.trim().split(/\s+/).length,
-		char_count: text.length,
 		favorite,
-		language: "en",
-	};
+	);
 }
 
 // Records across 14 days (current + previous 7-day windows) so period

@@ -284,7 +284,7 @@ describe("import file-picker filters, domain capability wiring", () => {
 });
 
 describe("a rejected export is never silent", () => {
-	it("Vocabulary surfaces the backend's rejection error as a toast", async () => {
+	it("Vocabulary shows a plain export-failed toast on rejection", async () => {
 		seedVocabulary();
 		const exportVocabulary = vi
 			.fn()
@@ -306,13 +306,13 @@ describe("a rejected export is never silent", () => {
 		await waitFor(() => {
 			expect(exportVocabulary).toHaveBeenCalledTimes(1);
 		});
-		// The rejected outcome surfaces the backend error.
+		// The rejected outcome shows the plain localized failure, never raw backend text.
 		await waitFor(() => {
-			expect(toastError).toHaveBeenCalledWith("disk full");
+			expect(toastError).toHaveBeenCalledWith("Export failed");
 		});
 	});
 
-	it("Templates surfaces a rejected export with the backend error", async () => {
+	it("Templates shows a plain export-failed toast on rejection", async () => {
 		seedTemplates();
 		const exportTemplates = vi
 			.fn()
@@ -336,7 +336,7 @@ describe("a rejected export is never silent", () => {
 				expect(exportTemplates).toHaveBeenCalledTimes(1);
 			});
 			await waitFor(() => {
-				expect(toastError).toHaveBeenCalledWith("no disk");
+				expect(toastError).toHaveBeenCalledWith("Export failed");
 			});
 		} finally {
 			if (original !== undefined) {

@@ -48,6 +48,7 @@ import { Button } from "@/components/ui/button";
 import { useModelLifecycle } from "@/hooks/useModelLifecycle";
 import { usePluginsUnlockedState } from "@/hooks/usePluginCatalog";
 import { t } from "@/i18n/i18n";
+import { cn, PAGE_SHELL_CLASS } from "@/lib/utils";
 import {
 	getActiveFamilyId,
 	groupModelsByFamily,
@@ -208,7 +209,7 @@ export default function ModelsPage() {
 			// with no `mx-auto max-w-4xl` and no `px-16` stretched it
 			// edge-to-edge across the pane, so the 8% border touched the
 			// window chrome and the measure ignored the page's column.
-			<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center gap-4 px-16 pt-20 pb-6">
+			<div className={cn(PAGE_SHELL_CLASS, "items-center justify-center")}>
 				<EmptyState
 					variant="error"
 					icon={AlertCircleIcon}
@@ -224,7 +225,7 @@ export default function ModelsPage() {
 	}
 	return (
 		<>
-			<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+			<div className={PAGE_SHELL_CLASS}>
 				<PageHeading
 					title={t("models.asrTitle")}
 					description={

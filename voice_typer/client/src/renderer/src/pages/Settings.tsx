@@ -45,6 +45,7 @@ import { usePython, usePythonEvent } from "@/hooks/usePython";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { useTheme } from "@/hooks/useTheme";
 import { t } from "@/i18n/i18n";
+import { cn, PAGE_SHELL_CLASS } from "@/lib/utils";
 import AboutAndPrivacyPage from "@/pages/AboutAndPrivacy";
 import { useGlobalSearch } from "@/stores/useGlobalSearch";
 import type { LausuConfig } from "@/types/config";
@@ -352,7 +353,7 @@ export default function SettingsPage({ page = "settings" }: SettingsPageProps) {
 				// — the old `max-w-lg px-6 py-12` was the full-window
 				// `ConnectionStatusScreen` shell, which made the error card
 				// jump width and sit 68px higher than the page it replaced.
-				<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center gap-4 px-16 pt-20 pb-6">
+				<div className={cn(PAGE_SHELL_CLASS, "items-center justify-center")}>
 					<EmptyState
 						variant="error"
 						icon={AlertCircleIcon}

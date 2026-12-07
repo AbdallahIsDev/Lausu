@@ -21,7 +21,7 @@
 
 import { usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
-import { useDegradationToastStore } from "@/stores/degradationToastStore";
+import { claimDegradationSlot } from "@/stores/degradationToastStore";
 import { SNACKBAR_DEFAULT_DURATION_MS, useSnackbar } from "./useSnackbar";
 
 /** Sonner id (single replaceable surface). */
@@ -47,13 +47,16 @@ export function usePasteDeferredToast(t: TranslateFn): void {
 			PASTE_DEFERRED_HINT_KEYS[reason] ?? "degradation.pasteDeferredHint";
 
 		const now = Date.now();
-		const store = useDegradationToastStore.getState();
-		const last = store.pasteDeferredAt;
-		if (last !== null && now - last < PASTE_DEFERRED_TOAST_COOLDOWN_MS) {
+		if (
+			!claimDegradationSlot(
+				(s) => s.pasteDeferredAt,
+				(s, ts) => s.setPasteDeferredAt(ts),
+				PASTE_DEFERRED_TOAST_COOLDOWN_MS,
+				now,
+			)
+		) {
 			return undefined;
 		}
-		store.setPasteDeferredAt(now);
-		store.setLastAnyToastShownAt(now);
 
 		showSnack(t("degradation.pasteDeferred"), "warning", {
 			id: PASTE_DEFERRED_TOAST_ID,

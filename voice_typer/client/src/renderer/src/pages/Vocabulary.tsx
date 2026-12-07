@@ -36,6 +36,7 @@ import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { usePython } from "@/hooks/usePython";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { t, useT } from "@/i18n/i18n";
+import { PAGE_SHELL_CLASS } from "@/lib/utils";
 import { useGlobalSearch } from "@/stores/useGlobalSearch";
 import { VocabDuplicateBanner } from "./vocabulary/components/VocabDuplicateBanner";
 import { VocabInlineForm } from "./vocabulary/components/VocabInlineForm";
@@ -273,7 +274,7 @@ export default function VocabularyPage({
 
 	if (loadError && entries.length === 0) {
 		return (
-			<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+			<div className={PAGE_SHELL_CLASS}>
 				{!embedded && (
 					<PageHeading
 						title={t("vocabulary.title")}

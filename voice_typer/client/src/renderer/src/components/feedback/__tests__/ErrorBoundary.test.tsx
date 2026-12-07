@@ -29,7 +29,6 @@ describe("ErrorBoundary fallback behavior", () => {
 	it("renders the shared themed failure card standalone", () => {
 		render(
 			<ErrorState
-				message="module is missing"
 				retryCount={0}
 				copied={false}
 				onTryAgain={vi.fn()}
@@ -43,7 +42,8 @@ describe("ErrorBoundary fallback behavior", () => {
 				"The app encountered an unexpected error. Your data is safe.",
 			),
 		).toBeTruthy();
-		expect(screen.getByText("module is missing")).toBeTruthy();
+		// Raw error text is never rendered (Copy error carries it instead).
+		expect(screen.queryByText("module is missing")).toBeNull();
 		expect(screen.getByRole("button", { name: "Copy error" })).toBeTruthy();
 	});
 
@@ -55,7 +55,7 @@ describe("ErrorBoundary fallback behavior", () => {
 			</ErrorBoundary>,
 		);
 		expect(screen.getByText("Something went wrong")).toBeTruthy();
-		expect(screen.getByText("explosive-failure")).toBeTruthy();
+		expect(screen.queryByText("explosive-failure")).toBeNull();
 		expect(screen.queryByTestId("child-content")).toBeNull();
 	});
 

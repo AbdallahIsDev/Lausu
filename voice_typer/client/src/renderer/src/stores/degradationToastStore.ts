@@ -76,3 +76,29 @@ export const useDegradationToastStore = create<DegradationToastState>(
 			}),
 	}),
 );
+
+/**
+ * Shared cooldown claim for the degradation toasts: false while cooling
+ * down (nothing stamped); otherwise stamps this toast's slot plus the
+ * global last-shown marker and returns true. With `dedupeMs`, the global
+ * marker is ALSO checked first (either window blocks, neither stamps).
+ * `now` is caller-read so multi-check hooks share one clock read.
+ */
+export function claimDegradationSlot(
+	select: (s: DegradationToastState) => number | null | undefined,
+	stamp: (s: DegradationToastState, ts: number) => void,
+	cooldownMs: number,
+	now: number,
+	dedupeMs?: number,
+): boolean {
+	const store = useDegradationToastStore.getState();
+	const last = select(store);
+	if (last != null && now - last < cooldownMs) return false;
+	if (dedupeMs !== undefined) {
+		const lastShown = store.lastAnyToastShownAt;
+		if (lastShown !== null && now - lastShown < dedupeMs) return false;
+	}
+	stamp(store, now);
+	store.setLastAnyToastShownAt(now);
+	return true;
+}

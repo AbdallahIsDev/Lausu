@@ -23,7 +23,7 @@
 import { Copy01Icon, Folder02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
-import { APP_NAME } from "@/branding";
+import { APP_NAME, APP_VERSION } from "@/branding";
 import { ReadonlyRow } from "@/components/common/ReadonlyRow";
 import { SettingsSection } from "@/components/common/SettingsSection";
 import { HotkeyChips } from "@/components/hotkey/HotkeyChips";
@@ -32,20 +32,14 @@ import { Button } from "@/components/ui/button";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { usePython } from "@/hooks/usePython";
 import { useSnackbar } from "@/hooks/useSnackbar";
-import { getLocale, t } from "@/i18n/i18n";
-import { formatDiagnosticRelativeTime } from "@/lib/relativeTime";
+import { t } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { formatDevice } from "@/lib/utils/configDisplay";
 import { resolveActiveModel } from "@/lib/utils/models";
 import type { LausuConfig } from "@/types/config";
 import type { ModelStatusMap } from "@/types/ipc";
-// VERSION-SOURCE-FIX: import the version directly from package.json so
-// it stays in sync with the single source of truth.
-import pkg from "../../../../../package.json";
 import { anyRowVisible } from "./settingsRowGating";
 import type { IsVisibleFn } from "./types";
-
-const APP_VERSION = pkg.version as string;
 
 function StatusDot({ connected }: { connected: boolean }) {
 	return (
@@ -98,42 +92,6 @@ function LiveValue({
 			<span className="min-w-0 break-all">{children}</span>
 		</span>
 	);
-}
-
-// ADR-0009 Issue 3: format a byte count as a human-readable string.
-// Exported for unit-test coverage. Coordinate with moving it to
-// `lib/format.ts` (the Dashboard already shares formatBytes there —
-// this copy predates that consolidation and is kept exported for the
-// existing unit suite).
-/**
- * @internal
- */
-export function formatBytes(bytes: number): string {
-	if (bytes <= 0) return "0 MB";
-	const gb = bytes / (1024 * 1024 * 1024);
-	if (gb >= 1) {
-		return new Intl.NumberFormat(getLocale(), {
-			style: "unit",
-			unit: "gigabyte",
-			minimumFractionDigits: 1,
-			maximumFractionDigits: 1,
-		}).format(gb);
-	}
-	const mb = bytes / (1024 * 1024);
-	return new Intl.NumberFormat(getLocale(), {
-		style: "unit",
-		unit: "megabyte",
-		maximumFractionDigits: 0,
-	}).format(Math.round(mb));
-}
-
-/**
- * Format an ISO timestamp as a localized relative-time string. For
- * timestamps older than 7 days, falls back to a localized medium-format
- * date (e.g. "Jul 12, 2025") via `Intl.DateTimeFormat`.
- */
-export function formatRelativeTime(iso: string | null): string {
-	return formatDiagnosticRelativeTime(iso);
 }
 
 interface DiagnosticsSettingsSectionProps {

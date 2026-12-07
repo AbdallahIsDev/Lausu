@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { usePython, usePythonEvent } from "@/hooks/usePython";
 import { useT } from "@/i18n/i18n";
+import { unwrapIpcEnvelope } from "@/lib/python-bridge/error-envelope";
 import type {
 	Domain,
 	OnnxState,
@@ -19,12 +20,6 @@ import {
 	type ProviderActions,
 	type ProviderViewModel,
 } from "./viewModel";
-
-/** IPC envelopes are `{ type, data }`; tolerate a bare payload too. */
-function unwrap<T>(response: unknown): T {
-	const envelope = response as { data?: T } | undefined;
-	return (envelope?.data ?? (response as T)) as T;
-}
 
 export interface ProviderData {
 	data: ProviderListData | null;
@@ -89,7 +84,7 @@ export function useProviderData(): ProviderData {
 		try {
 			const response = await callRef.current("provider_list");
 			if (requestId !== requestIdRef.current) return;
-			setData(unwrap<ProviderListData>(response));
+			setData(unwrapIpcEnvelope<ProviderListData>(response));
 		} catch {
 			if (requestId !== requestIdRef.current) return;
 			setLoadError(true);
@@ -111,7 +106,7 @@ export function useProviderData(): ProviderData {
 	const loadModels = useCallback(
 		async (provider: string) => {
 			const response = await callRef.current("provider_models", { provider });
-			const payload = unwrap<{ models?: ProviderModel[] }>(response);
+			const payload = unwrapIpcEnvelope<{ models?: ProviderModel[] }>(response);
 			setCatalogues((prev) => ({ ...prev, [provider]: payload.models ?? [] }));
 		},
 		[callRef],

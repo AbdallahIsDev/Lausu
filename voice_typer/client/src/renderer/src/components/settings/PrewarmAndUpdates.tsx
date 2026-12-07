@@ -28,25 +28,18 @@
 import { RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState } from "react";
+import { APP_VERSION } from "@/branding";
 import { ReadonlyRow } from "@/components/common/ReadonlyRow";
 import { SettingsSection } from "@/components/common/SettingsSection";
-// Reuse the byte/relative-time formatters exported by the diagnostics
-// section (they moved there with the diagnostics table in the IA split)
-// instead of duplicating them.
-import {
-	formatBytes,
-	formatRelativeTime,
-} from "@/components/settings/DiagnosticsSettingsSection";
 import { Button } from "@/components/ui/button";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { usePython } from "@/hooks/usePython";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
-import pkg from "../../../../../package.json";
+import { formatDiskBytes } from "@/lib/format";
+import { formatDiagnosticRelativeTime } from "@/lib/relativeTime";
 import type { IsVisibleFn } from "./types";
 import { WhatsNewModal } from "./WhatsNewModal";
-
-const APP_VERSION = pkg.version as string;
 
 // ADR-0009 Issue 3: shape of the ``get_prewarm_status`` IPC response.
 // Mirrors the dict returned by
@@ -266,7 +259,7 @@ export default function PrewarmAndUpdates({
 							label={t("about.lastRun")}
 							value={
 								prewarmStatus?.last_run
-									? formatRelativeTime(prewarmStatus.last_run)
+									? formatDiagnosticRelativeTime(prewarmStatus.last_run)
 									: prewarmStatus
 										? t("about.neverRun")
 										: t("about.checking")
@@ -282,9 +275,9 @@ export default function PrewarmAndUpdates({
 							label={t("about.cacheHealth")}
 							value={
 								prewarmStatus && prewarmStatus.total_bytes > 0
-									? `${Math.round(prewarmStatus.cache_ratio * 100)}% (${formatBytes(
+									? `${Math.round(prewarmStatus.cache_ratio * 100)}% (${formatDiskBytes(
 											prewarmStatus.cached_bytes,
-										)} / ${formatBytes(prewarmStatus.total_bytes)})`
+										)} / ${formatDiskBytes(prewarmStatus.total_bytes)})`
 									: prewarmStatus
 										? `${Math.round(prewarmStatus.cache_ratio * 100)}%`
 										: t("about.checking")

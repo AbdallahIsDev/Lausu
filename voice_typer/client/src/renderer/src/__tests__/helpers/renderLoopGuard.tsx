@@ -164,6 +164,7 @@ export function navigationMock(): {
 		pendingConsentField: null;
 		consumeConsentField: Mock<() => string | null>;
 	};
+	registerNavInterceptors: () => () => void;
 } {
 	return {
 		useNavigation: () => ({
@@ -171,6 +172,7 @@ export function navigationMock(): {
 			pendingConsentField: null,
 			consumeConsentField: vi.fn<() => string | null>(() => null),
 		}),
+		registerNavInterceptors: () => () => {},
 	};
 }
 

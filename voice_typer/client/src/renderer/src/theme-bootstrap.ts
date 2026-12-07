@@ -44,17 +44,12 @@
 // wrapped in try/catch.
 
 import {
-	detectInitialThemeMode,
-	LS_CUSTOM_THEME,
-	LS_THEME_MODE,
 	LS_THEME_PRESET,
+	readLsCustomTheme,
+	readLsThemeMode,
 	type ThemeMode,
 } from "@/lib/theme-storage-keys";
-import {
-	applyThemeVars,
-	type CustomThemeData,
-	deriveCustomVars,
-} from "@/themes";
+import { applyThemeVars, deriveCustomVars } from "@/themes";
 import { lazyThemeLoaders, loadThemePreset } from "@/themes/index";
 
 // The localStorage key strings + ThemeMode type are shared with
@@ -67,18 +62,6 @@ import { lazyThemeLoaders, loadThemePreset } from "@/themes/index";
 // exports string literals + a type alias) so importing it here does
 // NOT pull in a transitive graph before the first paint.
 
-function readLsThemeMode(): ThemeMode {
-	try {
-		const v = localStorage.getItem(LS_THEME_MODE);
-		if (v === "light" || v === "dark") return v;
-	} catch (e) {
-		// localStorage may be unavailable (SSR, sandboxed renderer).
-		// Non-fatal, fall through to OS detection.
-		console.warn("[renderer:theme-bootstrap] readLsThemeMode failed:", e);
-	}
-	return detectInitialThemeMode();
-}
-
 function readLsThemePreset(): string {
 	try {
 		const v = localStorage.getItem(LS_THEME_PRESET);
@@ -89,31 +72,6 @@ function readLsThemePreset(): string {
 		console.warn("[renderer:theme-bootstrap] readLsThemePreset failed:", e);
 	}
 	return "default";
-}
-
-function readLsCustomTheme(): CustomThemeData | null {
-	try {
-		const raw = localStorage.getItem(LS_CUSTOM_THEME);
-		if (!raw) return null;
-		const parsed = JSON.parse(raw);
-		if (
-			parsed &&
-			typeof parsed === "object" &&
-			"light" in parsed &&
-			"dark" in parsed
-		) {
-			return parsed as CustomThemeData;
-		}
-	} catch (e) {
-		// malformed JSON, ignore, fall through to default. A
-		// hand-edited devtools payload or a stale schema from an
-		// older build can land here; logging helps diagnose those.
-		console.warn(
-			"[renderer:theme-bootstrap] readLsCustomTheme parse failed:",
-			e,
-		);
-	}
-	return null;
 }
 
 function resolveIsDark(mode: ThemeMode): boolean {

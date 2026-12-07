@@ -7,6 +7,7 @@ vi.mock("html-to-image", () => ({
 
 vi.mock("@/i18n/i18n", () => ({
 	t: (key: string) => key,
+	getLocale: () => "en",
 }));
 
 import { toPng } from "html-to-image";

@@ -47,8 +47,8 @@ describe("ErrorBoundary", () => {
 			</ErrorBoundary>,
 		);
 		expect(screen.getByText("Something went wrong")).toBeTruthy();
-		// The thrown error message is rendered in a <pre> for diagnostics.
-		expect(screen.getByText("explosive-failure")).toBeTruthy();
+		// The raw error text is never rendered (Copy error carries it).
+		expect(screen.queryByText("explosive-failure")).toBeNull();
 		// Original children are gone.
 		expect(screen.queryByTestId("child-content")).toBeNull();
 	});
@@ -158,9 +158,7 @@ describe("ErrorBoundary", () => {
 		const title = screen.getByRole("heading", { level: 1 });
 		expect(title.className).toContain("text-xl");
 		expect(title.className).toContain("font-medium");
-		// Error <pre> uses the muted mono surface.
-		const pre = container.querySelector("pre");
-		expect(pre?.className).toContain("bg-muted");
-		expect(pre?.className).toContain("font-mono");
+		// Raw error text is never rendered (no diagnostics <pre>).
+		expect(container.querySelector("pre")).toBeNull();
 	});
 });

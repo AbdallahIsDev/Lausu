@@ -26,6 +26,7 @@ import { usePython } from "@/hooks/usePython";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { useT } from "@/i18n/i18n";
 import type { TranslationKey } from "@/i18n/translation-keys";
+import { userFacingErrorMessage } from "@/lib/errors/userFacingErrorMessage";
 import { cn } from "@/lib/utils";
 import type { LausuConfig } from "@/types/config";
 
@@ -511,20 +512,29 @@ export const PrivacySettingsSection = memo(function PrivacySettingsSection({
 															"success",
 														);
 													} else if (result?.error) {
+														console.error(
+															"[renderer:PrivacySettingsSection] export failed:",
+															result.error,
+														);
 														showSnack(
 															t("settings.privacy.exportFailedError", {
-																error: result.error,
+																error: t("errors.unknown"),
 															}),
 															"error",
 														);
 													}
 												} catch (err) {
+													console.error(
+														"[renderer:PrivacySettingsSection] export failed:",
+														err,
+													);
 													showSnack(
 														t("settings.privacy.exportFailedError", {
-															error:
-																err instanceof Error
-																	? err.message
-																	: String(err),
+															error: userFacingErrorMessage(
+																err,
+																t,
+																t("errors.unknown"),
+															),
 														}),
 														"error",
 													);
@@ -559,20 +569,29 @@ export const PrivacySettingsSection = memo(function PrivacySettingsSection({
 															"success",
 														);
 													} else if (result?.error) {
+														console.error(
+															"[renderer:PrivacySettingsSection] export failed:",
+															result.error,
+														);
 														showSnack(
 															t("settings.privacy.exportFailedError", {
-																error: result.error,
+																error: t("errors.unknown"),
 															}),
 															"error",
 														);
 													}
 												} catch (err) {
+													console.error(
+														"[renderer:PrivacySettingsSection] export failed:",
+														err,
+													);
 													showSnack(
 														t("settings.privacy.exportFailedError", {
-															error:
-																err instanceof Error
-																	? err.message
-																	: String(err),
+															error: userFacingErrorMessage(
+																err,
+																t,
+																t("errors.unknown"),
+															),
 														}),
 														"error",
 													);

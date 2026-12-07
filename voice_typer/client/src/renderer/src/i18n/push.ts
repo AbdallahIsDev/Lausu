@@ -29,6 +29,10 @@ export function trayLabelsForLocale(): Record<string, string> {
 		// is skipped when the current locale lacks a translation.
 		["error.config_load_failed.title", "error.config_load_failed.title"],
 		["error.config_load_failed.body", "error.config_load_failed.body"],
+		// Plain detail filled into the model-load failure surfaces
+		// (tray state + OS notification) instead of raw exception text.
+		["errors.unknownBackend", "errors.unknownBackend"],
+		["errors.downloadFailedGeneric", "errors.downloadFailedGeneric"],
 		["state.app.starting", "state.app.starting"],
 		// The tray tooltip's "no model selected" state message is the
 		// SAME localized text as the Home status pill's hint: the server
@@ -427,6 +431,7 @@ export function trayLabelsForLocale(): Record<string, string> {
 			"notify.model.delete.active_refused_recording",
 		],
 		["notify.model.delete.unload_failed", "notify.model.delete.unload_failed"],
+		["notify.model.download_failed", "notify.model.download_failed"],
 		[
 			"notify.model.translation_downloaded",
 			"notify.model.translation_downloaded",

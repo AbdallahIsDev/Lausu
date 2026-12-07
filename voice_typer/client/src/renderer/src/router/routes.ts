@@ -62,7 +62,3 @@ const LEGACY_ROUTES: Partial<Record<Page, ResolvedRoute>> = {
 export function resolvePageAlias(page: Page): ResolvedRoute {
 	return LEGACY_ROUTES[page] ?? { page };
 }
-
-export function isLegacyPage(page: Page): boolean {
-	return page in LEGACY_ROUTES;
-}

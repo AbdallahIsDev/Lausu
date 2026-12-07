@@ -88,7 +88,15 @@ export function withCommandTimeout<T>(
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timeoutPromise = new Promise<never>((_, reject) => {
 		timer = setTimeout(() => {
-			reject(new Error(`IPC command "${cmd}" timed out after ${timeoutMs}ms`));
+			// Stamped `command_timeout` so userFacingErrorMessage can map
+			// this renderer-side race to plain words; the raw message
+			// stays for logs/classifiers only.
+			reject(
+				Object.assign(
+					new Error(`IPC command "${cmd}" timed out after ${timeoutMs}ms`),
+					{ code: "command_timeout" },
+				),
+			);
 		}, timeoutMs);
 	});
 	return Promise.race([promise, timeoutPromise]).finally(() => {

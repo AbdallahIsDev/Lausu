@@ -15,6 +15,8 @@
 // validator derives the allow-list from the canonical ``THEMES`` array
 // so it stays in sync automatically.
 
+import type { CustomThemeData } from "@/themes";
+
 /** Effective colour-scheme mode the user has selected. */
 export type ThemeMode = "light" | "dark";
 
@@ -48,3 +50,41 @@ export const LS_CUSTOM_THEME = "lausu-custom-theme";
 
 /** localStorage key for the persisted text-size value (integer px). */
 export const LS_TEXT_SIZE = "lausu-text-size";
+
+/**
+ * Persisted theme mode, else the one-time OS detection (dark
+ * fallback). Shared by the pre-React bootstrap and the theme
+ * store so the two can never disagree on the stored value.
+ */
+export function readLsThemeMode(): ThemeMode {
+	try {
+		const v = localStorage.getItem(LS_THEME_MODE);
+		if (v === "light" || v === "dark") return v;
+	} catch (e) {
+		console.warn("[renderer:theme-storage] readLsThemeMode failed:", e);
+	}
+	return detectInitialThemeMode();
+}
+
+/** Shape guard for a parsed custom-theme payload (both halves present). */
+export function isCustomThemeData(parsed: unknown): parsed is CustomThemeData {
+	return (
+		typeof parsed === "object" &&
+		parsed !== null &&
+		"light" in parsed &&
+		"dark" in parsed
+	);
+}
+
+/** Persisted custom theme, or null when absent, malformed, or wrong shape. */
+export function readLsCustomTheme(): CustomThemeData | null {
+	try {
+		const raw = localStorage.getItem(LS_CUSTOM_THEME);
+		if (!raw) return null;
+		const parsed: unknown = JSON.parse(raw);
+		if (isCustomThemeData(parsed)) return parsed;
+	} catch (e) {
+		console.warn("[renderer:theme-storage] readLsCustomTheme parse failed:", e);
+	}
+	return null;
+}

@@ -133,32 +133,45 @@ export function usePlugins(): UsePluginsResult {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: callRef is a useLatestRef mirror; reading .current in a stale closure is the hook's documented contract, .current must NOT become a dep
 	const loadPlugins = useCallback(async (isCancelled?: () => boolean) => {
-		try {
-			const [catalog, config] = await Promise.all([
-				loadPluginCatalog(callRef.current),
-				callRef.current<LausuConfig>("get_config"),
-			]);
-			if (isCancelled?.()) return;
-			const list = catalog.plugins;
-			_cachedPlugins = list;
+		// The catalog is the load-bearing leg; config is best-effort (the
+		// shared store already seeds active/shared and keeps them synced).
+		// A timed-out get_config under load must not fail a catalog that
+		// answered fine.
+		const [catalogRes, configRes] = await Promise.allSettled([
+			loadPluginCatalog(callRef.current),
+			callRef.current<LausuConfig>("get_config"),
+		]);
+		if (isCancelled?.()) return;
+		const catalog = catalogRes.status === "fulfilled" ? catalogRes.value : null;
+		if (!catalog || (!catalog.available && catalog.plugins.length === 0)) {
+			const err =
+				catalogRes.status === "rejected" ? catalogRes.reason : undefined;
+			console.error("[renderer:usePlugins] Failed to load plugins:", err);
+			// User-facing copy stays plain; the raw IPC error stays in logs.
+			setLoadError(t("plugins.loadFailedDescription"));
+			setLoading(false);
+			return;
+		}
+		const list = catalog.plugins;
+		_cachedPlugins = list;
+		setPlugins(list);
+		if (configRes.status === "fulfilled") {
+			const config = configRes.value;
 			// The backend already marks the active plugin in each entry,
 			// but config is the canonical store, so it wins when they
 			// disagree.
-			setPlugins(list);
 			setActivePluginId(
 				typeof config.active_plugin === "string" ? config.active_plugin : "",
 			);
 			setShared(sharedFromConfig(config));
-			setLoadError(null);
-		} catch (err) {
-			if (isCancelled?.()) return;
-			console.error("[renderer:usePlugins] Failed to load plugins:", err);
-			setLoadError(
-				err instanceof Error ? err.message : t("plugins.loadFailedDescription"),
+		} else {
+			console.warn(
+				"[renderer:usePlugins] get_config failed; keeping store-synced settings:",
+				configRes.reason,
 			);
-		} finally {
-			if (!isCancelled?.()) setLoading(false);
 		}
+		setLoadError(null);
+		setLoading(false);
 	}, []);
 
 	// Mount load, skipped when the module cache already holds a list (page

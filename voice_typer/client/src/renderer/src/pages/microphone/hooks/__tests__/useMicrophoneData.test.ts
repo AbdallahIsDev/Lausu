@@ -175,7 +175,7 @@ describe("useMicrophoneData, loadData (parallel fetch + buffering)", () => {
 
 		// hook only logged to console and left the user with an empty
 		// mic list + no indication of why).
-		expect(result.current.loadError).toBe("backend unreachable");
+		expect(result.current.loadError).toBe("microphone.loadFailedDescription");
 		// loading flag cleared in the finally block.
 		expect(result.current.loading).toBe(false);
 	});
@@ -608,7 +608,7 @@ describe("useMicrophoneData, startup fallback for a stale persisted selection", 
 		);
 
 		await waitFor(() => {
-			expect(result.current.loadError).toBe("backend unreachable");
+			expect(result.current.loadError).toBe("microphone.loadFailedDescription");
 		});
 		await act(async () => {
 			await new Promise((r) => setTimeout(r, 0));

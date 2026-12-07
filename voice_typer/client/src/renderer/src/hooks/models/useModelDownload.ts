@@ -7,7 +7,7 @@ import { type PythonCall, usePythonEvent } from "@/hooks/usePython";
 import type { ShowSnackOptions } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
 import { userFacingErrorMessage } from "@/lib/errors/userFacingErrorMessage";
-import { formatErrorMessage, type ModelInfo } from "@/lib/utils/models";
+import type { ModelInfo } from "@/lib/utils/models";
 import {
 	applyDownloadPatch,
 	buildDownloadProgressPatch,
@@ -128,6 +128,7 @@ export function useModelDownload({
 				const result = await call<{
 					success: boolean;
 					error?: string;
+					code?: string;
 					message?: string;
 					cancelled?: boolean;
 					/**
@@ -163,11 +164,16 @@ export function useModelDownload({
 					return;
 				}
 				if (result.download_already_active) {
+					if (result.error) {
+						console.warn(
+							"[renderer:useModelDownload] download already active:",
+							result.error,
+						);
+					}
 					showSnack(
-						result.error ||
-							t("models.snack.downloadAlreadyActiveName", {
-								name: model.name,
-							}),
+						t("models.snack.downloadAlreadyActiveName", {
+							name: model.name,
+						}),
 						"warning",
 					);
 					return;
@@ -207,12 +213,26 @@ export function useModelDownload({
 					}));
 					resetProgress();
 				} else {
-					const message =
-						result.error ||
-						t("models.snack.downloadFailedName", { name: model.name });
+					// Backend `error` text stays in the log; the toast/bar
+					// get the mapped plain detail only.
+					if (result.error) {
+						console.error(
+							"[renderer:useModelDownload] download failed:",
+							result.error,
+						);
+					}
+					const detail = userFacingErrorMessage(
+						{ code: result.code },
+						t,
+						t("errors.unknown"),
+					);
+					const message = t("models.snack.downloadFailed", {
+						error: detail,
+					});
 					setState((prev) => ({
 						...prev,
-						failedDownload: { modelName: model.name, error: message },
+						// Detail only: the bar prefixes name + failure itself.
+						failedDownload: { modelName: model.name, error: detail },
 					}));
 					showSnack(message, "error", {
 						action: {
@@ -225,12 +245,14 @@ export function useModelDownload({
 				}
 			} catch (err) {
 				if (!isCurrent()) return;
+				const detail = userFacingErrorMessage(err, t, t("errors.unknown"));
 				const message = t("models.snack.downloadFailed", {
-					error: userFacingErrorMessage(err, t, formatErrorMessage(err)),
+					error: detail,
 				});
 				setState((prev) => ({
 					...prev,
-					failedDownload: { modelName: model.name, error: message },
+					// Detail only: the bar prefixes name + failure itself.
+					failedDownload: { modelName: model.name, error: detail },
 				}));
 				showSnack(message, "error", {
 					action: {
@@ -286,7 +308,7 @@ export function useModelDownload({
 			}
 		} catch (err) {
 			setState((prev) => ({ ...prev, isPaused: wasPaused }));
-			const reason = userFacingErrorMessage(err, t, formatErrorMessage(err));
+			const reason = userFacingErrorMessage(err, t, t("errors.unknown"));
 			showSnack(
 				state.isPaused
 					? t("models.snack.resumeFailed", { error: reason })
@@ -328,7 +350,7 @@ export function useModelDownload({
 				cancelledActiveTransfer = !modelName;
 				showSnack(
 					t("models.snack.cancelFailed", {
-						error: userFacingErrorMessage(err, t, formatErrorMessage(err)),
+						error: userFacingErrorMessage(err, t, t("errors.unknown")),
 					}),
 					"error",
 				);

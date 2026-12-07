@@ -1,3 +1,5 @@
+import { formatMmSs } from "@/lib/format";
+
 interface LiveQualityFeedbackProps {
 	isRecording: boolean;
 	elapsedSeconds: number;
@@ -17,12 +19,6 @@ export function LiveQualityFeedback({
 }: LiveQualityFeedbackProps) {
 	if (!isRecording) return null;
 
-	const formatTime = (s: number) => {
-		const m = Math.floor(s / 60);
-		const sec = Math.floor(s % 60);
-		return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-	};
-
 	return (
 		// `ms-auto` (not `ml-auto`): this readout is always the trailing
 		// element of its row, and the logical margin mirrors under RTL.
@@ -35,7 +31,7 @@ export function LiveQualityFeedback({
 			/>
 			{/* Timer, visual-only; rapid updates would spam SR if live */}
 			<span className="text-xs font-mono tabular-nums text-muted-foreground">
-				{formatTime(elapsedSeconds)} / {formatTime(totalSeconds)}
+				{formatMmSs(elapsedSeconds)} / {formatMmSs(totalSeconds)}
 			</span>
 		</div>
 	);

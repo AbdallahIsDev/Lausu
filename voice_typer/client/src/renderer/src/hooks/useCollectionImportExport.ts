@@ -51,6 +51,7 @@
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { t } from "@/i18n/i18n";
+import { userFacingErrorMessage } from "@/lib/errors/userFacingErrorMessage";
 import type { ExportFormat } from "../../../shared/export-format";
 
 export interface CollectionExportResult {
@@ -192,7 +193,7 @@ export function useCollectionImportExport<Row, Item>({
 				}
 				toast.error(
 					t(messages.importFailed, {
-						error: err instanceof Error ? err.message : String(err),
+						error: userFacingErrorMessage(err, t, t("errors.unknown")),
 					}),
 				);
 			} finally {
@@ -234,7 +235,12 @@ export function useCollectionImportExport<Row, Item>({
 					return;
 				}
 				if (notifyOnExportRejected) {
-					toast.error(result.error || t(messages.exportFailed));
+					// Backend rejection text stays in the log, never on screen.
+					console.error(
+						`[renderer:useCollectionImportExport] ${debugLabel} export rejected:`,
+						result.error,
+					);
+					toast.error(t(messages.exportFailed));
 				}
 			} catch (err) {
 				console.error(

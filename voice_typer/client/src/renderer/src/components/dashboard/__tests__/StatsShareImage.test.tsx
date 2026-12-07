@@ -14,21 +14,13 @@ import type { StatsThemePalette } from "@/lib/theme-palette";
 import type { ShareStats } from "@/types/stats";
 
 const stats: ShareStats = {
-	wpm: 92,
-	wpmDisplay: "92",
 	minutesSaved: 18,
 	minutesSavedDisplay: "18",
-	modeDisplay: "Cloud",
-	modeDetail: "Cloud ASR (OpenAI)",
-	fasterThanAvg: "100% faster than avg typer",
-	hasTodayActivity: true,
 	dictations: "1,204",
 	activeDays: "87",
 	activeDaysDetail: "5-day streak",
 	words: "24,510",
 	recordingTime: "9h 40m",
-	model: "parakeet",
-	device: "cpu",
 };
 
 const palette: StatsThemePalette = {
@@ -52,8 +44,8 @@ describe("StatsShareImage, redesigned themed card", () => {
 	it("renders the real metrics from ShareStats", () => {
 		render(<StatsShareImage stats={stats} palette={palette} />);
 
-		expect(screen.getByText("92")).toBeTruthy();
-		expect(screen.getByText("WPM")).toBeTruthy();
+		// No WPM card in the redesigned joined surface.
+		expect(screen.queryByText("WPM")).toBeNull();
 		expect(screen.getByText("18")).toBeTruthy();
 		expect(screen.getByText("Minutes saved")).toBeTruthy();
 		expect(screen.getByText("1,204")).toBeTruthy();
@@ -65,27 +57,24 @@ describe("StatsShareImage, redesigned themed card", () => {
 		expect(screen.getByText("Words")).toBeTruthy();
 		expect(screen.getByText("9h 40m")).toBeTruthy();
 		expect(screen.getByText("Recording time")).toBeTruthy();
-		// Mode chip + footer model/device.
-		expect(screen.getByText("Cloud")).toBeTruthy();
-		expect(screen.getByText("Cloud ASR (OpenAI)")).toBeTruthy();
-		expect(screen.getByText(/parakeet/i)).toBeTruthy();
+		// No mode chip and no model/device footer in the redesigned image.
+		expect(screen.queryByText("Cloud")).toBeNull();
+		expect(screen.queryByText(/parakeet/i)).toBeNull();
 	});
 
-	it("zero-data state shows, for WPM and no faster-than-avg claim", () => {
+	it("zero-data state carries no WPM card and no faster-than-avg claim", () => {
 		const zeroToday: ShareStats = {
 			...stats,
-			wpm: 0,
-			wpmDisplay: "—",
-			fasterThanAvg: null,
-			hasTodayActivity: false,
+			minutesSaved: 0,
+			minutesSavedDisplay: "0",
 		};
 		render(<StatsShareImage stats={zeroToday} palette={palette} />);
 
-		expect(screen.getByText("—")).toBeTruthy();
+		expect(screen.queryByText("WPM")).toBeNull();
 		// No "0% faster than avg typer" claim.
 		expect(screen.queryByText(/faster than avg/i)).toBeNull();
-		// The empty-state hint replaces it.
-		expect(screen.getByText(/no dictation yet today/i)).toBeTruthy();
+		// The remaining cells still render.
+		expect(screen.getByText("Dictations")).toBeTruthy();
 	});
 
 	it("applies the theme palette colours to the card surfaces", () => {
@@ -108,9 +97,8 @@ describe("StatsShareImage, redesigned themed card", () => {
 		expect(root.style.background).toBe("rgb(19, 19, 19)");
 	});
 
-	it("renders the exported-from branding via i18n with the dynamic APP_NAME", () => {
+	it("carries no exported-from watermark in the footer", () => {
 		render(<StatsShareImage stats={stats} palette={palette} />);
-		// The footer watermark resolves through the i18n key.
-		expect(screen.getByText(/Exported from/i)).toBeTruthy();
+		expect(screen.queryByText(/Exported from/i)).toBeNull();
 	});
 });

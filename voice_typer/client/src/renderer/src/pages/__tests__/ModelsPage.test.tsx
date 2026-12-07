@@ -625,7 +625,7 @@ describe("ModelsPage, MDL-3: cancel produces no duplicate snackbar", () => {
 		expect(showSnack).not.toHaveBeenCalled();
 	});
 
-	it("shows an error toast with the backend's message when download_model fails (not cancelled)", async () => {
+	it("shows a plain error toast when download_model fails (not cancelled)", async () => {
 		await renderPage();
 		const downloadButton = screen.getByRole("button", {
 			name: t("models.card.downloadAria").replace("{name}", "large-v3-turbo"),
@@ -650,7 +650,7 @@ describe("ModelsPage, MDL-3: cancel produces no duplicate snackbar", () => {
 		// raw sonner toast.error.
 		await waitFor(() => {
 			expect(showSnack).toHaveBeenCalledWith(
-				"Disk full",
+				"Download failed: The app encountered an unexpected error. Your data is safe.",
 				"error",
 				expect.objectContaining({
 					action: expect.objectContaining({
@@ -707,7 +707,7 @@ describe("ModelsPage, failed download surfaces the inline DownloadProgressBar er
 		});
 		const alertRegion = await waitFor(() => screen.getByRole("alert"));
 		expect(alertRegion.textContent).toContain(
-			"large-v3-turbo download failed: Disk full",
+			"large-v3-turbo download failed: The app encountered an unexpected error. Your data is safe.",
 		);
 		const retryButton = screen.getByRole("button", {
 			name: t("models.download.retryAria"),

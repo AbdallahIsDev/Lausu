@@ -42,6 +42,7 @@ import { useLatestRef } from "@/hooks/useLatestRef";
 import { usePython, usePythonEvent } from "@/hooks/usePython";
 import { t } from "@/i18n/i18n";
 import { formatBytes } from "@/lib/format";
+import { unwrapIpcEnvelope } from "@/lib/python-bridge/error-envelope";
 
 type TtsEngine = string;
 
@@ -100,12 +101,6 @@ interface TtsPrepareProgress {
 	percent: number;
 }
 
-/** IPC envelopes are `{ type, data }`; tolerate a bare payload too. */
-function unwrap<T>(response: unknown): T {
-	const envelope = response as { data?: T } | undefined;
-	return (envelope?.data ?? (response as T)) as T;
-}
-
 export const TtsPanel = memo(function TtsPanel() {
 	const { call } = usePython();
 	// Mirror the bridge call: `call` identity can change per render, and a
@@ -133,7 +128,7 @@ export const TtsPanel = memo(function TtsPanel() {
 
 	const refresh = useCallback(async () => {
 		const response = await callRef.current("tts_status");
-		setStatus(unwrap<TtsStatusData>(response));
+		setStatus(unwrapIpcEnvelope<TtsStatusData>(response));
 	}, [callRef]);
 
 	useEffect(() => {
@@ -279,7 +274,7 @@ export const TtsPanel = memo(function TtsPanel() {
 			// A cached clip starts instantly: no generating state at all.
 			if (!cached) setGenerating(engine);
 			try {
-				const result = unwrap<TtsSpeakResult>(
+				const result = unwrapIpcEnvelope<TtsSpeakResult>(
 					await callRef.current("tts_speak", { engine, sample: true }),
 				);
 				if (!result.ok) {

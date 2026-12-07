@@ -259,7 +259,7 @@ export function useSettingsConfig(): UseSettingsConfigResult {
 						"[renderer:useSettingsConfig] Failed to load config:",
 						err,
 					);
-					setLoadError(err instanceof Error ? err.message : String(err));
+					setLoadError(t("settings.loadFailedDescription"));
 					scheduleLoadRetry();
 				}
 			}

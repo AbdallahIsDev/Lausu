@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/i18n/i18n";
 
 export interface ErrorStateProps {
-	message: string;
 	retryCount: number;
 	copied: boolean;
 	onTryAgain: () => void;
@@ -16,7 +15,6 @@ export interface ErrorStateProps {
 }
 
 export function ErrorState({
-	message,
 	retryCount,
 	copied,
 	onTryAgain,
@@ -28,7 +26,7 @@ export function ErrorState({
 
 	return (
 		<div
-			className="flex min-h-screen items-center justify-center bg-surface-subtle p-6"
+			className="flex h-full items-center justify-center bg-background p-6"
 			role="alert"
 			aria-live="assertive"
 		>
@@ -47,9 +45,6 @@ export function ErrorState({
 				<p className="text-sm text-muted-foreground">
 					{t("errorBoundary.description")}
 				</p>
-				<pre className="w-full overflow-auto rounded-lg border border-border/8 bg-muted p-4 font-mono text-start text-xs text-muted-foreground">
-					{message}
-				</pre>
 				<div className="flex flex-wrap items-center justify-center gap-2">
 					<Button
 						type="button"

@@ -462,7 +462,9 @@ kbd.in-tooltip{background:color-mix(in oklch,var(--foreground) 10%,transparent);
 .anim-history-view-out{animation:historyViewOut .16s cubic-bezier(.4,0,1,1) both}
 .anim-history-view-in{animation:historyViewIn .22s cubic-bezier(.16,1,.3,1) both}
 .anim-history-content-height{transition:height .22s cubic-bezier(.16,1,.3,1)}
-@media (prefers-reduced-motion: reduce){.anim-history-view-out,.anim-history-view-in{animation:none}.anim-history-content-height{transition:none}}
+@keyframes pageEnter{from{opacity:0;filter:blur(6px);transform:scale(.985)}to{opacity:1;filter:blur(0);transform:scale(1)}}
+.anim-page-enter{animation:pageEnter .22s cubic-bezier(.22,1,.36,1)}
+@media (prefers-reduced-motion: reduce){.anim-history-view-out,.anim-history-view-in{animation:none}.anim-history-content-height{transition:none}.anim-page-enter{animation:none}}
 .glow-demo{position:relative}
 .glow-demo::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
  opacity:.5;box-shadow:0 0 32px color-mix(in oklch,var(--primary) 40%,transparent);
@@ -868,6 +870,7 @@ function renderMotion(){
   ["historyViewIn","history-view-in","220ms cubic-bezier(.16,1,.3,1)","Incoming version unblurs into place","anim-history-view-in"],
   ["historyContentHeight","history-content-height","220ms cubic-bezier(.16,1,.3,1)","Transcript box height follows content (clamped 25vh-55vh)","anim-history-content-height"],
   ["slideUp","animate-slide-up","220ms cubic-bezier(.16,1,.3,1)","Snackbar slide-up","anim-fade-in"],
+  ["pageEnter","page-enter","220ms cubic-bezier(.22,1,.36,1)","Page switch: incoming page unblurs + scales into place (never on first mount)","anim-page-enter"],
   ["glowPulse","animate-glow-pulse / -destructive","2.5s ease-in-out infinite","Mic glow: brand accent while idle, destructive while recording (compositor-only)","glow-demo"],
   ["pulse / skeleton","animate-pulse","2s ease-in-out infinite","Skeleton shimmer",""]
  ].map(([name,cls,meta,why,extra])=>`<div class="motion-item">

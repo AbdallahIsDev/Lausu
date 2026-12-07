@@ -118,8 +118,8 @@ describe("A1 sidebar shape", () => {
 			"History",
 			"Analytics",
 			"Models",
-			"Dictionary & Snippets",
 			"Media",
+			"Dictionary & Snippets",
 			"Microphone",
 			"Settings",
 		]);
@@ -150,8 +150,12 @@ describe("A2 hub rows and search keywords", () => {
 			"settings-hub-row-providers",
 		]);
 		for (const row of rows) {
-			expect(row.children).toHaveLength(3);
-			expect(row.children[1]?.textContent?.length).toBeGreaterThan(0);
+			// One hover-layer span wraps exactly icon, title, chevron.
+			expect(row.children).toHaveLength(1);
+			expect(row.children[0]?.children).toHaveLength(3);
+			expect(row.children[0]?.children[1]?.textContent?.length).toBeGreaterThan(
+				0,
+			);
 		}
 	});
 

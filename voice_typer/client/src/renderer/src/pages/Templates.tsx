@@ -26,6 +26,7 @@ import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { usePython } from "@/hooks/usePython";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
+import { cn, PAGE_SHELL_CLASS } from "@/lib/utils";
 import { useGlobalSearch } from "@/stores/useGlobalSearch";
 import { TemplateDialog } from "./templates/components/TemplateDialog";
 import { TemplateListRow } from "./templates/components/TemplateListRow";
@@ -147,7 +148,7 @@ export default function TemplatesPage({
 	// backend connectivity problem.
 	if (loadError && templates.length === 0) {
 		return (
-			<div className="relative mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6">
+			<div className={cn("relative", PAGE_SHELL_CLASS)}>
 				{!embedded && (
 					<PageHeading
 						title={t("templates.title")}

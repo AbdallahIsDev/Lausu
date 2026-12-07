@@ -17,6 +17,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useEffect, useRef, useState } from "react";
+import { APP_VERSION } from "@/branding";
 import { Modal, ModalFooter } from "@/components/common/Modal";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,9 +30,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { useSnackbar } from "@/hooks/useSnackbar";
 import { useT } from "@/i18n/i18n";
 import { collectReportContext, SUPPORT_EMAIL } from "@/lib/support";
-import pkg from "../../../../../package.json";
-
-const APP_VERSION = pkg.version as string;
 
 /** Mirrors `MAX_ATTACHMENTS` in the host's `send_bug_report` command. */
 const MAX_ATTACHMENTS = 5;

@@ -20,7 +20,7 @@
 
 import { usePythonEvent } from "@/hooks/usePython";
 import type { TranslateFn } from "@/i18n/translate-types";
-import { useDegradationToastStore } from "@/stores/degradationToastStore";
+import { claimDegradationSlot } from "@/stores/degradationToastStore";
 import { SNACKBAR_DEFAULT_DURATION_MS, useSnackbar } from "./useSnackbar";
 
 /** Sonner id (single replaceable surface). */
@@ -46,13 +46,16 @@ export function useCloudFallbackToast(t: TranslateFn): void {
 				: "degradation.cloudFallbackUsedHint";
 
 		const now = Date.now();
-		const store = useDegradationToastStore.getState();
-		const last = store.cloudFallbackUsedAt;
-		if (last !== null && now - last < CLOUD_FALLBACK_TOAST_COOLDOWN_MS) {
+		if (
+			!claimDegradationSlot(
+				(s) => s.cloudFallbackUsedAt,
+				(s, ts) => s.setCloudFallbackUsedAt(ts),
+				CLOUD_FALLBACK_TOAST_COOLDOWN_MS,
+				now,
+			)
+		) {
 			return undefined;
 		}
-		store.setCloudFallbackUsedAt(now);
-		store.setLastAnyToastShownAt(now);
 
 		showSnack(t("degradation.cloudFallbackUsed"), "warning", {
 			id: CLOUD_FALLBACK_TOAST_ID,

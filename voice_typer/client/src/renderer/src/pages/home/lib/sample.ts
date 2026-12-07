@@ -1,6 +1,10 @@
 // Measured-skeleton samples for the Home sections. While stats/recent are
 // null the <Skeleton> measures these samples, so they carry typical today
 // totals plus three realistic recent records (layout only, no user text).
+import {
+	formatSampleStamp,
+	makeSampleRecord,
+} from "@/components/skullet/sampleConfig";
 import type { HistoryRecord, TodayStats } from "@/types/ipc";
 
 export const SAMPLE_TODAY_STATS: TodayStats = {
@@ -10,30 +14,18 @@ export const SAMPLE_TODAY_STATS: TodayStats = {
 	duration: 420,
 };
 
-function stampHoursAgo(hoursAgo: number): string {
-	const d = new Date(Date.now() - hoursAgo * 60 * 60 * 1000);
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-}
-
 function makeRecord(
 	id: number,
 	hoursAgo: number,
 	text: string,
 	duration: number,
 ): HistoryRecord {
-	return {
+	return makeSampleRecord(
 		id,
+		formatSampleStamp(new Date(Date.now() - hoursAgo * 60 * 60 * 1000)),
 		text,
-		timestamp: stampHoursAgo(hoursAgo),
 		duration,
-		model: "tiny",
-		device: "cpu",
-		word_count: text.trim().split(/\s+/).length,
-		char_count: text.length,
-		favorite: 0,
-		language: "en",
-	};
+	);
 }
 
 export const SAMPLE_HOME_RECENT: HistoryRecord[] = [

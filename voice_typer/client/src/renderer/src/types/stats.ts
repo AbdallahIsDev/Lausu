@@ -1,32 +1,18 @@
-/** Stats computed from today's activity for the share image. */
+/** Stats computed for the share image (selected period on Analytics,
+ *  today on Home). */
 export interface ShareStats {
-	/** Words per minute from dictation (0 when no dictation today). */
-	wpm: number;
-	/** Formatted display string (e.g. "92"; "—" when no today activity). */
-	wpmDisplay: string;
-	/** Minutes saved vs typing at 40 WPM (0 when no today activity). */
+	/** Minutes saved vs typing at 40 WPM (0 when no activity). */
 	minutesSaved: number;
 	/** Formatted display string (e.g. "18"). */
 	minutesSavedDisplay: string;
-	/** "Cloud" or "Offline". */
-	modeDisplay: string;
-	/** Human-readable mode detail. */
-	modeDetail: string;
-	fasterThanAvg: string | null;
-	/** True when the user has dictated today (today's count > 0). */
-	hasTodayActivity: boolean;
-	/** Total dictations (all time, or the sampled history count). */
+	/** Dictations in the window (all time, or the sampled history count). */
 	dictations: string;
 	/** Active days count. */
 	activeDays: string;
 	/** Streak detail line (e.g. "5-day streak"); `null` when no streak. */
 	activeDaysDetail: string | null;
-	/** Total words dictated (exact DB word count, same source as the Dashboard Words card). */
+	/** Words dictated (exact DB word count, same source as the Dashboard Words card). */
 	words: string;
-	/** Formatted total recording time (e.g. "2h 14m"). */
+	/** Formatted recording time (e.g. "2h 14m"). */
 	recordingTime: string;
-	/** ASR model name (e.g. "parakeet"). */
-	model: string;
-	/** Device (e.g. "CPU"). */
-	device: string;
 }

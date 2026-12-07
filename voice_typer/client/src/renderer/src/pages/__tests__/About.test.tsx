@@ -25,10 +25,8 @@ vi.mock("@hugeicons/core-free-icons", () => hugeiconsCoreMock());
 vi.mock("sonner", () => sonnerMock());
 vi.mock("next-themes", () => nextThemesMock());
 
-import {
-	DiagnosticsSettingsSection,
-	formatRelativeTime,
-} from "@/components/settings/DiagnosticsSettingsSection";
+import { DiagnosticsSettingsSection } from "@/components/settings/DiagnosticsSettingsSection";
+import { formatDiagnosticRelativeTime } from "@/lib/relativeTime";
 
 // Static sources for the shared model-truth assertions (same
 // readFileSync pattern as Dashboard.test.tsx).
@@ -62,14 +60,14 @@ const DASH_DATA_SRC = fs.readFileSync(
 describe("formatRelativeTime", () => {
 	it("returns 'Never' for null", () => {
 		// Note: t("about.neverRun") returns "Never" in English.
-		expect(formatRelativeTime(null)).toBe("Never");
+		expect(formatDiagnosticRelativeTime(null)).toBe("Never");
 	});
 
 	it("returns a localized medium-format date for timestamps older than 7 days", () => {
 		const tenDaysAgo = new Date(
 			Date.now() - 10 * 24 * 60 * 60_000,
 		).toISOString();
-		const result = formatRelativeTime(tenDaysAgo);
+		const result = formatDiagnosticRelativeTime(tenDaysAgo);
 		// >7-day fallback now uses Intl.DateTimeFormat with
 		// dateStyle:"medium" (e.g. "Jul 14, 2026" in en) instead of the
 		// raw ISO 8601 string. Assert it's a non-empty localized date,

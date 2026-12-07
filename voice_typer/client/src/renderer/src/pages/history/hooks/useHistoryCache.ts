@@ -35,6 +35,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLastUpdated } from "@/hooks/useLastUpdated";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { usePython } from "@/hooks/usePython";
+import { t } from "@/i18n/i18n";
 import { peekIpcCache, writeIpcCache } from "@/lib/ipcCache";
 import {
 	isSnapshotFresh,
@@ -213,11 +214,6 @@ export function pruneHistoryTexts(ids: readonly number[]): void {
 /** Reset (tests + the page's hard refresh path). */
 export function clearHistoryTexts(): void {
 	writeIpcCache(HISTORY_TEXTS_KEY, {});
-}
-
-/** In-flight text prefetch, if any. */
-export function peekHistoryTextsPrefetch(): Promise<void> | null {
-	return peekPrefetchFlight(HISTORY_TEXTS_KEY);
 }
 
 function needsFullRecord(row: HistoryRecord): boolean {
@@ -525,7 +521,7 @@ export function useHistoryCache(): UseHistoryCacheReturn {
 			} catch (err) {
 				console.error("[renderer:History] load failed:", err);
 				setRecords([]);
-				setLoadError(err instanceof Error ? err.message : String(err));
+				setLoadError(t("history.loadFailedDescription"));
 				return false;
 			} finally {
 				setLoading(false);

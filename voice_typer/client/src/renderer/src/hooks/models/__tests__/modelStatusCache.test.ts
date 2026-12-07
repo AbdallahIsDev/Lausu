@@ -19,12 +19,10 @@ import type { ModelStatusMap, ModelStatusResponse } from "@/types/ipc";
 import {
 	expireModelStatusSnapshot,
 	fetchSharedModelStatus,
-	isModelStatusFresh,
 	isModelStatusResponse,
 	MODEL_STATUS_SNAPSHOT_KEY,
 	MODEL_STATUS_TTL_MS,
 	patchCachedModelDownloaded,
-	peekModelStatusFlight,
 	prefetchModelsStatus,
 	readModelStatusSnapshot,
 	writeModelStatusSnapshot,
@@ -93,7 +91,6 @@ describe("fetchSharedModelStatus", () => {
 		const first = await fetchSharedModelStatus(asCall(callMock));
 		expect(first?.tiny?.downloaded).toBe(true);
 		expect(callMock).toHaveBeenCalledTimes(1);
-		expect(isModelStatusFresh()).toBe(true);
 
 		callMock.mockClear();
 		const second = await fetchSharedModelStatus(asCall(callMock));
@@ -109,13 +106,11 @@ describe("fetchSharedModelStatus", () => {
 		const callMock = vi.fn(() => gate);
 		const p1 = fetchSharedModelStatus(asCall(callMock));
 		const p2 = fetchSharedModelStatus(asCall(callMock));
-		expect(peekModelStatusFlight()).not.toBeNull();
 		resolveStatus(validStatus());
 		const [r1, r2] = await Promise.all([p1, p2]);
 		expect(callMock).toHaveBeenCalledTimes(1);
 		expect(r1?.tiny?.downloaded).toBe(true);
 		expect(r2?.tiny?.downloaded).toBe(true);
-		expect(peekModelStatusFlight()).toBeNull();
 	});
 
 	it("failure with no cache resolves null and writes nothing", async () => {
@@ -166,7 +161,6 @@ describe("patchCachedModelDownloaded + expireModelStatusSnapshot", () => {
 		expect(snap?.status.tiny?.downloaded).toBe(false);
 		// Sibling entries untouched.
 		expect(snap?.status["large-v3-turbo"]?.downloaded).toBe(true);
-		expect(isModelStatusFresh()).toBe(true);
 	});
 
 	it("never invents downloaded:true and no-ops without a snapshot", () => {
@@ -180,9 +174,8 @@ describe("patchCachedModelDownloaded + expireModelStatusSnapshot", () => {
 
 	it("expire forces the next reader to re-stat", () => {
 		writeModelStatusSnapshot(validStatus());
-		expect(isModelStatusFresh()).toBe(true);
 		expireModelStatusSnapshot();
-		expect(isModelStatusFresh()).toBe(false);
+		expect(readModelStatusSnapshot()?.fetchedAt).toBe(0);
 		// Expiring an empty cache is a no-op.
 		cacheStore.clear();
 		expect(() => expireModelStatusSnapshot()).not.toThrow();

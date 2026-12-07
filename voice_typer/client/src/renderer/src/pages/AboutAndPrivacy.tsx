@@ -29,7 +29,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState } from "react";
-import { APP_NAME } from "@/branding";
+import { APP_NAME, APP_VERSION } from "@/branding";
 import { DividedCard } from "@/components/common/DividedCard";
 import PageHeading from "@/components/common/PageHeading";
 import { Logo } from "@/components/layout/Logo";
@@ -38,12 +38,7 @@ import { useLatestRef } from "@/hooks/useLatestRef";
 import { usePython } from "@/hooks/usePython";
 import { t, useT } from "@/i18n/i18n";
 import { openExternalUrl } from "@/lib/external-links";
-import pkg from "../../../../package.json";
-
-// App version, read directly from package.json (see VERSION-SOURCE-FIX
-// comment at the top of the file) so this never drifts from the
-// canonical source of truth on a release bump.
-const APP_VERSION = pkg.version as string;
+import { PAGE_SHELL_CLASS } from "@/lib/utils";
 
 // The notices ship as an application resource; this link opens the hosted
 // copy in the OS browser through the single sanctioned external-link helper.
@@ -191,13 +186,7 @@ export default function AboutAndPrivacyPage({
 		thirdPartyLabels.some((label) => isVisible(label, undefined, sectionTitle));
 
 	return (
-		<div
-			className={
-				embedded
-					? "flex w-full flex-col gap-4"
-					: "mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 px-16 pt-20 pb-6"
-			}
-		>
+		<div className={embedded ? "flex w-full flex-col gap-4" : PAGE_SHELL_CLASS}>
 			<div data-settings-row-label={sectionTitle}>
 				<PageHeading title={sectionTitle} description={sectionDescription} />
 			</div>

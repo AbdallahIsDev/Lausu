@@ -28,7 +28,7 @@ vi.mock("@/i18n/i18n", () => ({
 	// placeholder (e.g. the key is "models.snack.downloadFailed" and the
 	// translation file is not loaded), the params are appended as
 	// `: key=value` pairs so the test can verify error message
-	// propagation through `formatErrorMessage`.
+	// propagation through the mapped error detail.
 	t: (key: string, params?: Record<string, string>) => {
 		if (!params) return key;
 		let result = key;
@@ -241,14 +241,16 @@ describe("useModelDownload, downloadModel success path", () => {
 
 	it("expires the shared status snapshot so the reconcile re-stats the disk", async () => {
 		const { writeIpcCache } = await import("@/lib/ipcCache");
-		const { isModelStatusFresh } = await import(
+		const { readModelStatusSnapshot } = await import(
 			"@/hooks/models/modelStatusCache"
 		);
 		writeIpcCache("models.statusSnapshot", {
 			status: { tiny: { downloaded: false, deps_ok: true } },
 			fetchedAt: Date.now(),
 		});
-		expect(isModelStatusFresh()).toBe(true);
+		expect(
+			Date.now() - (readModelStatusSnapshot()?.fetchedAt ?? 0),
+		).toBeLessThan(30_000);
 
 		callMock.mockResolvedValue({ success: true, message: "ok" });
 		const args = makeHookArgs({
@@ -260,7 +262,7 @@ describe("useModelDownload, downloadModel success path", () => {
 			await result.current.downloadModel(makeModel({ name: "tiny" }));
 		});
 
-		expect(isModelStatusFresh()).toBe(false);
+		expect(readModelStatusSnapshot()?.fetchedAt).toBe(0);
 	});
 });
 
@@ -280,14 +282,14 @@ describe("useModelDownload, downloadModel failure path (success:false)", () => {
 		expect(result.current.downloadingModel).toBe("tiny");
 		expect(result.current.failedDownload).toEqual({
 			modelName: "tiny",
-			error: "disk full",
+			error: "errors.unknown",
 		});
 
 		// The failure toast now flows through the canonical snackbar
 		// system: showSnack(msg, "error", { action }), the duration
 		// comes from the error-type default (8000ms).
 		expect(args.showSnack).toHaveBeenCalledWith(
-			"disk full",
+			"models.snack.downloadFailed: error=errors.unknown",
 			"error",
 			expect.objectContaining({
 				action: expect.objectContaining({ label: expect.any(String) }),
@@ -297,7 +299,7 @@ describe("useModelDownload, downloadModel failure path (success:false)", () => {
 });
 
 describe("useModelDownload, downloadModel thrown-error path", () => {
-	it("records failedDownload with formatted error message + fires sonner toast", async () => {
+	it("records failedDownload with plain mapped error + fires sonner toast", async () => {
 		callMock.mockRejectedValue(new Error("network down"));
 		const args = makeHookArgs();
 
@@ -311,12 +313,11 @@ describe("useModelDownload, downloadModel thrown-error path", () => {
 		expect(result.current.downloadingModel).toBe("tiny");
 		expect(result.current.failedDownload).not.toBeNull();
 		expect(result.current.failedDownload?.modelName).toBe("tiny");
-		// The formatted message should include "network down" (formatErrorMessage
-		// returns the Error.message on Error instances).
-		expect(result.current.failedDownload?.error).toContain("network down");
+		// Raw backend text never reaches the toast: plain mapped detail.
+		expect(result.current.failedDownload?.error).toContain("errors.unknown");
 		// The failure toast flows through showSnack with a Retry action.
 		expect(args.showSnack).toHaveBeenCalledWith(
-			expect.stringContaining("network down"),
+			expect.stringContaining("errors.unknown"),
 			"error",
 			expect.objectContaining({ action: expect.any(Object) }),
 		);
@@ -365,7 +366,7 @@ describe("useModelDownload, handleCancelDownload", () => {
 
 		// Error snack surfaced.
 		expect(args.showSnack).toHaveBeenCalledWith(
-			expect.stringContaining("cancel IPC failed"),
+			expect.stringContaining("errors.unknown"),
 			"error",
 		);
 		// State still cleared in the finally block.
@@ -611,7 +612,7 @@ describe("useModelDownload, handleCancelDownload(modelName) (queued-model cancel
 		});
 
 		expect(args.showSnack).toHaveBeenCalledWith(
-			expect.stringContaining("cancel IPC failed"),
+			expect.stringContaining("errors.unknown"),
 			"error",
 		);
 		// The active transfer's state survives a queued-cancel IPC failure.
@@ -674,7 +675,7 @@ describe("useModelDownload, handleTogglePause", () => {
 
 		expect(result.current.isPaused).toBe(false);
 		expect(args.showSnack).toHaveBeenCalledWith(
-			expect.stringContaining("pause IPC failed"),
+			expect.stringContaining("errors.unknown"),
 			"error",
 		);
 	});

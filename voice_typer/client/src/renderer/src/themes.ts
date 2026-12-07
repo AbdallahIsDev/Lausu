@@ -242,14 +242,6 @@ export function clearThemeVars(): void {
 // `import()` the individual file (e.g. `await import("./themes/amoled")`).
 export { DEFAULT_THEME_PRESET, THEME_PRESETS, THEMES };
 
-/** Look up a theme preset by id. Returns the default theme if not found. */
-export function getThemeById(id: string): ThemePreset {
-	// `THEMES` is a non-empty array exported from `./themes/index.ts`,
-	// so index 0 always exists; the explicit fallback keeps TypeScript
-	// happy under `noUncheckedIndexedAccess` and documents the intent.
-	return THEMES.find((t) => t.id === id) ?? THEMES[0] ?? DEFAULT_THEME_PRESET;
-}
-
 /**
  * Core CSS variables exposed in the custom-theme colour picker (6
  * entries; each carries ``labelKey`` / ``descriptionKey``, i18n keys

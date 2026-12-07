@@ -60,3 +60,9 @@ export function parseTauriErrorEnvelope(raw: string): Error | null {
 	}
 	return err;
 }
+
+/** IPC envelopes are `{ type, data }`; tolerate a bare payload too. */
+export function unwrapIpcEnvelope<T>(response: unknown): T {
+	const envelope = response as { data?: T } | undefined;
+	return (envelope?.data ?? (response as T)) as T;
+}

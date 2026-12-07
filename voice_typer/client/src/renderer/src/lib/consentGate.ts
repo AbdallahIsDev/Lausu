@@ -62,6 +62,16 @@ export const CONSENT_FIELD_NAMES = [
 
 export type ConsentFieldName = (typeof CONSENT_FIELD_NAMES)[number];
 
+/** The seven fields surfaced on the onboarding Consent step (all but media/screenshot). */
+export const ONBOARDING_CONSENT_FIELDS = CONSENT_FIELD_NAMES.filter(
+	(
+		field,
+	): field is Exclude<
+		ConsentFieldName,
+		"media_url_consent" | "screenshot_consent"
+	> => field !== "media_url_consent" && field !== "screenshot_consent",
+);
+
 export const DICTATION_RETRY_CONSENT_FIELDS: readonly ConsentFieldName[] =
 	CONSENT_FIELD_NAMES.filter(
 		(field) =>
