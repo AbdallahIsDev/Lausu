@@ -51,6 +51,9 @@ class HotkeyDispatchMixin:
     """
 
     _app: Any
+    _callback_generation: int
+    _callback_generation_lock: threading.Lock
+    _pending_callback_generation: int | None
     _esc_backend: HotkeyBackend | None
     _esc_pending_capture_exit_event: threading.Event
 
@@ -60,7 +63,7 @@ class HotkeyDispatchMixin:
         def _start_ptt_safety_timer(self) -> None: ...
         def _cancel_ptt_safety_timer(self) -> None: ...
 
-    def _make_dictation_callback(self):
+    def _make_dictation_callback(self, generation: int | None = None):
         """Create a dictation hotkey callback that respects keyboard ownership.
 
         HOTKEY- the dictation callback previously called
@@ -74,25 +77,48 @@ class HotkeyDispatchMixin:
         ~142): if the frontend is in hotkey capture mode
         (``is_hotkey_capture_active()`` returns True), the dictation callback
         is a no-op. This fixes sub-tasks 2.4 (Race A) and 2.5 entirely.
+
+        Generation guard (spawn-then-swap rebind): the closure captures
+        one callback generation — the pending generation when a restart
+        is spawning the new backend, else the live generation. Only the
+        live generation dispatches; a stale closure (queued line from
+        the previous backend) no-ops. The check and the dispatch run
+        under ``_callback_generation_lock``, the same lock the swap
+        bumps under, so at most one generation can dispatch at any
+        instant (no double-toggle when both hooks are installed).
         """
+        if generation is None:
+            generation = getattr(self, "_pending_callback_generation", None)
+        if generation is None:
+            generation = getattr(self, "_callback_generation", 0)
+        captured_generation = generation
 
         def _dictation_callback() -> None:
-            # guard against hotkey callbacks firing during
-            if getattr(self._app, "_shutting_down", False):
-                log.debug("[HOTKEY] dictation ignored, app shutting down")
-                return
-            if keyboard_ownership().is_hotkey_capture_active():
-                log.debug("[HOTKEY] dictation ignored, frontend hotkey capture active")
-                return
-            if self._no_active_engine():
-                return
-            if getattr(self._app.config, "recording_mode", "toggle") == "push_to_talk":
-                self._start_ptt_safety_timer()
-            self._force_caps_lock_off_before_dictation()
-            from voice_typer.server import dictation_origin
+            lock = getattr(self, "_callback_generation_lock", None) or contextlib.nullcontext()
+            with lock:
+                if captured_generation != getattr(self, "_callback_generation", 0):
+                    log.debug(
+                        "[HOTKEY] dictation ignored, stale callback generation %d (live %d)",
+                        captured_generation,
+                        getattr(self, "_callback_generation", 0),
+                    )
+                    return
+                # guard against hotkey callbacks firing during
+                if getattr(self._app, "_shutting_down", False):
+                    log.debug("[HOTKEY] dictation ignored, app shutting down")
+                    return
+                if keyboard_ownership().is_hotkey_capture_active():
+                    log.debug("[HOTKEY] dictation ignored, frontend hotkey capture active")
+                    return
+                if self._no_active_engine():
+                    return
+                if getattr(self._app.config, "recording_mode", "toggle") == "push_to_talk":
+                    self._start_ptt_safety_timer()
+                self._force_caps_lock_off_before_dictation()
+                from voice_typer.server import dictation_origin
 
-            with dictation_origin.user_action("hotkey"):
-                self._app.toggle_dictation()
+                with dictation_origin.user_action("hotkey"):
+                    self._app.toggle_dictation()
 
         return _dictation_callback
 
