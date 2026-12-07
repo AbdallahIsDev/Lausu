@@ -1,7 +1,7 @@
 # CI Errors
 
-> Generated: 2026-12-07T17:40:04Z
-> Data branch commit: `1b70495`
+> Generated: 2026-12-07T17:45:06Z
+> Data branch commit: `4fb16c8`
 
 ## Currently failing
 
@@ -415,21 +415,6 @@
 ### 20. CI error collector — failure
 
 - Run: [47794445287](https://github.com/AbdallahIsDev/Lausu/actions/runs/47794445287) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
-- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
-- Step: Generate report from main sources
-- Category: other
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 21. CI error collector — failure
-
-- Run: [47745778427](https://github.com/AbdallahIsDev/Lausu/actions/runs/47745778427) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
 - Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
