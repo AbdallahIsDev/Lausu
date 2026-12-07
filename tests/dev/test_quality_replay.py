@@ -72,6 +72,13 @@ def test_step_three_probe_accepts_animation_wording() -> None:
     assert mod._probe_flag("step_three", answer) == "correct"
 
 
+def test_item3_counts_recognises_fixed_and_broken_phrases() -> None:
+    good = mod._item3_counts("using the plugin, a 2-by-2 grid, remove all the cards")
+    bad = mod._item3_counts("English version, two different grids, moved aside")
+    assert good == {"plugin": "correct", "grid": "correct", "remove": "correct"}
+    assert bad == {"plugin": "error", "grid": "error", "remove": "error"}
+
+
 def test_snapshot_plan_matches_100wpm() -> None:
     plan = mod._snapshot_plan("one two three four five six", 100, 1.0, 6.0)
     assert plan[0] == ("one two", 0.0)

@@ -1351,6 +1351,138 @@ def _variants_p(
     return "\n".join(lines)
 
 
+_TEST_GLOSSARY = "\n".join(
+    (
+        "البلجن => plugin",
+        "البلاجن => plugin",
+        "بلجن => plugin",
+        "جريد => grid",
+        "جريد اتنين في اتنين => 2-by-2 grid",
+        "كاردز => cards",
+        "بوتنز => buttons",
+        "بوتن => button",
+        "كارد => card",
+        "تشيل الكاردز => remove the cards",
+        "تشيل => remove",
+    )
+)
+
+
+def _item3_counts(text: str) -> dict[str, str]:
+    low = text.lower()
+    plugin = "error" if "english version" in low else ("correct" if "plugin" in low else "unclear")
+    grid = (
+        "error"
+        if "two different grids" in low or "two grids" in low
+        else (
+            "correct"
+            if "2-by-2 grid" in low or "two by two grid" in low or "grid two" in low
+            else "unclear"
+        )
+    )
+    remove = (
+        "error"
+        if "moved aside" in low or "moved down" in low
+        else (
+            "correct"
+            if any(
+                phrase in low
+                for phrase in (
+                    "remove the cards",
+                    "remove all the cards",
+                    "cards could all be removed",
+                    "cards could be removed",
+                    "cards can be removed",
+                )
+            )
+            else "unclear"
+        )
+    )
+    return {"plugin": plugin, "grid": grid, "remove": remove}
+
+
+def _count_line(label: str, texts: list[str]) -> str:
+    counts = {key: 0 for key in ("correct", "error", "unclear")}
+    for text in texts:
+        for verdict in _item3_counts(text).values():
+            counts[verdict] += 1
+    return f"{label} correct={counts['correct']} error={counts['error']} unclear={counts['unclear']}"
+
+
+def _item3(
+    config: Any,
+    service: Any,
+    items: list[tuple[str, Path]],
+    target: str,
+    *,
+    wpm: int,
+    snapshot_s: float,
+    stability_s: float,
+) -> str:
+    paths = dict(items)
+    if "3" not in paths:
+        return "ITEM3_MISSING"
+    original = paths["3"].read_text(encoding="utf-8-sig")
+    lines: list[str] = []
+
+    b_outputs: list[str] = []
+    for run in range(5):
+        answer, outcome = _b_run(config, original, target)
+        b_outputs.append(answer)
+        (_REPORT_ROOT / f"noise-product-3-run{run}.txt").write_text(answer, encoding="utf-8")
+        verdicts = " ".join(f"{key}={value}" for key, value in _item3_counts(answer).items())
+        lines.append(f"B_RUN run={run} outcome={outcome} {verdicts}")
+    deltas = [
+        _sentence_delta(b_outputs[i], b_outputs[j])
+        for i in range(len(b_outputs)) for j in range(i + 1, len(b_outputs))
+    ]
+    lines.append("B_NOISE sentence_deltas=" + ",".join(str(value) for value in deltas))
+    lines.append(_count_line("B_TOTAL", b_outputs))
+
+    variant = ProductionVariant("P2", 512, 0)
+    p2_outputs: list[str] = []
+    for run in range(3):
+        replay = _run_virtual(
+            config,
+            service,
+            original,
+            "3",
+            target,
+            variant,
+            b_outputs,
+            wpm=wpm,
+            snapshot_s=snapshot_s,
+            stability_s=stability_s,
+        )
+        p2_outputs.append(replay.text)
+        (_REPORT_ROOT / f"quality-13i-prod-P2-3-run{run}.txt").write_text(replay.text, encoding="utf-8")
+        lines.append(
+            f"P2_RUN run={run} chunks={len(replay.sources)} "
+            f"tokens={','.join(str(value) for value in replay.chunk_tokens)} "
+            f"reused_tokens={replay.counters['pre_stop_tokens']} guard={replay.guard_hits} "
+            f"fallback={replay.counters['fallback']} fail_reason={replay.counters['fail_reason']} "
+            + " ".join(f"{k}={v}" for k, v in _item3_counts(replay.text).items())
+        )
+    lines.append(_count_line("P2_TOTAL", p2_outputs))
+
+    previous_glossary = service.glossary
+    service.glossary = _TEST_GLOSSARY
+    try:
+        glossary_outputs: list[str] = []
+        for run in range(5):
+            answer, outcome = _b_run(config, original, target)
+            glossary_outputs.append(answer)
+            (_REPORT_ROOT / f"glossary-product-3-run{run}.txt").write_text(answer, encoding="utf-8")
+            verdicts = " ".join(f"{key}={value}" for key, value in _item3_counts(answer).items())
+            lines.append(f"GLOSSARY_RUN run={run} outcome={outcome} {verdicts}")
+        lines.append(_count_line("GLOSSARY_TOTAL", glossary_outputs))
+    finally:
+        service.glossary = previous_glossary
+
+    (_REPORT_ROOT / "quality-13i-item3.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quality-only", action="store_true", help="required dev-mode gate")
@@ -1365,6 +1497,7 @@ def main(argv: list[str] | None = None) -> int:
             "context-format",
             "variants-p",
             "realtime-p",
+            "item3",
         ),
         required=True,
     )
@@ -1392,7 +1525,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = Config()
         config.translation_enabled = True
-        config.incremental_translation_enabled = False
+        # 13h/13i virtual modes build the engine directly; the real stop step
+        # re-checks this key and drops the prefix when it is false.
+        config.incremental_translation_enabled = args.mode in {
+            "fidelity",
+            "context-format",
+            "variants-p",
+            "realtime-p",
+            "item3",
+        }
         config.translation_target_language = args.target
         config.language = "ar"
         config.model_size = "quality-13g"
@@ -1432,6 +1573,8 @@ def main(argv: list[str] | None = None) -> int:
                 lines.append(_context_formats(config, service, items, args.target, **common))
             elif args.mode == "realtime-p":
                 lines.append(_realtime_p(config, service, items, args.target, **common))
+            elif args.mode == "item3":
+                lines.append(_item3(config, service, items, args.target, **common))
             else:
                 lines.append(
                     _variants_p(
@@ -1456,7 +1599,7 @@ def main(argv: list[str] | None = None) -> int:
     suffix = args.mode + ("-serial" if args.serial else "") + (f"-item{args.item}" if args.item else "")
     prefix = (
         "quality-13h"
-        if args.mode in {"fidelity", "context-format", "variants-p", "realtime-p"}
+        if args.mode in {"fidelity", "context-format", "variants-p", "realtime-p", "item3"}
         else "quality-13g"
     )
     (_REPORT_ROOT / f"{prefix}-{suffix}.txt").write_text(

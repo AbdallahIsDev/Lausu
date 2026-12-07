@@ -8,6 +8,7 @@ session, watch/stop logic, engine, and stop reconciliation are not replaced.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import re
 import sys
 import threading
@@ -391,8 +392,6 @@ def test_config_driven_stop_step_on_reuses_unchanged_prefix(
     _patch_translation_at_http_boundary(monkeypatch, http_calls)
     config = _config_for_stop(True)
     app = SimpleNamespace(tray=SimpleNamespace(notify=lambda *_a: None), config=config)
-    engine = sess.start_for_dictation(app)
-    assert engine is not None
     session, delivered, _posts = _stop_session(
         plugin,
         monkeypatch,
@@ -403,6 +402,8 @@ def test_config_driven_stop_step_on_reuses_unchanged_prefix(
 
     with dictation_origin.user_action("hotkey"):
         session.start()
+    engine = getattr(app, sess.ENGINE_ATTR, None)
+    assert engine is not None, "the plugin session must build the engine itself"
     session._poll_live_text()
     session._poll_live_text()
     for _ in range(50):
@@ -418,6 +419,94 @@ def test_config_driven_stop_step_on_reuses_unchanged_prefix(
     assert counters.fail_reason == "none"
     assert delivered[0][0].startswith("T")
     assert getattr(app, sess.ENGINE_ATTR, None) is None
+
+
+def test_plugin_session_logs_incremental_start_and_stop_when_setting_on(
+    plugin: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Real plugin entry: setting ON logs at start and at stop, no restart."""
+    _patch_translation_at_http_boundary(monkeypatch, [])
+    config = _config_for_stop(True)
+    app = SimpleNamespace(tray=SimpleNamespace(notify=lambda *_a: None), config=config)
+
+    def posts(path: str, timeout: float | None = None) -> dict:
+        if path == "/draft-snapshot":
+            return {"text": DRAFT}
+        if path == "/stop":
+            return {"text": STOP, "duration_s": 1.0}
+        return {}
+
+    def deliver(text: str) -> tuple[Any, None]:
+        return Step(app)._translate(text), None
+
+    session, delivered, _messages, _ = _session(
+        plugin,
+        monkeypatch,
+        [0.0],
+        posts=posts,
+        engine=None,
+        app=app,
+        config=config,
+        deliver_hook=deliver,
+    )
+    with caplog.at_level(logging.INFO, logger="voice_typer.server.translation.incremental"):
+        with dictation_origin.user_action("hotkey"):
+            session.start()
+        session._poll_live_text()
+        session.stop()
+
+    assert "incremental enabled" in caplog.text
+    assert "incremental done" in caplog.text
+    assert delivered
+
+
+def test_plugin_delivery_uses_the_real_stop_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Delivery must reconcile a prefix instead of calling translate_text directly."""
+    from tools.internal_plugins._common import delivery as delivery_mod
+    from voice_typer.server import event_bus
+
+    calls: list[str] = []
+
+    def fake_translate(self: Any, text: str) -> str:
+        calls.append(text)
+        return "T:" + text
+
+    monkeypatch.setattr(delivery_mod._PluginTranslationStep, "_translate", fake_translate)
+    monkeypatch.setattr(event_bus, "publish", lambda *_a, **_k: None)
+
+    class Clipboard:
+        _clipboard_seq = 1
+
+        def copy(self, text: str) -> str:
+            return text
+
+        def paste(self, **_kw: Any) -> None:
+            return None
+
+    class History:
+        def add_transcription(self, text: str, **_kw: Any) -> int:
+            return 1
+
+    config = SimpleNamespace(
+        translation_enabled=True,
+        translation_target_language="en",
+        language="ar",
+        device="",
+        auto_capitalize=True,
+    )
+    app = SimpleNamespace(config=config, clipboard=Clipboard(), history_db=History())
+    log = SimpleNamespace(
+        debug=lambda *_a, **_k: None,
+        info=lambda *_a, **_k: None,
+        exception=lambda *_a, **_k: None,
+        error=lambda *_a, **_k: None,
+    )
+
+    counts = delivery_mod.deliver_transcription(app, "source", 1.0, "plugin", log)
+
+    assert calls == ["source"]
+    assert counts.translated is True
+    assert app._last_transcription == "T:source"
 
 
 def test_failing_bridge_never_breaks_recording_or_stop(

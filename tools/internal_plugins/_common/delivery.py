@@ -15,6 +15,12 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from voice_typer.server.dictation_pipeline.translation_steps import _TranslationStepMixin
+
+
+class _PluginTranslationStep(_TranslationStepMixin):
+    """Give the plugin delivery path the same stop-time reconcile as local dictation."""
+
 
 @dataclass(frozen=True)
 class DeliveryCounts:
@@ -49,17 +55,11 @@ def deliver_transcription(
     # ``original_text`` for review / future evaluation.
     original_text: str | None = None
     try:
-        from voice_typer.server.translation.service import translate_text
-
         config = getattr(app, "config", None)
         if config is not None and bool(getattr(config, "translation_enabled", False)):
-            translated = translate_text(
-                text,
-                config,
-                str(getattr(config, "translation_target_language", "") or ""),
-                str(getattr(config, "language", "") or ""),
-                app=app,
-            )
+            step = _PluginTranslationStep()
+            step._app = app
+            translated = step._translate(text)
             if translated != text:
                 original_text = text
                 text = translated

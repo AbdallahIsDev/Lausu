@@ -1015,6 +1015,15 @@ class PluginSession:
         with self._lock:
             self._active = True
             self._t0 = time.monotonic()
+        # Incremental translation: plugin dictations bypass DictationPipeline,
+        # so they must build their own engine after every start gate passed.
+        # The setting is read now, per dictation; no restart is needed.
+        try:
+            from voice_typer.server.translation.incremental_session import start_for_dictation
+
+            start_for_dictation(self._app)
+        except Exception:
+            self._log.debug("[PLUGIN] incremental start skipped", exc_info=True)
         self._log.info(
             "[PLUGIN] recording started (cycle=#%d, platform=%s)%s",
             cycle,
@@ -1122,10 +1131,8 @@ class PluginSession:
         # never returns text: the engine only decides what to translate.
         note = getattr(self._app, "_incremental_translation", None)
         if note is not None:
-            try:
+            with contextlib.suppress(Exception):
                 note.observe(text)
-            except Exception:
-                pass
         baseline = self._snapshot_baseline
         if baseline and not text.startswith(baseline):
             # The page replaced the box (new chat/navigation): rebase instead
