@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import subprocess
@@ -11,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-# Each entry is ``(module_path, attribute_holding_np)``. The test clears
+# Each entry is ``(module_path, attribute_holding_np)``.
 TARGET_MODULES: list[tuple[str, str]] = [
     ("voice_typer.server.audio_processor", "np"),
     ("voice_typer.server.audio_quality", "np"),
@@ -20,52 +19,41 @@ TARGET_MODULES: list[tuple[str, str]] = [
 ]
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_PURGED_MODULES = tuple(mod_path for mod_path, _ in TARGET_MODULES)
-
-
-def _is_target_module(key: str) -> bool:
-    """Match a target module or one of its submodules."""
-    return any(key == path or key.startswith(path + ".") for path in _PURGED_MODULES)
-
-
-@pytest.fixture
-def fresh_target_modules(monkeypatch: pytest.MonkeyPatch):
-    """Re-execute the target modules on import; leave numpy itself untouched.
-
-    Purging numpy in-process is unsafe: its C extensions refuse a second load
-    in one process. The numpy-absence guard runs in a fresh interpreter
-    instead; here only the target module objects need to be re-created.
-    """
-    for key in list(sys.modules):
-        if _is_target_module(key):
-            monkeypatch.delitem(sys.modules, key)
-    yield
-    for key in list(sys.modules):
-        if _is_target_module(key):
-            monkeypatch.delitem(sys.modules, key, raising=False)
-
 
 _NUMPY_PROBE = """
 import importlib
 import json
 import sys
 
-importlib.import_module(sys.argv[1])
-print(json.dumps({"numpy_loaded": "numpy" in sys.modules}))
+module = importlib.import_module(sys.argv[1])
+np_obj = getattr(module, sys.argv[2], None)
+print(
+    json.dumps(
+        {
+            "numpy_loaded": "numpy" in sys.modules,
+            "np_present": np_obj is not None,
+            "np_type": type(np_obj).__name__,
+            "np_type_module": type(np_obj).__module__,
+        }
+    )
+)
 """
 
 
-def _fresh_import_numpy_loaded(module_path: str, extra_path: str | None = None) -> bool:
-    """Import ``module_path`` in a fresh interpreter; report numpy presence.
+def _fresh_import_probe(module_path: str, np_attr: str = "np", extra_path: str | None = None) -> dict:
+    """Import ``module_path`` in a fresh interpreter and describe its ``np`` binding.
 
     A subprocess is the only baseline independent of which modules the full
-    suite happened to import during collection.
+    suite happened to import during collection. It also keeps this file from
+    purging ``sys.modules`` in-process: a purge + re-import creates a second
+    module object, so other test modules keep referencing the original while
+    later patches land on the new one and silently miss.
     """
     env = os.environ.copy()
     if extra_path:
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (extra_path, env.get("PYTHONPATH"))))
     result = subprocess.run(
-        [sys.executable, "-c", _NUMPY_PROBE, module_path],
+        [sys.executable, "-c", _NUMPY_PROBE, module_path, np_attr],
         cwd=str(_REPO_ROOT),
         env=env,
         capture_output=True,
@@ -76,7 +64,12 @@ def _fresh_import_numpy_loaded(module_path: str, extra_path: str | None = None) 
     assert result.returncode == 0, (
         f"test setup bug: fresh import of {module_path} failed\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     )
-    return bool(json.loads(result.stdout.strip().splitlines()[-1])["numpy_loaded"])
+    return dict(json.loads(result.stdout.strip().splitlines()[-1]))
+
+
+def _fresh_import_numpy_loaded(module_path: str, extra_path: str | None = None) -> bool:
+    """Report whether a fresh import of ``module_path`` pulled numpy in."""
+    return bool(_fresh_import_probe(module_path, extra_path=extra_path)["numpy_loaded"])
 
 
 def _assert_fresh_import_keeps_numpy_out(module_path: str, extra_path: str | None = None) -> None:
@@ -91,22 +84,20 @@ def _assert_fresh_import_keeps_numpy_out(module_path: str, extra_path: str | Non
 
 
 @pytest.mark.parametrize("module_path,np_attr", TARGET_MODULES)
-def test_module_does_not_eagerly_import_numpy(module_path: str, np_attr: str, fresh_target_modules: None) -> None:
+def test_module_does_not_eagerly_import_numpy(module_path: str, np_attr: str) -> None:
     """Each target module must bind a lazy numpy proxy, not a real module."""
     # Some targets reach numpy via siblings; the proxy binding is invariant
     # here. The sys.modules-absence guard applies to the genuinely numpy-free
-    # targets below.
-    from voice_typer.server._lazy_import import _LazyModule
+    # targets below. Checked in a fresh interpreter so this file never needs
+    # to purge/re-import modules in-process (see _fresh_import_probe).
+    probe = _fresh_import_probe(module_path, np_attr)
 
-    module = importlib.import_module(module_path)
-
-    np_proxy = getattr(module, np_attr, None)
-    assert np_proxy is not None, (
+    assert probe["np_present"], (
         f"{module_path}.{np_attr} should exist after import (was it removed from the module body?)"
     )
-    assert isinstance(np_proxy, _LazyModule), (
+    assert probe["np_type"] == "_LazyModule" and probe["np_type_module"] == "voice_typer.server._lazy_import", (
         f"TY-2 regression: {module_path}.{np_attr} is "
-        f"{type(np_proxy).__name__!r}, expected _LazyModule. "
+        f"{probe['np_type']!r} (from {probe['np_type_module']!r}), expected _LazyModule. "
         f"The module likely has an eager ``import numpy as np`` "
         f"at the top again."
     )
