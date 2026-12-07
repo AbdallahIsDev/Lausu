@@ -85,6 +85,23 @@ class _DeviceHealthMixin:
             return
         self._stop_device_health_checker()
 
+    def _health_probe_target(self) -> int | None:
+        """Device to probe this cycle: the capturing device while
+        recording (``None`` = OS default branch), else the config device.
+        """
+        recorder = self.recorder
+        try:
+            recording = recorder._recording_event.is_set()
+        except Exception:
+            recording = False
+        if recording:
+            capturing = getattr(recorder, "_effective_device", None)
+            if isinstance(capturing, int) and not isinstance(capturing, bool):
+                return capturing
+            if capturing is None and getattr(recorder, "_capturing_device_set", False):
+                return None
+        return self._resolve_device()
+
     def _device_health_checker_loop(self) -> None:
         """Device health checker daemon thread main loop."""
         # Call-time facade read: tests replace ``device_manager.sd``.
@@ -106,7 +123,7 @@ class _DeviceHealthMixin:
                     # Permission was revoked mid-recording. The
                     continue
             try:
-                current_device = self._resolve_device()
+                current_device = self._health_probe_target()
                 if current_device is not None:
                     try:
                         dev_info = sd.query_devices(current_device)

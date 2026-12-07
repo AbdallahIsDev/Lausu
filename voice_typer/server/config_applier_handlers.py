@@ -430,6 +430,25 @@ class _AudioPresetHandler:
             _notify_side_effect_failure(app, "audio_preset", e)
 
 
+def _recorder_is_recording(app: Any) -> bool:
+    """True only on a positive recording signal from the real recorder."""
+    try:
+        recorder = getattr(app, "recorder", None)
+    except Exception:
+        return False
+    if recorder is None:
+        return False
+    event = getattr(recorder, "_recording_event", None)
+    is_set = getattr(event, "is_set", None)
+    if callable(is_set):
+        try:
+            return is_set() is True
+        except Exception:
+            return False
+    flag = getattr(recorder, "recording", False)
+    return flag if isinstance(flag, bool) else False
+
+
 class _FilterChainHandler:
     """Rebuild dictation AudioProcessor + sync level monitor when any filter-chain key changes."""
 
@@ -442,13 +461,25 @@ class _FilterChainHandler:
         app = ctx.app
         config = ctx.config
         # ADR 0007: rebuild the dictation processor (the main fix).
-        try:
-            if hasattr(app, "_rebuild_audio_processor"):
-                app._rebuild_audio_processor()
-        except Exception as e:
-            log.warning("Failed to rebuild dictation audio processor: %s", e)
-            # surface the audio-processor rebuild failure
-            _notify_side_effect_failure(app, "noise_filter_chain", e)
+        # Mid-recording the swap is deferred to the next start so one
+        # take never mixes two chains (or cold-resets stateful filters).
+        if _recorder_is_recording(app):
+            recorder = getattr(app, "recorder", None)
+            if recorder is not None:
+                try:
+                    recorder._pending_filter_chain_rebuild = True
+                    recorder._pending_filter_chain_signature = to_filter_dict(config)
+                except Exception:
+                    log.debug("[CONFIG] could not stash deferred filter-chain rebuild", exc_info=True)
+            log.info("[CONFIG] Filter chain changed during recording; applied next recording")
+        else:
+            try:
+                if hasattr(app, "_rebuild_audio_processor"):
+                    app._rebuild_audio_processor()
+            except Exception as e:
+                log.warning("Failed to rebuild dictation audio processor: %s", e)
+                # surface the audio-processor rebuild failure
+                _notify_side_effect_failure(app, "noise_filter_chain", e)
 
         # Also sync the live level bar + mic test processors so
         try:

@@ -220,6 +220,12 @@ class SessionState:
         recorder._cached_stop_on_silence = _stop_silence
         # Single explicit field replaces the old 3-field split
         recorder._cached_max_recording_time = int(recorder.config.max_recording_time_seconds)
+        # Serving-chain labels for this session: the stop log reports
+        # these, not whatever the live config says by then.
+        recorder._session_audio_preset = str(getattr(recorder.config, "audio_preset", "unknown"))
+        recorder._session_noise_suppression_method = str(
+            getattr(recorder.config, "noise_suppression_method", "unknown")
+        )
 
         # dynamic buffer sizing is DEFERRED until after the
         return coerce_max_recording_time(recorder._cached_max_recording_time)

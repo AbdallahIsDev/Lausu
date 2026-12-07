@@ -2112,6 +2112,7 @@
 			"mic_disconnected": "Microphone disconnected. Recording stopped. Reconnect the microphone to resume.",
 			"mic_unplugged": "Microphone was unplugged. Recording stopped.",
 			"mic_permission_revoked": "Microphone permission was revoked. Recording stopped. Re-grant microphone access in your OS privacy settings to resume.",
+			"audio_lost_on_device_switch": "The microphone changed during recording. Audio recorded before the switch was lost; recording continues with the new microphone.",
 			"silence_auto_stop": "Recording stopped: no audio detected for an extended period.",
 			"still_running": "Transcription is still running.\nLong recordings or CPU fallback can take extra time.",
 			"xrun_title": "{app} | Audio Issues",

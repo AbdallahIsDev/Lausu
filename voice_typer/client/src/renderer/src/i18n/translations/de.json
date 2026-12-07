@@ -2110,6 +2110,7 @@
 			"max_duration_auto_stop": "Aufnahme gestoppt: Maximale Aufnahmedauer erreicht.",
 			"mic_disconnected": "Mikrofon getrennt. Aufnahme gestoppt. Schließen Sie das Mikrofon wieder an, um fortzufahren.",
 			"mic_permission_revoked": "Mikrofonberechtigung entzogen. Aufnahme gestoppt. Erteilen Sie den Mikrofonzugriff in den Datenschutzeinstellungen Ihres Betriebssystems erneut, um fortzufahren.",
+			"audio_lost_on_device_switch": "Das Mikrofon wurde während der Aufnahme gewechselt. Vor dem Wechsel aufgezeichnetes Audio ging verloren; die Aufnahme wird mit dem neuen Mikrofon fortgesetzt.",
 			"silence_auto_stop": "Aufnahme gestoppt: Über einen längeren Zeitraum kein Audio erkannt.",
 			"load_failed": "Das Sprachmodell konnte nicht geladen werden.\n{error}\n\nDie App läuft weiter. Drücken Sie {hotkey}, um das Laden erneut zu versuchen.",
 			"start_failed_with_reason": "Aufnahme konnte nicht gestartet werden.\n{reason}",

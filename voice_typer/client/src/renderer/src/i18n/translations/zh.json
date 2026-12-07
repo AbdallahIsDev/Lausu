@@ -2110,6 +2110,7 @@
 			"max_duration_auto_stop": "录音已停止：已达到最大录音时长。",
 			"mic_disconnected": "麦克风已断开。录音已停止。请重新连接麦克风以继续。",
 			"mic_permission_revoked": "麦克风权限已被撤销。录音已停止。请在系统隐私设置中重新授予麦克风访问权限以继续。",
+			"audio_lost_on_device_switch": "录音过程中麦克风已更改。切换前录制的音频已丢失；录音将使用新麦克风继续。",
 			"silence_auto_stop": "录音已停止：长时间未检测到音频。",
 			"load_failed": "无法加载语音模型。\n{error}\n\n应用将继续运行。按 {hotkey} 重试加载。",
 			"start_failed_with_reason": "无法开始录音。\n{reason}",

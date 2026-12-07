@@ -2110,6 +2110,7 @@
 			"max_duration_auto_stop": "Enregistrement arrêté : durée maximale d'enregistrement atteinte.",
 			"mic_disconnected": "Microphone déconnecté. Enregistrement arrêté. Rebranchez le microphone pour reprendre.",
 			"mic_permission_revoked": "Autorisation du microphone révoquée. Enregistrement arrêté. Réautorisez l'accès au microphone dans les paramètres de confidentialité de votre système pour reprendre.",
+			"audio_lost_on_device_switch": "Le microphone a changé pendant l'enregistrement. L'audio enregistré avant le changement a été perdu ; l'enregistrement continue avec le nouveau microphone.",
 			"silence_auto_stop": "Enregistrement arrêté : aucun audio détecté pendant une période prolongée.",
 			"load_failed": "Impossible de charger le modèle vocal.\n{error}\n\nL'application continuera de fonctionner. Appuyez sur {hotkey} pour réessayer le chargement.",
 			"start_failed_with_reason": "Impossible de démarrer l'enregistrement.\n{reason}",
