@@ -35,7 +35,9 @@ Removed from the original 7-step flow (user decision 2026-09-14,
 
 import json
 import logging
+import threading
 from pathlib import Path
+from typing import ClassVar
 
 from voice_typer.server import onboarding_status
 from voice_typer.server.config import DEFAULT_HOTKEY
@@ -56,6 +58,11 @@ class OnboardingController(_OnboardingSelectionsMixin, _OnboardingPermissionsMix
     the wizard from marking itself complete when the user reaches the
     final "Done" screen without actually persisting their selections.
     """
+
+    # Onboarding reads construct throwaway controllers, so _load_progress
+    # alone would log a resume per read. Log once per resumed step instead.
+    _resume_logged_keys: ClassVar[set[tuple[str, int]]] = set()
+    _resume_logged_lock: ClassVar[threading.Lock] = threading.Lock()
 
     def __init__(self, config_dir: Path | None = None):
         if config_dir is None:
@@ -122,11 +129,17 @@ class OnboardingController(_OnboardingSelectionsMixin, _OnboardingPermissionsMix
             sb = data.get("selected_backend")
             if isinstance(sb, str) and sb in self.BACKEND_CHOICES:
                 self.selected_backend = sb
-            log.info(
-                "[ONBOARDING] Resumed in-progress wizard state from %s (step=%d)",
-                self._progress_path.name,
-                self._current_step,
-            )
+            resume_key = (str(self._progress_path.absolute()), self._current_step)
+            with type(self)._resume_logged_lock:
+                first_resume = resume_key not in type(self)._resume_logged_keys
+                if first_resume:
+                    type(self)._resume_logged_keys.add(resume_key)
+            if first_resume:
+                log.info(
+                    "[ONBOARDING] Resumed in-progress wizard state from %s (step=%d)",
+                    self._progress_path.name,
+                    self._current_step + 1,
+                )
         except Exception:
             # Corrupt progress file, leave defaults in place and let the
             log.debug("[ONBOARDING] progress marker unreadable; starting fresh")
@@ -160,6 +173,11 @@ class OnboardingController(_OnboardingSelectionsMixin, _OnboardingPermissionsMix
     def _clear_progress(self) -> None:
         """Delete the progress marker file (called on terminal transitions)."""
         try:
+            progress_key = str(self._progress_path.absolute())
+            with type(self)._resume_logged_lock:
+                type(self)._resume_logged_keys.difference_update(
+                    {key for key in type(self)._resume_logged_keys if key[0] == progress_key}
+                )
             self._progress_path.unlink(missing_ok=True)
         except Exception:
             log.debug("[ONBOARDING] failed to clear progress marker", exc_info=True)
@@ -316,8 +334,8 @@ class OnboardingController(_OnboardingSelectionsMixin, _OnboardingPermissionsMix
         names = [
             "Welcome",
             "Consent",
-            "Model",
             "Hotkey",
+            "Model",
         ]
         if 0 <= self._current_step < len(names):
             return names[self._current_step]
@@ -337,6 +355,7 @@ class OnboardingController(_OnboardingSelectionsMixin, _OnboardingPermissionsMix
         """
         if self._current_step < self._total_steps - 1:
             self._current_step += 1
+            log.info("[ONBOARDING] Advanced to step=%d", self._current_step + 1)
         # Persist progress so a mid-wizard app
         self._persist_progress()
         return self._current_step
@@ -345,6 +364,7 @@ class OnboardingController(_OnboardingSelectionsMixin, _OnboardingPermissionsMix
         """Go back to the previous step. Returns the new step number."""
         if self._current_step > 0:
             self._current_step -= 1
+            log.info("[ONBOARDING] Went back to step=%d", self._current_step + 1)
         # Persist progress so a mid-wizard app
         self._persist_progress()
         return self._current_step

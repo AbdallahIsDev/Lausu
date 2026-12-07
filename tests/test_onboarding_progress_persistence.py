@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,22 @@ def config_dir(tmp_path: Path) -> Path:
 
 def _new_controller(config_dir: Path) -> OnboardingController:
     return OnboardingController(config_dir=config_dir)
+
+
+def _write_progress(config_dir: Path, current_step: int) -> None:
+    (config_dir / ".onboarding_progress").write_text(
+        json.dumps(
+            {
+                "version": 3,
+                "current_step": current_step,
+                "selected_microphone": None,
+                "selected_hotkey": "<caps_lock>",
+                "selected_model": DEFAULT_MODEL_SIZE,
+                "selected_backend": "local",
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def test_next_step_writes_progress_marker(config_dir: Path) -> None:
@@ -228,3 +245,53 @@ def test_progress_marker_uses_secure_atomic_write(config_dir: Path, monkeypatch:
     assert len(calls) >= 1
     written_path, _payload = calls[0]
     assert written_path.name == ".onboarding_progress"
+
+
+@pytest.mark.parametrize(("stored_step", "displayed_step"), [(0, 1), (1, 2)])
+def test_resume_logged_once_with_one_indexed_step(
+    config_dir: Path, caplog: pytest.LogCaptureFixture, stored_step: int, displayed_step: int
+) -> None:
+    """Repeated constructions (onboarding reads) log the resume once, 1-indexed."""
+    _write_progress(config_dir, stored_step)
+
+    ctrl = None
+    with caplog.at_level(logging.INFO, logger="voice_typer.server.onboarding"):
+        for _ in range(3):
+            ctrl = _new_controller(config_dir)
+
+    resumed = [r.getMessage() for r in caplog.records if r.getMessage().startswith("[ONBOARDING] Resumed")]
+    assert resumed == [
+        f"[ONBOARDING] Resumed in-progress wizard state from .onboarding_progress (step={displayed_step})"
+    ]
+    assert ctrl is not None
+    assert ctrl.current_step == stored_step
+
+
+def test_next_and_prev_steps_each_log_one_transition(config_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Each next/prev transition logs exactly one line with the 1-indexed step."""
+    ctrl = _new_controller(config_dir)
+
+    with caplog.at_level(logging.INFO, logger="voice_typer.server.onboarding"):
+        assert ctrl.next_step() == 1
+        assert [r.getMessage() for r in caplog.records] == ["[ONBOARDING] Advanced to step=2"]
+
+        caplog.clear()
+        assert ctrl.next_step() == 2
+        assert [r.getMessage() for r in caplog.records] == ["[ONBOARDING] Advanced to step=3"]
+
+        caplog.clear()
+        assert ctrl.prev_step() == 1
+        assert [r.getMessage() for r in caplog.records] == ["[ONBOARDING] Went back to step=2"]
+
+
+def test_capped_next_and_prev_do_not_log_transition(config_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Next at the last step and prev at the first change nothing, so no line."""
+    ctrl = _new_controller(config_dir)
+
+    with caplog.at_level(logging.INFO, logger="voice_typer.server.onboarding"):
+        assert ctrl.prev_step() == 0
+        assert caplog.records == []
+
+        ctrl._current_step = ctrl.total_steps - 1
+        assert ctrl.next_step() == ctrl.total_steps - 1
+        assert caplog.records == []

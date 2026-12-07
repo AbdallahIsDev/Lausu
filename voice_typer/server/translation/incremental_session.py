@@ -77,8 +77,8 @@ def _provider_kind(app: Any) -> str:
 
 def _runtime_key(config: Any) -> str:
     model = str(getattr(config, "translation_model", "") or "")
-    gpu = "gpu" if bool(getattr(config, "translation_gpu_enabled", True)) else "cpu"
-    return f"{model}:{gpu}"
+    # GPU is automatic (no user setting): the key distinguishes nothing.
+    return f"{model}:gpu"
 
 
 def _inert_reason(app: Any, config: Any) -> str | None:
@@ -99,10 +99,6 @@ def _inert_reason(app: Any, config: Any) -> str | None:
         # Model not installed / unsupported runtime / no Stage A source:
         # translation itself is unavailable, not merely still loading.
         return "model_unavailable"
-    # CPU translation next to local ASR would fight for the same cores; the
-    # plugin path has no local ASR to starve.
-    if not bool(getattr(config, "translation_gpu_enabled", True)) and provider == "local":
-        return "cpu_local_asr"
     return None
 
 

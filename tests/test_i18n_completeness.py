@@ -91,7 +91,6 @@ ALLOWED_UNTRANSLATED = {
     "vocabulary.count_few",  # "{count} corrections"
     "vocabulary.count_many",  # "{count} corrections"
     "vocabulary.count_other",  # "{count} corrections"
-    "theme.system",  # "System"
     "settings.apiUrlPlaceholder",  # "https://api.openai.com/v1/chat/completions"
     "settings.modelPlaceholder",  # "gpt-6-luna"
     "hotkeyPicker.customLabel",  # "{label}"
@@ -382,8 +381,6 @@ RW2_BACKFILLED_PENDING_TRANSLATION: set[str] = {
     # "How fast the limiter recovers after catching a transient."
     "templates.matchModeExactLabel",  # "Exact"
     "templates.variablesTooltip",  # "Variables: {vars}"
-    # theme (1 key)
-    "theme.system",  # "System"
     # 96 keys backfilled with English-fallback values across all
     "format.duration.hourShort",
     "format.duration.minuteShort",

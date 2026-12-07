@@ -203,7 +203,12 @@ class OnboardingMixin(ServiceMixinBase):
         """Get available microphones for the onboarding wizard."""
         from voice_typer.server.onboarding import OnboardingController
 
-        ctrl = getattr(self, "_onboarding", OnboardingController())
+        # No eager default: getattr(..., OnboardingController()) would
+        # construct (and load progress from) a throwaway controller per call.
+        ctrl = getattr(self, "_onboarding", None)
+        if ctrl is None:
+            ctrl = OnboardingController()
+            self._onboarding = ctrl
         return {"microphones": ctrl.get_microphones()}
 
     def onboarding_get_model_options(self) -> dict:

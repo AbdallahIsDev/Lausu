@@ -402,9 +402,10 @@ class TranslationService:
         self.runtime_path = first.path
         self.runtime_variant = first.variant
         self.model_path = resolve_model_path(config)
-        # A CPU-only build cannot serve -ngl 99; the effective mode follows
-        # the binary actually selected, never the requested setting (C-UI-15).
-        self._gpu_requested = bool(getattr(config, "translation_gpu_enabled", True))
+        # GPU is automatic (no user setting): always request it; a CPU-only
+        # build cannot serve -ngl 99, so the effective mode follows the
+        # binary actually selected, never a requested setting (C-UI-15).
+        self._gpu_requested = True
         self.gpu_enabled = self._gpu_requested and first.variant != "cpu"
         self.glossary = str(getattr(config, "translation_glossary", "") or "")
         self._runtime: RuntimeServer | None = None
@@ -1155,12 +1156,12 @@ _SERVICE_LOCK = threading.Lock()
 
 
 def _service_key(config: Any) -> tuple[object, ...]:
-    """The GPU flag is part of the key: a toggle retires the old process."""
+    """Settings that change the runtime identity (GPU is automatic)."""
     return (
         str(getattr(config, "translation_model", "") or ""),
         str(getattr(config, "translation_model_path", "") or ""),
         str(getattr(config, "translation_runtime_path", "") or ""),
-        bool(getattr(config, "translation_gpu_enabled", True)),
+        True,
         str(getattr(config, "translation_glossary", "") or ""),
     )
 

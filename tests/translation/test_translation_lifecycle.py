@@ -184,10 +184,12 @@ class TestSkippedKindRecovery:
         assert len(attempts) == 1
 
 
-class TestGpuSwitch:
-    def test_toggle_while_loaded_stops_old_process_and_new_spec_uses_flag(
+class TestGpuAutomatic:
+    def test_gpu_flag_no_longer_switches_runtime(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        # GPU is automatic: the config flag is ignored, so toggling it
+        # neither retires the loaded process nor changes the spec.
         specs = _fake_spawn(monkeypatch)
         config = _config(gpu=True)
         first: TranslationService = svc.get_service(config)
@@ -197,14 +199,11 @@ class TestGpuSwitch:
         assert "-ngl" in specs[0].argv and "99" in specs[0].argv
 
         switched = _config(gpu=False)
-        assert svc.is_loaded(switched) is False  # old GPU runtime is not valid for CPU config
+        assert svc.is_loaded(switched) is True  # same service: flag ignored
         second: TranslationService = svc.get_service(switched)
-        assert old.stops == 1  # the old process was retired, not left running
-        second._ensure_runtime()
-
-        assert len(specs) == 2
-        assert specs[1].argv[-2:] == ["-ngl", "0"]
-        assert svc.is_loaded(switched) is True
+        assert second is first
+        assert old.stops == 0  # nothing was retired or restarted
+        assert len(specs) == 1
 
 
 class TestStageBSharedWait:

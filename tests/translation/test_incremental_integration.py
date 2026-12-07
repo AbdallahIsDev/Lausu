@@ -139,17 +139,6 @@ def test_same_language_is_inert(fake_lifecycle, fake_service):
     assert sess.start_for_dictation(app) is None
 
 
-def test_cpu_translation_with_local_asr_is_skipped_with_a_reason(
-    fake_lifecycle, fake_service, monkeypatch, caplog
-):
-    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "local")
-    app = _app(_config(translation_gpu_enabled=False))
-    with caplog.at_level(logging.INFO):
-        assert sess.start_for_dictation(app) is None
-    reasons = [r.message for r in caplog.records if "incremental off" in r.message]
-    assert reasons and "cpu_local_asr" in reasons[0]
-
-
 def test_cpu_translation_with_plugin_dictation_is_allowed(fake_lifecycle, fake_service, monkeypatch):
     monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
     app = _app(_config(translation_gpu_enabled=False))
@@ -424,7 +413,6 @@ def _inert_lines(caplog):
         ("same_language", dict(language="en", translation_target_language="en"), "plugin"),
         ("cloud_one_shot", {}, "cloud"),
         ("model_unavailable", {}, "plugin"),
-        ("cpu_local_asr", dict(translation_gpu_enabled=False), "local"),
     ],
 )
 def test_inert_reason_at_stop_for_early_decisions(

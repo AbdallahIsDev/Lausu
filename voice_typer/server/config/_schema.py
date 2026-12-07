@@ -310,7 +310,7 @@ class _ConfigSchema:
     onboarding_failed: bool = False
 
     # Theme mode (system/light/dark)
-    theme_mode: Literal["system", "light", "dark"] = "system"
+    theme_mode: Literal["light", "dark"] = "dark"
     # Theme preset, a built-in colour scheme applied on top of the
     theme_preset: Literal[
         "default",

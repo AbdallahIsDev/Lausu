@@ -55,12 +55,12 @@ class TestOnboardingSteps:
         assert ctrl.total_steps == 4
 
     def test_step_names(self, ctrl):
-        # 4-step layout: Welcome(0), Consent(1), Model(2), Hotkey(3).
+        # 4-step layout: Welcome(0), Consent(1), Hotkey(2), Model(3).
         names = [
             "Welcome",
             "Consent",
-            "Model",
             "Hotkey",
+            "Model",
         ]
         for i, name in enumerate(names):
             ctrl._current_step = i
@@ -767,15 +767,15 @@ class TestModelOptionsVramAndLanguages:
 class TestStepLayout:
     """4-step essentials layout (2026-09-14)."""
 
-    def test_step_order_welcome_consent_model_hotkey(self, ctrl):
-        """Step order: Welcome(0), Consent(1), Model(2), Hotkey(3)."""
+    def test_step_order_welcome_consent_hotkey_model(self, ctrl):
+        """Step order: Welcome(0), Consent(1), Hotkey(2), Model(3)."""
         assert ctrl.step_name == "Welcome"
         ctrl.next_step()
         assert ctrl.step_name == "Consent"
         ctrl.next_step()
-        assert ctrl.step_name == "Model"
-        ctrl.next_step()
         assert ctrl.step_name == "Hotkey"
+        ctrl.next_step()
+        assert ctrl.step_name == "Model"
 
     def test_total_steps_is_four(self, ctrl):
         """7 → 4: essentials flow (2026-09-14)."""
