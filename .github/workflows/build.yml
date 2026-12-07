@@ -44,12 +44,15 @@ jobs:
       contents: read
       checks: write
     runs-on: ${{ matrix.os }}
-    # XS-25: 60m cap — 30m cancelled slow ubuntu legs and broke coverage upload
+    # XS-25: 60m cap — 30m cancelled slow ubuntu legs and broke coverage upload.
+    # Windows shard legs finish well under it; the cap stays as a guard.
     timeout-minutes: 60
     strategy:
       # PR: reduced matrix; push: full. BUILD-N03: macos-13 retired → macos-14 (Intel-parity x64 on PR).
+      # Windows legs are sharded (tests/shard-files-windows.json): one leg
+      # per shard so no windows leg times out at 60m censored mid-suite.
       matrix:
-        ${{ github.event_name == 'pull_request' && fromJson('{"include":[{"os":"ubuntu-22.04","python-version":"3.12"},{"os":"windows-2022","python-version":"3.13"},{"os":"macos-15-intel","python-version":"3.13","architecture":"x64"}]}') || fromJson('{"os":["windows-2022","ubuntu-22.04","macos-15"],"python-version":["3.11","3.12","3.13"]}') }}
+        ${{ github.event_name == 'pull_request' && fromJson('{"include":[{"os":"ubuntu-22.04","python-version":"3.12"},{"os":"macos-15-intel","python-version":"3.13","architecture":"x64"},{"os":"windows-2022","python-version":"3.13","shard":"0"},{"os":"windows-2022","python-version":"3.13","shard":"1"},{"os":"windows-2022","python-version":"3.13","shard":"2"}]}') || fromJson('{"include":[{"os":"ubuntu-22.04","python-version":"3.11"},{"os":"ubuntu-22.04","python-version":"3.12"},{"os":"ubuntu-22.04","python-version":"3.13"},{"os":"macos-15","python-version":"3.11"},{"os":"macos-15","python-version":"3.12"},{"os":"macos-15","python-version":"3.13"},{"os":"windows-2022","python-version":"3.11","shard":"0"},{"os":"windows-2022","python-version":"3.11","shard":"1"},{"os":"windows-2022","python-version":"3.11","shard":"2"},{"os":"windows-2022","python-version":"3.12","shard":"0"},{"os":"windows-2022","python-version":"3.12","shard":"1"},{"os":"windows-2022","python-version":"3.12","shard":"2"},{"os":"windows-2022","python-version":"3.13","shard":"0"},{"os":"windows-2022","python-version":"3.13","shard":"1"},{"os":"windows-2022","python-version":"3.13","shard":"2"}]}') }}
       fail-fast: false
 
     steps:
@@ -86,10 +89,13 @@ jobs:
 
       #      shrinks — never edit it to add violations.
       - name: Ruff (F-rules hard-fail)
+        # Source gates run once per windows Python (shard 0), not per shard.
+        if: matrix.os != 'windows-2022' || matrix.shard == '0'
         # scope expanded from `voice_typer/server/` only to
         run: python -m ruff check voice_typer/ tests/ scripts/ conftest.py --select F --no-fix
 
       - name: Ruff (ratchet compare against baseline)
+        if: matrix.os != 'windows-2022' || matrix.shard == '0'
         # scope expanded to match the F-rules hard-fail above.
         run: |
           python -m ruff check voice_typer/ tests/ scripts/ conftest.py --output-format=json > ruff-current.json || true
@@ -102,22 +108,25 @@ jobs:
         # winreg / msvcrt resolve only on Windows, so ubuntu/macos legs can
         # never match it. Pinned mypy==2.3.0 for the same reason: a floating
         # range lets a new major re-bucket counts (2.4.0 did).
-        if: matrix.os == 'windows-2022'
+        if: matrix.os == 'windows-2022' && matrix.shard == '0'
         run: |
           uv pip install --system "mypy==2.3.0"
           python scripts/mypy_ratchet_check.py
 
       # .deb/.rpm bundles must stay LF: .gitattributes enforces
       - name: Linux scripts LF check
+        if: matrix.os != 'windows-2022' || matrix.shard == '0'
         run: python scripts/check_linux_scripts_lf.py
 
       # i18n key-completeness gate. Runs the i18n completeness suite
       - name: i18n key-completeness gate
+        if: matrix.os != 'windows-2022' || matrix.shard == '0'
         run: |
           python -m pytest tests/test_i18n_completeness.py --timeout=30 --no-cov -q
 
       #      identified in XS-1).
       - name: Run pyrefly type check
+        if: matrix.os != 'windows-2022' || matrix.shard == '0'
         # bash syntax (if [ ... ], $(), /tmp paths) — must NOT run under
         # PowerShell, the windows-2022 matrix leg's default shell.
         shell: bash
@@ -136,6 +145,7 @@ jobs:
 
       # in the same PR; the ratchet (live count must not exceed the
       - name: Audit pyrefly baseline changes
+        if: matrix.os != 'windows-2022' || matrix.shard == '0'
         # bash syntax (if [ ... ], $(), /tmp paths) — must NOT run under
         # PowerShell, the windows-2022 matrix leg's default shell.
         shell: bash
@@ -197,6 +207,7 @@ jobs:
           echo "Baseline audit passed: $NEW_COUNT live errors ≤ $OLD_COUNT baseline floor"
 
       - name: Run tests with coverage
+        if: matrix.os != 'windows-2022'
         # `\` line continuations are bash-only — under PowerShell each
         shell: bash
         # robustness — see XS-9).
@@ -210,6 +221,26 @@ jobs:
             --junitxml=pytest-results.xml \
             --timeout=120 --timeout-method=thread \
             --strict-markers --strict-config
+
+      # Windows runs one shard of tests/shard-files-windows.json per leg,
+      # without coverage: the 78 floor stays on the ubuntu-3.12 leg above.
+      - name: Run windows shard tests
+        if: matrix.os == 'windows-2022'
+        shell: bash
+        env:
+          MATRIX_SHARD: ${{ matrix.shard }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess, sys
+          data = json.load(open("tests/shard-files-windows.json", encoding="utf-8"))
+          files = data["shards"][int(os.environ["MATRIX_SHARD"])]
+          cmd = [sys.executable, "-m", "pytest", *files,
+                 "-n", "auto", "--dist=loadgroup", "-v", "--tb=short", "-q",
+                 "--junitxml=pytest-results.xml",
+                 "--timeout=120", "--timeout-method=thread",
+                 "--strict-markers", "--strict-config", "--no-cov"]
+          raise SystemExit(subprocess.call(cmd))
+          PY
 
       # publish test results as PR annotations so a single
       - name: Test results
@@ -225,7 +256,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: pytest-results-${{ matrix.os }}-${{ matrix.python-version }}
+          name: pytest-results-${{ matrix.os }}-${{ matrix.python-version }}${{ matrix.shard != '' && format('-shard{0}', matrix.shard) || '' }}
           path: pytest-results.xml
           if-no-files-found: ignore
 
@@ -248,9 +279,40 @@ jobs:
       # pinned dependencies NEVER failed the build — the audit was
       # failed the build — pure security theatre. Accepted findings MUST
       - name: pip-audit (fail on findings; weekly sweep handled separately)
+        if: matrix.os != 'windows-2022' || matrix.shard == '0'
         run: |
           # always contains `lausu` itself (a local install, never on
           pip-audit --strict --require-hashes -r requirements-lock.txt
+
+  # Completeness proof for the windows shards: for each Python, the union
+  # of the shard JUnit files must equal tests/shard-files-windows.json.
+  # The name mirrors the former unsharded windows leg display name.
+  test-windows-shards-complete:
+    name: test (windows-2022, ${{ matrix.python-version }})
+    needs: test
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        ${{ github.event_name == 'pull_request' && fromJson('{"python-version":["3.13"]}') || fromJson('{"python-version":["3.11","3.12","3.13"]}') }}
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Download windows shard JUnit artifacts
+        uses: actions/download-artifact@v6
+        with:
+          pattern: pytest-results-windows-2022-${{ matrix.python-version }}-shard*
+          path: junit/
+
+      - name: Verify shard completeness
+        run: python scripts/ci/verify_pytest_shards.py --junit-dir junit --expect-python ${{ matrix.python-version }}
 
   # workflow — GITHUB_TOKEN pushes never create a new run, so no loop).
   ci-errors-doc:
@@ -583,7 +645,7 @@ jobs:
   # build-native matrix job. Compiles each native key-listener
   build-native:
     if: github.event_name != 'schedule'  # XS-REVIEW: skip on weekly schedule
-    needs: [test, client-build, version-check]
+    needs: [test, test-windows-shards-complete, client-build, version-check]
     strategy:
       matrix:
         include:
@@ -753,7 +815,7 @@ jobs:
     if: always()
     # Every job in this workflow is listed here. The table and failure count
     # are generated from `needs` itself, so they cannot drift from this list.
-    needs: [test, client-build, version-check, branding-check, build-native, pre-commit, rust-lint, icons-drift, product-namespace-drift, pip-audit-weekly, ci-errors-doc, slow-tests]
+    needs: [test, test-windows-shards-complete, client-build, version-check, branding-check, build-native, pre-commit, rust-lint, icons-drift, product-namespace-drift, pip-audit-weekly, ci-errors-doc, slow-tests]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
