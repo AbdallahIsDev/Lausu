@@ -159,7 +159,7 @@ class TestLazyPreStateDict:
         # Capture the updates dict passed to apply_config_side_effects
         side_effect_calls: list[dict] = []
 
-        def _capture_side_effect(updates):
+        def _capture_side_effect(updates, previous_values=None):
             side_effect_calls.append(dict(updates))
             return {"autostart_status": None, "prewarm_status": None}
 

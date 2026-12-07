@@ -35,6 +35,7 @@ class HotkeyPttSafetyMixin:
     _PTT_SAFETY_TIMEOUT_SECONDS: float
     _app: Any
     _ptt_safety_timer: threading.Timer | None
+    _ptt_timer_cycle_token: Any
 
     def _start_ptt_safety_timer(self) -> None:
         """Arm the 60s PTT safety timer. Called from
@@ -56,6 +57,7 @@ class HotkeyPttSafetyMixin:
             timer.daemon = True
             timer.name = "PTT-Safety-Timeout"
             self._ptt_safety_timer = timer
+            self._ptt_timer_cycle_token = self._current_ptt_cycle_token()
             timer.start()
             _facade()._LIVE_PTT_TIMER_DISPATCHERS.add(self)
             log.debug(
@@ -65,10 +67,29 @@ class HotkeyPttSafetyMixin:
         except Exception:
             log.debug("[HOTKEY] Failed to arm PTT safety timer", exc_info=True)
 
+    def _current_ptt_cycle_token(self):
+        """Identity of the recording cycle a safety timer must guard:
+        the app cycle id plus the dictation-gate generation when present."""
+        gate = getattr(self._app, "_dictation_gate", None)
+        generation = getattr(gate, "generation", None) if gate is not None else None
+        return (getattr(self._app, "_cycle_id", None), generation)
+
+    def _bind_ptt_safety_timer_to_current_cycle(self) -> None:
+        """Rebind an armed timer to the cycle that just started.
+
+        The dictation callback arms the timer BEFORE ``toggle_dictation``
+        starts the recording (and increments the cycle/generation), so the
+        token captured at arm time names the previous cycle; refresh it
+        once the press has actually started its recording.
+        """
+        if getattr(self, "_ptt_safety_timer", None) is not None:
+            self._ptt_timer_cycle_token = self._current_ptt_cycle_token()
+
     def _cancel_ptt_safety_timer(self) -> None:
         """Cancel the PTT safety timer if armed. Safe to call when no
         timer is active (no-op)."""
         timer = getattr(self, "_ptt_safety_timer", None)
+        self._ptt_timer_cycle_token = None
         if timer is not None:
             timer.cancel()
             self._ptt_safety_timer = None
@@ -87,7 +108,14 @@ class HotkeyPttSafetyMixin:
         event was lost.
         """
         self._ptt_safety_timer = None
+        armed_token = getattr(self, "_ptt_timer_cycle_token", None)
+        self._ptt_timer_cycle_token = None
         _facade()._LIVE_PTT_TIMER_DISPATCHERS.discard(self)
+        if armed_token is not None and armed_token != self._current_ptt_cycle_token():
+            # The recording this timer guarded already ended and a new one
+            # owns the mic; a stale timer must never stop the new cycle.
+            log.debug("[HOTKEY] PTT safety timeout fired for a stale cycle, ignoring")
+            return
         recorder = getattr(self._app, "recorder", None)
         if recorder is None or not getattr(recorder, "recording", False):
             log.debug("[HOTKEY] PTT safety timeout fired while idle, ignoring")

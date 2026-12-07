@@ -40,8 +40,8 @@ MIXIN_MODULES = [
 ]
 
 # The facade class surface captured from the pre-split definition
-# (HEAD: voice_typer/server/hotkey_dispatcher.py): 24 methods + the PTT
-# timeout class constant.
+# (HEAD: voice_typer/server/hotkey_dispatcher.py), plus the rebind-edge
+# helpers added after the split.
 EXPECTED_SURFACE = {
     "register",
     "_create_and_start_main_backend",
@@ -58,10 +58,13 @@ EXPECTED_SURFACE = {
     "_start_ptt_safety_timer",
     "_cancel_ptt_safety_timer",
     "_on_ptt_safety_timeout",
+    "_current_ptt_cycle_token",
+    "_bind_ptt_safety_timer_to_current_cycle",
     "_make_dictation_callback",
     "_make_ptt_release_callback",
     "_make_repaste_callback",
     "_force_caps_lock_off_before_dictation",
+    "_force_caps_lock_off_for_spec",
     "_no_active_engine",
     "register_esc",
     "_on_esc_release",
@@ -98,6 +101,8 @@ OWNED: dict[str, set[str]] = {
         "_start_ptt_safety_timer",
         "_cancel_ptt_safety_timer",
         "_on_ptt_safety_timeout",
+        "_current_ptt_cycle_token",
+        "_bind_ptt_safety_timer_to_current_cycle",
     },
     "voice_typer.server.hotkey_dispatch": {
         "_make_dictation_callback",
@@ -105,6 +110,7 @@ OWNED: dict[str, set[str]] = {
         "_make_repaste_callback",
         "_on_esc_release",
         "_force_caps_lock_off_before_dictation",
+        "_force_caps_lock_off_for_spec",
         "_no_active_engine",
     },
     "voice_typer.server.hotkey_lifecycle": {

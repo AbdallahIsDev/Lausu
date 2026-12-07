@@ -78,7 +78,7 @@ class TestApplyConfigPersistsOnSideEffectFailure:
         monkeypatch.setattr(dataclasses, "asdict", _fake_asdict)
         monkeypatch.setattr(cap, "_json_dumps_sorted", lambda d: repr(d))
 
-        def _boom(updates):
+        def _boom(updates, previous_values=None):
             raise RuntimeError("side effect blew up")
 
         monkeypatch.setattr(service._config_applier, "apply_config_side_effects", _boom)
