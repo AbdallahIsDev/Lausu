@@ -726,6 +726,20 @@ describe("useMicrophoneTestSession, device-swap handling (selectMicrophone)", ()
 		);
 	});
 
+	it("uses next-recording wording when selecting while dictation is capturing", async () => {
+		const args = { ...makeHookArgs(), dictationCapturing: true };
+		const { result } = renderHook(() => useMicrophoneTestSession(args));
+
+		await act(async () => {
+			await result.current.selectMicrophone("mic-2");
+		});
+
+		expect(args.showSnack).toHaveBeenCalledWith(
+			expect.stringContaining("notify.settings_controller.mic_next_recording"),
+			"success",
+		);
+	});
+
 	it("surfaces setFailed snack when set_config throws", async () => {
 		callMock.mockImplementation((cmd: string) => {
 			if (cmd === "set_config")

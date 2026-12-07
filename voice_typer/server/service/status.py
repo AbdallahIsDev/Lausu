@@ -186,6 +186,19 @@ class StatusMixin(ServiceMixinBase):
         # Which denoiser is really serving, so no surface can print the
         # requested name over a chain that fell back (C-UI-15).
         audio = self.get_audio_status()
+        # The device the open stream is capturing (C-UI-15), read
+        # hop-by-hop off the recorder; both ``None`` when idle.
+        capturing_id: str | None = None
+        capturing_label: str | None = None
+        try:
+            recorder = getattr(app, "recorder", None)
+            if recorder is not None:
+                raw_id = getattr(recorder, "_capturing_microphone_id", None)
+                capturing_id = raw_id if isinstance(raw_id, str) and raw_id else None
+                raw_label = getattr(recorder, "_capturing_microphone_label", None)
+                capturing_label = raw_label if isinstance(raw_label, str) and raw_label else None
+        except Exception:
+            log.debug("[SERVICE] could not read capturing microphone", exc_info=True)
         return {
             "status": status_str,
             "message": message,
@@ -195,6 +208,8 @@ class StatusMixin(ServiceMixinBase):
             "offline_pack": self._get_offline_pack_status(),
             "noise_suppression": audio["noise_suppression"],
             "level_monitor_noise_suppression": audio["level_monitor"]["noise_suppression"],
+            "capturing_microphone_id": capturing_id,
+            "capturing_microphone_label": capturing_label,
         }
 
     def _read_output_level(self) -> float | None:

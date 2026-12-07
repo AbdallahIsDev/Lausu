@@ -25,6 +25,11 @@ import type { LausuConfig, MicrophoneDevice } from "@/types/config";
 import { ActiveMicrophoneCard } from "./microphone/components/ActiveMicrophoneCard";
 import { AvailableMicrophonesList } from "./microphone/components/AvailableMicrophonesList";
 import { MicrophonePermissionBanner } from "./microphone/components/MicrophonePermissionBanner";
+import {
+	capturingDeviceName,
+	capturingDiffersFromConfig,
+	useCapturingMicrophone,
+} from "./microphone/hooks/useCapturingMicrophone";
 import { useDenoiserFallbackNote } from "./microphone/hooks/useDenoiserFallbackNote";
 import { useLiveListen } from "./microphone/hooks/useLiveListen";
 import { useLiveSpeakerOffer } from "./microphone/hooks/useLiveSpeakerOffer";
@@ -74,6 +79,12 @@ export default function MicrophonePage() {
 	const denoiserNote = useDenoiserFallbackNote(
 		config?.noise_suppression_method,
 	);
+
+	// What the dictation stream is REALLY capturing (C-UI-15). The
+	// stored selection only swaps devices between recordings, so while
+	// a stream is open the card header names the capturing device and
+	// the selection carries a next-recording note instead.
+	const capturing = useCapturingMicrophone();
 
 	// Device-lost state, written ONCE by the App-level
 	// ``useDeviceLostToast`` subscriber (single event → single mechanism:
@@ -130,6 +141,7 @@ export default function MicrophonePage() {
 		selectMicrophoneRef,
 		meterRef,
 		levelMonitorPaused: lostSource !== null,
+		dictationCapturing: capturing !== null,
 	});
 
 	// GDPR Art. 9 gate, mirrors Home.tsx handleToggle: the backend
@@ -326,6 +338,24 @@ export default function MicrophonePage() {
 								: (data.microphones.find(
 										(m) => (m.id ?? String(m.index)) === activeMicId,
 									)?.name ?? t("microphone.unknown"));
+						// While dictation captures a different device than
+						// the stored selection, the header names the
+						// CAPTURING device and the note names where the
+						// selection applies (next recording, C-UI-15).
+						const capturingDiffers = capturingDiffersFromConfig(
+							activeMicId,
+							data.microphones,
+							capturing,
+						);
+						const headerMicName =
+							(capturingDiffers &&
+								capturingDeviceName(capturing, data.microphones)) ||
+							activeMicName;
+						const capturingNote = capturingDiffers
+							? t("notify.settings_controller.mic_next_recording", {
+									label: activeMicName,
+								})
+							: null;
 						const customs = data.config?.custom_presets ?? [];
 						const activeCustomPresetId =
 							data.config?.audio_preset === "custom"
@@ -350,8 +380,8 @@ export default function MicrophonePage() {
 								    className) so the visual structure is unchanged. */}
 								<div ref={meterRef}>
 									<ActiveMicrophoneCard
-										activeMicName={activeMicName}
-										isSystemDefault={isSystemDefault}
+										activeMicName={headerMicName}
+										isSystemDefault={isSystemDefault && !capturingDiffers}
 										canTest={data.microphones.length > 0}
 										testRunning={testRunning}
 										testStarting={testStarting}
@@ -392,6 +422,7 @@ export default function MicrophonePage() {
 										onPresetChange={handlePresetChange}
 										onConfigChange={handleConfigChange}
 										denoiserNote={denoiserNote}
+										capturingNote={capturingNote}
 									/>
 								</div>
 

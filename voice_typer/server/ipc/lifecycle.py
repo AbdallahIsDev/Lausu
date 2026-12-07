@@ -384,10 +384,30 @@ class LifecycleMixin:
         def wrapped(state, message=""):
             original(state, message)
             # The dead-end buffer is capped (SEC-008), so the
+            # Capturing device rides along so push-only consumers
+            # never have to re-read get_status to stay truthful
+            # (C-UI-15); both ``None`` when idle.
+            capturing_id: str | None = None
+            capturing_label: str | None = None
+            try:
+                recorder = getattr(self.app, "recorder", None)
+                if recorder is not None:
+                    raw_id = getattr(recorder, "_capturing_microphone_id", None)
+                    capturing_id = raw_id if isinstance(raw_id, str) and raw_id else None
+                    raw_label = getattr(recorder, "_capturing_microphone_label", None)
+                    capturing_label = raw_label if isinstance(raw_label, str) and raw_label else None
+            except Exception:
+                capturing_id = None
+                capturing_label = None
             event_bus.publish(
                 {
                     "type": "status_change",
-                    "data": {"status": state.value, "message": message},
+                    "data": {
+                        "status": state.value,
+                        "message": message,
+                        "capturing_microphone_id": capturing_id,
+                        "capturing_microphone_label": capturing_label,
+                    },
                 }
             )
 

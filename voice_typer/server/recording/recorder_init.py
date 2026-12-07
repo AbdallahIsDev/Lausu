@@ -324,6 +324,12 @@ class RecorderInitMixin:
         """Input-stream channel count + the per-thread mono-downmix slot."""
         # AUDIO-CH: actual channel count of the input stream
         self._actual_channels: int = 1
+        # The device the open stream is REALLY capturing (stable id +
+        # display name), set at stream-open and cleared at teardown so
+        # status surfaces never print the stored selection as live
+        # truth mid-recording (C-UI-15). Both ``None`` when idle.
+        self._capturing_microphone_id: str | None = None
+        self._capturing_microphone_label: str | None = None
 
         # Per-thread holder for the stereo downmix scratch. The downmix
         self._mono_scratch_local = threading.local()

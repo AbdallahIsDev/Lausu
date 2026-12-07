@@ -199,6 +199,11 @@ class SessionState:
         recorder._devices._device_check_counter = 0
         # PERF-: cache the target sample rate once at start()
         recorder._cached_target_sr = recorder.config.sample_rate
+        # Capturing device identity is unknown until the stream opens
+        # (set in recording_start); a failed open must not inherit the
+        # previous session's device.
+        recorder._capturing_microphone_id = None
+        recorder._capturing_microphone_label = None
 
         # AUDIO-PROC: reset filter state for a new session so the
         if recorder._audio_processor is not None:

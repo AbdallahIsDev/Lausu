@@ -36,6 +36,42 @@ def _facade():
     return recording_lifecycle
 
 
+def _capturing_microphone_identity(
+    recorder: Recorder, selected_device: Any
+) -> tuple[str | None, str | None]:
+    """Stable id + display name of the device the stream just opened.
+
+    Best-effort and never fatal: a failed lookup leaves the matching
+    half ``None`` (the display name alone still truthfully names the
+    capturing device for surfaces that match by label).
+    """
+    label = _facade()._device_display_name(recorder, selected_device) or None
+    mic_id: str | None = None
+    try:
+        from voice_typer.server.server_platform.microphone_list import list_microphones
+
+        for mic in list_microphones():
+            if not isinstance(mic, dict):
+                continue
+            if selected_device is None:
+                matched = bool(mic.get("default"))
+            else:
+                try:
+                    matched = int(mic.get("index", -1)) == int(selected_device)
+                except (TypeError, ValueError):
+                    matched = False
+            if matched:
+                raw_id = mic.get("id")
+                mic_id = raw_id if isinstance(raw_id, str) and raw_id else None
+                if label is None:
+                    raw_name = mic.get("name")
+                    label = raw_name.strip() if isinstance(raw_name, str) and raw_name.strip() else None
+                break
+    except Exception:
+        log.debug("[RECORDING] capturing microphone identity lookup failed", exc_info=True)
+    return mic_id, label
+
+
 def start_recording(recorder: Recorder) -> None:
     """Body of :meth:`Recorder.start` (after the ``_start_lock`` permission-gate block).
 
@@ -145,6 +181,14 @@ def start_recording(recorder: Recorder) -> None:
         raise RuntimeError("No input device could be opened")
 
     _facade()._remember_session_device(selected_device)
+
+    # Name what is capturing NOW (C-UI-15): a later set_config only
+    # swaps the NEXT recording's device, so status surfaces read this
+    # pair instead of the stored selection while the stream is open.
+    (
+        recorder._capturing_microphone_id,
+        recorder._capturing_microphone_label,
+    ) = _capturing_microphone_identity(recorder, selected_device)
 
     recorder._session_state.resize_buffers_for_sample_rate(recorder, effective_sr, max_rec)
 
