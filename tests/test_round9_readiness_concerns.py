@@ -149,7 +149,11 @@ class TestA1NoFalseRefusal:
         monkeypatch.setattr(
             "voice_typer.server.service.update_check._local_offline_pack_version", lambda root=None: None
         )
-        assert local_asr_readiness.local_asr_problem(_real_config()) == "offline_pack_missing"
+        # Pin the download state so leaked progress cannot flip the reason.
+        from voice_typer.server.service.offline_pack import progress as pack_progress
+
+        monkeypatch.setattr(pack_progress, "_progress", 50)
+        assert local_asr_readiness.local_asr_problem(_real_config()) == "offline_pack_downloading"
 
         _set_layout(monkeypatch, tmp_path, layout="slim-pack", runtime=runtime)
         monkeypatch.setenv(local_asr_readiness.ENV_TRANSCRIBE_LIBRARY, str(tmp_path / "absent.dll"))
@@ -378,6 +382,10 @@ class TestA4ReadinessSeamCannotHideARealFailure:
         monkeypatch.setattr(
             "voice_typer.server.service.update_check._local_offline_pack_version", lambda root=None: None
         )
+        # Pin the download state so leaked progress cannot flip the reason.
+        from voice_typer.server.service.offline_pack import progress as pack_progress
+
+        monkeypatch.setattr(pack_progress, "_progress", 50)
         app, _controller, _lifecycle = _wired_app(_real_config())
 
         # A test that exercises the real path must see the real probe.
@@ -385,11 +393,14 @@ class TestA4ReadinessSeamCannotHideARealFailure:
         with dictation_origin.user_action("button"):
             app.toggle_dictation()
         assert app._start_dictation is not None and app.recorder.start.called is False
-        assert any(p.get("type") == "notification" and "Offline pack" in str(p["data"]["message"]) for p in captured)
+        assert any(
+            p.get("type") == "notification" and "Voice pack is still downloading" in str(p["data"]["message"])
+            for p in captured
+        )
 
         # Proof the identity guard matters: a leaked stub hides this failure.
         with monkeypatch.context() as ctx:
             ctx.setattr(local_asr_readiness, "readiness_probe", lambda _config: None)
             assert local_asr_readiness.readiness_probe is not local_asr_readiness.local_asr_problem
             assert local_asr_readiness.readiness_probe(_real_config()) is None
-            assert local_asr_readiness.local_asr_problem(_real_config()) == "offline_pack_missing"
+            assert local_asr_readiness.local_asr_problem(_real_config()) == "offline_pack_downloading"

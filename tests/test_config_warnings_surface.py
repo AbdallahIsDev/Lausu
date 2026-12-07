@@ -135,7 +135,7 @@ class TestLoadResetsInvalidEnumFields:
         )
 
     def test_invalid_theme_mode_reset_to_default(self, isolated_config_dir: Path) -> None:
-        """default ``\"system\"`` on load."""
+        """default ``\"dark\"`` on load."""
         config_file = isolated_config_dir / "config.json"
         config_file.write_text(
             json.dumps({"schema_version": 3, "theme_mode": "mauve"}),
@@ -144,7 +144,7 @@ class TestLoadResetsInvalidEnumFields:
 
         cfg = Config.load()
 
-        assert cfg.theme_mode == "system"
+        assert cfg.theme_mode == "dark"
         reset_warnings = [w for w in (cfg.last_load_warnings or []) if "theme_mode" in w and "reset" in w]
         assert reset_warnings, (
             "AP-22: a reset warning for theme_mode must be appended to "
@@ -307,7 +307,7 @@ class TestLoadResetsInvalidEnumFields:
         cfg = Config.load()
 
         assert cfg.asr_backend == "whisper"
-        assert cfg.theme_mode == "system"
+        assert cfg.theme_mode == "dark"
         assert cfg.recording_mode == "toggle"
 
         warnings = cfg.last_load_warnings or []

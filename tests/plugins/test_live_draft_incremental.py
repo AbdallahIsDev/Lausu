@@ -180,6 +180,10 @@ def test_stop_response_is_authoritative_and_reuse_needs_exact_source_match(
         session.start()
     session._poll_live_text()
     session._poll_live_text()
+    for _ in range(50):
+        if chunks:
+            break
+        _REAL_SLEEP(0.01)
     now[0] += 7.0
     session.stop()
 
@@ -207,6 +211,10 @@ def test_stop_response_is_authoritative_and_reuse_needs_exact_source_match(
         session2.start()
     session2._poll_live_text()
     session2._poll_live_text()
+    for _ in range(50):
+        if other_chunks:
+            break
+        _REAL_SLEEP(0.01)
     other_now[0] += 7.0
     session2.stop()
     result2 = delivered2[0][1]

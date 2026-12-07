@@ -31,8 +31,9 @@ from voice_typer.worker import __main__ as worker_main  # noqa: E402
 _TEST_TOKEN = "test-worker-token-12345"
 
 # The worker validates ``VOICE_TYPER_CONFIG_DIR`` via the SEC-005
-# Fresh root per collection: never write into the user's home directory.
-_test_root = Path(tempfile.mkdtemp(prefix="lausu-worker-test-root-"))
+# Fresh root per collection under home: SEC-005 rejects config dirs
+# outside home (POSIX /tmp), which silently fell back to the real config dir.
+_test_root = Path(tempfile.mkdtemp(prefix="lausu-worker-test-root-", dir=Path.home()))
 _worker_id = os.environ.get("PYTEST_XDIST_WORKER", "master")
 _TEST_CONFIG_DIR = Path(tempfile.mkdtemp(prefix=f"lausu-worker-test-{_worker_id}-", dir=_test_root))
 
@@ -59,6 +60,19 @@ def _find_worker_lock() -> Path | None:
     return legacy if legacy.exists() else None
 
 
+def _pid_alive(pid: int) -> bool:
+    """True while ``pid`` still exists (signal-0 probe, both platforms)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
 def _kill_stale_worker() -> None:
     """Kill any stale worker process holding ``worker.lock`` + remove the file."""
     lock = _find_worker_lock()
@@ -75,8 +89,10 @@ def _kill_stale_worker() -> None:
     if hasattr(signal, "SIGTERM"):
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.kill(pid, signal.SIGTERM)
-        # Give the process a moment to exit + release the lockfile.
-        time.sleep(0.2)
+        # Wait for the exit itself (C-TEST-16), not a fixed guess.
+        deadline = time.monotonic() + 5.0
+        while _pid_alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.02)
     with contextlib.suppress(OSError):
         lock.unlink(missing_ok=True)
 

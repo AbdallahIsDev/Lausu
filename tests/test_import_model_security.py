@@ -7,6 +7,24 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from voice_typer.server.gguf_model_registry import (
+    get_model_metadata,
+    resolve_gguf_spec,
+)
+
+
+def _repo_id(model_key: str) -> str:
+    meta = get_model_metadata(model_key)
+    assert meta is not None
+    return meta.repo_id
+
+
+_REPO_TINY = _repo_id("tiny")
+_REPO_TURBO = _repo_id("large-v3-turbo")
+_MODEL_KEY_BY_REPO = {
+    _REPO_TINY: "tiny",
+    _REPO_TURBO: "large-v3-turbo",
+}
 
 
 def _hf_cache_dir_name(repo_id: str) -> str:
@@ -15,14 +33,11 @@ def _hf_cache_dir_name(repo_id: str) -> str:
 
 
 def _make_model_cache_dir(parent: Path, repo_id: str) -> Path:
-    """Create a minimal HF cache subdirectory structure under ``parent``."""
-    dir_name = _hf_cache_dir_name(repo_id)
-    model_dir = parent / dir_name
-    model_dir.mkdir(parents=True, exist_ok=True)
-    (model_dir / "blobs").mkdir(exist_ok=True)
-    (model_dir / "refs").mkdir(exist_ok=True)
-    (model_dir / "snapshots").mkdir(exist_ok=True)
-    (model_dir / ".no_exist").write_text("placeholder")
+    """Create a GGUF snapshot in the HF cache layout under ``parent``."""
+    model_dir = parent / _hf_cache_dir_name(repo_id)
+    snapshot = model_dir / "snapshots" / "rev1"
+    snapshot.mkdir(parents=True)
+    (snapshot / resolve_gguf_spec(_MODEL_KEY_BY_REPO[repo_id]).filename).write_bytes(b"gguf")
     return model_dir
 
 
@@ -287,7 +302,7 @@ class TestImportModelSymlinkRejection:
 
         src_dir = tmp_path / "source"
         src_dir.mkdir()
-        model_dir = _make_model_cache_dir(src_dir, "example-org/example-model-tiny")
+        model_dir = _make_model_cache_dir(src_dir, _REPO_TINY)
 
         # Plant a symlink inside the model cache pointing to a "secret"
         secret = tmp_path / "secret_target"
@@ -323,7 +338,7 @@ class TestImportModelSymlinkRejection:
 
         src_dir = tmp_path / "source"
         src_dir.mkdir()
-        model_dir = _make_model_cache_dir(src_dir, "example-org/example-model-tiny")
+        model_dir = _make_model_cache_dir(src_dir, _REPO_TINY)
 
         # Plant a symlinked subdirectory
         real_dir = tmp_path / "real_dir"
@@ -352,7 +367,7 @@ class TestImportModelSymlinkRejection:
 
         src_dir = tmp_path / "source"
         src_dir.mkdir()
-        model_dir = _make_model_cache_dir(src_dir, "example-org/example-model-tiny")
+        model_dir = _make_model_cache_dir(src_dir, _REPO_TINY)
 
         link = model_dir / "hostname_link"
         try:
@@ -392,7 +407,7 @@ class TestImportModelSymlinkRejection:
 
         src_dir = tmp_path / "source"
         src_dir.mkdir()
-        model_dir = _make_model_cache_dir(src_dir, "example-org/example-model-tiny")
+        model_dir = _make_model_cache_dir(src_dir, _REPO_TINY)
         # Add a regular (non-symlink) file to make the copy non-trivial.
         (model_dir / "config.json").write_text('{"model_type": "test"}')
 
@@ -405,7 +420,8 @@ class TestImportModelSymlinkRejection:
         # Verify the files were actually copied.
         dest = tmp_path / "app_hf" / "huggingface" / "hub" / model_dir.name
         assert dest.exists()
-        assert (dest / ".no_exist").read_text() == "placeholder"
+        gguf_file = dest / "snapshots" / "rev1" / resolve_gguf_spec("tiny").filename
+        assert gguf_file.read_bytes() == b"gguf"
         assert (dest / "config.json").read_text() == '{"model_type": "test"}'
 
     def test_mixed_symlink_and_clean_models(self, service, tmp_path, monkeypatch):
@@ -425,11 +441,11 @@ class TestImportModelSymlinkRejection:
         src_dir.mkdir()
 
         # Clean model, should import
-        clean_dir = _make_model_cache_dir(src_dir, "example-org/example-model-tiny")
+        clean_dir = _make_model_cache_dir(src_dir, _REPO_TINY)
         (clean_dir / "config.json").write_text('{"model_type": "tiny"}')
 
         # Poisoned model, should be rejected
-        poison_dir = _make_model_cache_dir(src_dir, "example-org/example-model-large")
+        poison_dir = _make_model_cache_dir(src_dir, _REPO_TURBO)
         secret = tmp_path / "secret"
         secret.write_text("secret")
         link = poison_dir / "leaked"

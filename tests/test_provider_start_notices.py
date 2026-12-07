@@ -216,13 +216,18 @@ class TestNoticeCadence:
         monkeypatch.setattr(
             "voice_typer.server.service.update_check._local_offline_pack_version", lambda root=None: None
         )
+        # Pin the download state: leaked progress flips the reason (and
+        # copy) to offline_pack_downloading in full-suite order.
+        from voice_typer.server.service.offline_pack import progress as pack_progress
+
+        monkeypatch.setattr(pack_progress, "_progress", 50)
         app, _ = _start_app(config)
 
         with dictation_origin.user_action("button"):
             app.toggle_dictation()
 
         assert len(_notices(notice_capture)) == 1
-        assert "Offline pack" in _notices(notice_capture)[0]["data"]["message"]
+        assert "Voice pack is still downloading" in _notices(notice_capture)[0]["data"]["message"]
         app._start_dictation.assert_not_called()
         app.models.start_background_load.assert_not_called()
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import io
+import sys
 from types import SimpleNamespace
 from typing import Any
 
@@ -242,6 +243,9 @@ class _ExceptionPointers(ctypes.Structure):
 
 
 def test_veh_crash_file_has_fields_after_synthetic_fault(monkeypatch) -> None:
+    # prepare_veh_file() is win32-gated by design; the kernel32 calls below
+    # are faked, so run the synthetic fault as win32 on every platform.
+    monkeypatch.setattr(sys, "platform", "win32")
     captured = io.BytesIO()
 
     def _create(path: Any, *args: Any) -> int:
