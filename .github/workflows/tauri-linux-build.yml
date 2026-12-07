@@ -549,9 +549,24 @@ jobs:
       - name: Verify bundle.icon icons are present + valid (fail fast)
         run: python3 scripts/gen_tauri_icons_stub.py --check-icons
 
-      # gets the same step in this same WR-17 batch. Pin to ^2.0 so we
-      - name: Install tauri-cli (v2)
-        run: cargo install tauri-cli --version "^2.0"
+      # WR-17: pin tauri-cli 2.12.2 (matches Cargo.lock tauri crate; inside npm ^2.9.6).
+      # Prebuilt official binary replaces source compile. Failure exits 1 — no fallback.
+      # Host asset is x86_64 regardless of BUILD_ARCH (cross target) — runner is x86_64.
+      - name: Install tauri-cli (v2, prebuilt 2.12.2)
+        run: |
+          set -euo pipefail
+          version="2.12.2"
+          asset="cargo-tauri-x86_64-unknown-linux-gnu.tgz"
+          expected="35c7b50266256cb6d5f757608d7097a59a5faeb0c75879ee1f504652a9b6087e"
+          url="https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v${version}/${asset}"
+          dest="${RUNNER_TEMP}/tauri-cli-${version}"
+          mkdir -p "$dest" "${RUNNER_TEMP}/dl"
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/dl/${asset}" "$url"
+          echo "${expected}  ${RUNNER_TEMP}/dl/${asset}" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/dl/${asset}" -C "$dest"
+          test -x "$dest/cargo-tauri"
+          echo "$dest" >> "$GITHUB_PATH"
+          "$dest/cargo-tauri" --version
 
       - name: Build Tauri app (${{ env.BUILD_ARCH }})
         # ADR-0020 Phase 0-L gate: cargo tauri build needs webkit2gtk-4.1-dev +

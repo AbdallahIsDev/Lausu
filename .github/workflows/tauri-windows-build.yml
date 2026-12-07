@@ -926,10 +926,27 @@ jobs:
           # unit tests without paying for integration-test crates.
           cargo test --target ${{ env.RUST_TARGET }} --bin lausu-tauri
 
-      # WR-17: pin tauri-cli to ^2.0 (major lockstep with Tauri v2).
-      - name: Install tauri-cli (v2)
+      # WR-17: pin tauri-cli 2.12.2 (matches Cargo.lock tauri crate; inside npm ^2.9.6).
+      # Prebuilt official binary replaces source compile (p50 8.2m of 19.8m job).
+      # Any download/checksum failure exits 1 — never falls back to compiling.
+      - name: Install tauri-cli (v2, prebuilt 2.12.2)
         shell: pwsh
-        run: cargo install tauri-cli --version "^2.0"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "2.12.2"
+          $asset = "cargo-tauri-x86_64-pc-windows-msvc.zip"
+          $expected = "bef439eb1a0edd5192ed0009945e5de660b642a51519efe7d6953d70c5ab1939"
+          $url = "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v$version/$asset"
+          $zip = Join-Path $env:RUNNER_TEMP $asset
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { Write-Error "tauri-cli checksum mismatch: expected $expected got $actual"; exit 1 }
+          $dest = Join-Path $env:RUNNER_TEMP "tauri-cli-$version"
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          $exe = Join-Path $dest "cargo-tauri.exe"
+          if (-not (Test-Path $exe)) { Write-Error "cargo-tauri.exe missing in $asset"; exit 1 }
+          Add-Content -Path $env:GITHUB_PATH -Value $dest
+          & $exe --version
 
       # PART-B-FETCH-1: install the SHA-256-verified LGPL ffmpeg into
       # src-tauri/bin BEFORE cargo tauri build stages externalBin. Both x64
