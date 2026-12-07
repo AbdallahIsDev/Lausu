@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-07T17:19:08Z
+> Generated: 2026-12-07T17:29:15Z
 > Data branch commit: `e0009ee`
 
 ## Currently failing
@@ -10,14 +10,119 @@
 - Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
+- Job: test (windows-2022, 3.12) · Leg: windows-2022, 3.12
+- Step: Run tests with coverage
+- Category: infrastructure/cancelled/timeout
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
+```
+
+### 2. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (windows-2022, 3.13) · Leg: windows-2022, 3.13
+- Step: Run tests with coverage
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 3. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 4. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 5. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 6. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (windows-2022, 3.11) · Leg: windows-2022, 3.11
+- Step: Run tests with coverage
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 7. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 8. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (macos-15, 3.11) · Leg: macos-15, 3.11
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
 ```
 
 ## Recent failures
@@ -267,14 +372,14 @@
 - Run: [47739018094](https://github.com/AbdallahIsDev/Lausu/actions/runs/47739018094) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 18. Client CI — failure
@@ -282,14 +387,14 @@
 - Run: [47738863418](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863418) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
+- Job: Typecheck + Lint + Test · Leg: ubuntu-22.04
+- Step: Test (Vitest + coverage)
+- Category: eslint/vitest
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 19. Build installer — failure
@@ -297,47 +402,152 @@
 - Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
+- Job: test (windows-2022, 3.12) · Leg: windows-2022, 3.12
+- Step: Run tests with coverage
+- Category: infrastructure/cancelled/timeout
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 20. CI error collector — failure
+### 20. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (windows-2022, 3.13) · Leg: windows-2022, 3.13
+- Step: Run tests with coverage
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 21. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 22. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 23. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 24. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (windows-2022, 3.11) · Leg: windows-2022, 3.11
+- Step: Run tests with coverage
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 25. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 26. Build installer — failure
+
+- Run: [47738863365](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863365) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
+- Job: test (macos-15, 3.11) · Leg: macos-15, 3.11
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 27. CI error collector — failure
 
 - Run: [47691691716](https://github.com/AbdallahIsDev/Lausu/actions/runs/47691691716) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `374b559` — home: grouped-joined flush 5/10 fills, single parent border
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 21. CI error collector — failure
+### 28. CI error collector — failure
 
 - Run: [47685461525](https://github.com/AbdallahIsDev/Lausu/actions/runs/47685461525) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `374b559` — home: grouped-joined flush 5/10 fills, single parent border
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 22. CI error collector — failure
+### 29. CI error collector — failure
 
 - Run: [47684660708](https://github.com/AbdallahIsDev/Lausu/actions/runs/47684660708) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -352,7 +562,7 @@
 (no job log available)
 ```
 
-### 23. CI error collector — failure
+### 30. CI error collector — failure
 
 - Run: [47683524763](https://github.com/AbdallahIsDev/Lausu/actions/runs/47683524763) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -367,7 +577,7 @@
 (no job log available)
 ```
 
-### 24. CI error collector — failure
+### 31. CI error collector — failure
 
 - Run: [47683322397](https://github.com/AbdallahIsDev/Lausu/actions/runs/47683322397) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -382,7 +592,7 @@
 (no job log available)
 ```
 
-### 25. CI error collector — failure
+### 32. CI error collector — failure
 
 - Run: [47683171256](https://github.com/AbdallahIsDev/Lausu/actions/runs/47683171256) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -397,7 +607,7 @@
 (no job log available)
 ```
 
-### 26. Build installer — failure
+### 33. Build installer — failure
 
 - Run: [47683161638](https://github.com/AbdallahIsDev/Lausu/actions/runs/47683161638) (attempt 1)
 - Event: push · Branch: main
@@ -412,7 +622,7 @@
 (no job log available)
 ```
 
-### 27. CI error collector — failure
+### 34. CI error collector — failure
 
 - Run: [47680941871](https://github.com/AbdallahIsDev/Lausu/actions/runs/47680941871) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -427,7 +637,7 @@
 (no job log available)
 ```
 
-### 28. CI error collector — failure
+### 35. CI error collector — failure
 
 - Run: [47680792038](https://github.com/AbdallahIsDev/Lausu/actions/runs/47680792038) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -442,7 +652,7 @@
 (no job log available)
 ```
 
-### 29. CI error collector — failure
+### 36. CI error collector — failure
 
 - Run: [47680712412](https://github.com/AbdallahIsDev/Lausu/actions/runs/47680712412) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -457,7 +667,7 @@
 (no job log available)
 ```
 
-### 30. CI error collector — failure
+### 37. CI error collector — failure
 
 - Run: [47679250145](https://github.com/AbdallahIsDev/Lausu/actions/runs/47679250145) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -472,7 +682,7 @@
 (no job log available)
 ```
 
-### 31. CI error collector — failure
+### 38. CI error collector — failure
 
 - Run: [47675231715](https://github.com/AbdallahIsDev/Lausu/actions/runs/47675231715) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -487,7 +697,7 @@
 (no job log available)
 ```
 
-### 32. Build installer — failure
+### 39. Build installer — failure
 
 - Run: [47674965844](https://github.com/AbdallahIsDev/Lausu/actions/runs/47674965844) (attempt 1)
 - Event: push · Branch: main
@@ -502,7 +712,7 @@
 (no job log available)
 ```
 
-### 33. CI error collector — failure
+### 40. CI error collector — failure
 
 - Run: [47674918662](https://github.com/AbdallahIsDev/Lausu/actions/runs/47674918662) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -517,7 +727,7 @@
 (no job log available)
 ```
 
-### 34. CI error collector — failure
+### 41. CI error collector — failure
 
 - Run: [47673693540](https://github.com/AbdallahIsDev/Lausu/actions/runs/47673693540) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -532,7 +742,7 @@
 (no job log available)
 ```
 
-### 35. CI error collector — failure
+### 42. CI error collector — failure
 
 - Run: [47673307918](https://github.com/AbdallahIsDev/Lausu/actions/runs/47673307918) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -547,7 +757,7 @@
 (no job log available)
 ```
 
-### 36. CI error collector — failure
+### 43. CI error collector — failure
 
 - Run: [47673234054](https://github.com/AbdallahIsDev/Lausu/actions/runs/47673234054) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -562,7 +772,7 @@
 (no job log available)
 ```
 
-### 37. Build installer — failure
+### 44. Build installer — failure
 
 - Run: [47673086757](https://github.com/AbdallahIsDev/Lausu/actions/runs/47673086757) (attempt 1)
 - Event: push · Branch: main
@@ -577,7 +787,7 @@
 (no job log available)
 ```
 
-### 38. CI error collector — failure
+### 45. CI error collector — failure
 
 - Run: [47665156310](https://github.com/AbdallahIsDev/Lausu/actions/runs/47665156310) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -592,7 +802,7 @@
 (no job log available)
 ```
 
-### 39. CI error collector — failure
+### 46. CI error collector — failure
 
 - Run: [47577601176](https://github.com/AbdallahIsDev/Lausu/actions/runs/47577601176) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -607,7 +817,7 @@
 (no job log available)
 ```
 
-### 40. CI error collector — failure
+### 47. CI error collector — failure
 
 - Run: [47571840074](https://github.com/AbdallahIsDev/Lausu/actions/runs/47571840074) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -622,7 +832,7 @@
 (no job log available)
 ```
 
-### 41. CI error collector — failure
+### 48. CI error collector — failure
 
 - Run: [47567815662](https://github.com/AbdallahIsDev/Lausu/actions/runs/47567815662) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -637,7 +847,7 @@
 (no job log available)
 ```
 
-### 42. CI error collector — failure
+### 49. CI error collector — failure
 
 - Run: [47566323571](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566323571) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -652,7 +862,7 @@
 (no job log available)
 ```
 
-### 43. CI error collector — failure
+### 50. CI error collector — failure
 
 - Run: [47566211742](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566211742) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -667,7 +877,7 @@
 (no job log available)
 ```
 
-### 44. Build installer — failure
+### 51. Build installer — failure
 
 - Run: [47566177170](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566177170) (attempt 1)
 - Event: push · Branch: main
@@ -682,7 +892,7 @@
 (no job log available)
 ```
 
-### 45. CI error collector — failure
+### 52. CI error collector — failure
 
 - Run: [47566065960](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566065960) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -697,7 +907,7 @@
 (no job log available)
 ```
 
-### 46. CI error collector — failure
+### 53. CI error collector — failure
 
 - Run: [47565999024](https://github.com/AbdallahIsDev/Lausu/actions/runs/47565999024) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -751,15 +961,15 @@
 - Run: [47738863418](https://github.com/AbdallahIsDev/Lausu/actions/runs/47738863418) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d4cf41a` — Frontend: grouped-joined Home + DividedCard margin-frame migration app-wide, dark borderless parents + edge-to-edge hover, inner radius minus 2px, theme light/dark only, onboarding reorder + wizard nav traps + dev-only skip/rerun, settings moves (Output language, Text Polish to Providers), titlebar sidebar-less rule C-WIN-3, hotkey from shared store (no F2 fallback), Settings leaf active on subpages, models polish (size promotion, muted metadata, delete/select buttons), grayscale font smoothing, design-system sync
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
+- Job: Typecheck + Lint + Test · Leg: ubuntu-22.04
+- Step: Test (Vitest + coverage)
+- Category: eslint/vitest
 - Fixed by: [47867615072](https://github.com/AbdallahIsDev/Lausu/actions/runs/47867615072) (success)
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 4. CI error collector — failure
