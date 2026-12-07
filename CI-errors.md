@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-07T17:32:21Z
+> Generated: 2026-12-07T17:33:11Z
 > Data branch commit: `6be98d0`
 
 ## Currently failing
@@ -567,14 +567,14 @@
 - Run: [47683524763](https://github.com/AbdallahIsDev/Lausu/actions/runs/47683524763) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `374b559` — home: grouped-joined flush 5/10 fills, single parent border
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 31. CI error collector — failure
