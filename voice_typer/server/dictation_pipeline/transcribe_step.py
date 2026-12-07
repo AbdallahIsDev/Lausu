@@ -30,6 +30,61 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+def _backend_name_for(app: Any, engine: Any, *, config_fallback: bool = True) -> str | None:
+    """Registered backend name for ``engine`` (reverse lookup, config fallback)."""
+    if engine is None:
+        return None
+    registry = getattr(getattr(app, "models", None), "registry", None)
+    if registry is not None:
+        name_for = getattr(registry, "name_for_engine", None)
+        if callable(name_for):
+            try:
+                name = name_for(engine)
+            except Exception:
+                log.debug("[TRANSCRIBE] registry name_for_engine failed", exc_info=True)
+            else:
+                if isinstance(name, str) and name:
+                    return name
+        names = getattr(registry, "available_backends", None)
+        get = getattr(registry, "get", None)
+        if isinstance(names, (list, tuple)) and callable(get):
+            for candidate in names:
+                if not isinstance(candidate, str):
+                    continue
+                try:
+                    if get(candidate) is engine:
+                        return candidate
+                except Exception:
+                    log.debug("[TRANSCRIBE] registry backend scan failed", exc_info=True)
+                    break
+    if not config_fallback:
+        return None
+    backend = getattr(getattr(app, "config", None), "asr_backend", None)
+    return backend if isinstance(backend, str) and backend else None
+
+
+_UNSET: Any = object()
+
+
+def capture_engine_snapshot(app: Any, engine: Any = _UNSET) -> dict[str, Any]:
+    """Snapshot the serving engine + history labels for one dictation cycle."""
+    if engine is _UNSET and app is not None:
+        engine = app.models.active_transcriber()
+    config = getattr(app, "config", None)
+    return {
+        "engine": engine,
+        "backend_name": _backend_name_for(app, engine),
+        "model": getattr(config, "model_size", None),
+        "device": getattr(config, "device", None),
+    }
+
+
+def _snapshot_field(snapshot: Any, key: str) -> Any:
+    if isinstance(snapshot, dict):
+        return snapshot.get(key)
+    return getattr(snapshot, key, None)
+
+
 class _TranscribeStepMixin:
     """* :meth:`_check_resources_throttled`: throttled wrapper around
     * :meth:`_check_resources`: direct (unthrottled) probe; called
@@ -47,6 +102,63 @@ class _TranscribeStepMixin:
     # Hallucination-rejection reason from the last transcription, read by
     # ``_handle_empty_transcription``. ``None`` means "genuine silence".
     _rejection_reason: str | None
+    # Engine pinned for this cycle at stop time (see _capture_serving_engine).
+    _captured_engine: Any | None
+    _captured_backend_name: str | None
+    _captured_model: str | None
+    _captured_device: str | None
+    _engine_captured: bool
+    _pinned_at_stop: bool
+
+    def _reset_captured_engine(self) -> None:
+        self._captured_engine = None
+        self._captured_backend_name = None
+        self._captured_model = None
+        self._captured_device = None
+        self._engine_captured = False
+
+    def _capture_serving_engine(self) -> Any | None:
+        """Pin the serving engine + labels for this cycle (stop/finalize time).
+
+        A runtime already captured at stop wins; otherwise resolve once
+        here. A resolve failure propagates (the decode path preserves its
+        old error) and leaves the cycle uncaptured for a retry.
+        """
+        if getattr(self, "_engine_captured", False):
+            return getattr(self, "_captured_engine", None)
+        engine = self._app.models.active_transcriber()
+        self._apply_engine_snapshot(capture_engine_snapshot(self._app, engine))
+        return engine
+
+    def _apply_engine_snapshot(self, snapshot: Any) -> None:
+        engine = _snapshot_field(snapshot, "engine")
+        backend_name = _snapshot_field(snapshot, "backend_name")
+        if not (isinstance(backend_name, str) and backend_name):
+            backend_name = _backend_name_for(self._app, engine)
+        self._captured_engine = engine
+        self._captured_backend_name = backend_name
+        self._captured_model = _snapshot_field(snapshot, "model")
+        self._captured_device = _snapshot_field(snapshot, "device")
+        self._engine_captured = True
+
+    def _pin_resolved_engine(self, engine: Any) -> None:
+        """Re-pin after a no-model capture waited for a load to finish."""
+        if engine is None:
+            return
+        self._apply_engine_snapshot(capture_engine_snapshot(self._app, engine))
+
+    def _busy_context_for(self, engine: Any):
+        """Busy flag keyed by the pinned backend, never the live config."""
+        registry = self._app.models.registry
+        name: str | None = None
+        if engine is not None and engine is getattr(self, "_captured_engine", None):
+            captured = getattr(self, "_captured_backend_name", None)
+            name = captured if isinstance(captured, str) and captured else None
+            if name is None:
+                name = _backend_name_for(self._app, engine, config_fallback=False)
+        elif engine is not None:
+            name = _backend_name_for(self._app, engine)
+        return registry.busy_context(name)
 
     def _hide_or_idle_bubble(self, log_label: str = "bubble hide/set idle") -> None:
         """Route teardown through the single bubble visibility policy."""
@@ -191,13 +303,14 @@ class _TranscribeStepMixin:
             return provider_text
 
         #  capture the active transcriber ONCE, the
-        active = self._app.models.active_transcriber()
+        active = self._capture_serving_engine()
         if active is None:
             # The engine may still be loading: the app is warming up at
             # startup, or this hotkey press kicked off an idle-unload reload.
             # Wait for it instead of discarding the audio, which the pipeline
             # zeroes in its finally block. No-ops when nothing is loading.
             active = self._await_model_ready()
+            self._pin_resolved_engine(active)
         backend_was_loaded = bool(getattr(active, "is_loaded", False))
 
         # Clear any stale abort from a previous cycle before starting
@@ -256,8 +369,7 @@ class _TranscribeStepMixin:
                             _retry_local = None
                             if isinstance(active, CloudEngine):
                                 _retry_local = _lookup_local_whisper(self._app)
-                            _registry = self._app.models.registry
-                            with _registry.busy_context(_registry.active_name):
+                            with self._busy_context_for(active):
                                 text = active.transcribe_with_fallback(
                                     _audio_backup,
                                     audio_stats=self._audio_stats,
@@ -289,8 +401,7 @@ class _TranscribeStepMixin:
                     # When the active backend is a CloudEngine, look
                     local_engine = _lookup_local_whisper(self._app)
                     # Route through the registry's busy-flag wrapper so
-                    registry = self._app.models.registry
-                    with registry.busy_context(registry.active_name):
+                    with self._busy_context_for(active):
                         text = active.transcribe_with_fallback(
                             self._audio,
                             audio_stats=self._audio_stats,
@@ -310,8 +421,7 @@ class _TranscribeStepMixin:
                     from voice_typer.server.worker_backed_asr import WorkerTranscriptionError
 
                     # Route through the registry's busy-flag wrapper so
-                    registry = self._app.models.registry
-                    with registry.busy_context(registry.active_name):
+                    with self._busy_context_for(active):
                         try:
                             _rate = int(
                                 getattr(self._app.config, "sample_rate", WHISPER_SAMPLE_RATE) or WHISPER_SAMPLE_RATE
@@ -351,8 +461,7 @@ class _TranscribeStepMixin:
                         if accepts_kwarg(active.transcribe_with_fallback, "language"):
                             _lang_kwargs = {"language": self._decode_language()}
                     # Route through the registry's busy-flag wrapper so
-                    registry = self._app.models.registry
-                    with registry.busy_context(registry.active_name):
+                    with self._busy_context_for(active):
                         text = active.transcribe_with_fallback(
                             self._audio,
                             audio_stats=self._audio_stats,

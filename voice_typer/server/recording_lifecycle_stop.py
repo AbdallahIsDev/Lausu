@@ -43,6 +43,7 @@ class RecordingLifecycleStopMixin:
             controller,
             cycle_id: str,
             target_snapshot: StopTimeTargetSnapshot | None = None,
+            engine_snapshot=None,
         ) -> None: ...
 
     def _stop_impl(self, controller) -> None:
@@ -109,6 +110,7 @@ class RecordingLifecycleStopMixin:
         # Engine cold at stop → "loading" pill (the transcribe hold
         # flips it to transcribing on ready); the probe must never
         # break stop, defaulting to today's "transcribing".
+        _active = None
         try:
             _models = getattr(app, "models", None)
             _active = _models.active_transcriber() if _models is not None else None
@@ -118,16 +120,30 @@ class RecordingLifecycleStopMixin:
             _engine_ready = True
         app._waveform_bubble.set_state("transcribing" if _engine_ready else "loading")
 
+        # Pin the serving engine at stop press, before recorder.stop()
+        # teardown opens a window for a deferred config flip. The start
+        # worker's snapshot wins when present; the probe above is the
+        # fallback for cycles stopped before that snapshot was taken.
+        engine_snapshot = getattr(controller, "_cycle_engine_snapshot", None)
+        if engine_snapshot is None and _active is not None:
+            try:
+                from voice_typer.server.dictation_pipeline.transcribe_step import capture_engine_snapshot
+
+                engine_snapshot = capture_engine_snapshot(app, _active)
+            except Exception:
+                log.debug("[DICTATION] stop-time engine snapshot failed", exc_info=True)
+                engine_snapshot = None
+
         _captured_cycle_id = app._cycle_id
 
         # Spawn a daemon worker thread that performs ``recorder.stop()``
 
         # Write ``controller._transcription_thread`` under
-        worker_kwargs = (
-            {"target_snapshot": target_snapshot}
-            if accepts_kwarg(self._stop_and_transcribe_worker_entry, "target_snapshot")
-            else {}
-        )
+        worker_kwargs: dict = {}
+        if accepts_kwarg(self._stop_and_transcribe_worker_entry, "target_snapshot"):
+            worker_kwargs["target_snapshot"] = target_snapshot
+        if engine_snapshot is not None and accepts_kwarg(self._stop_and_transcribe_worker_entry, "engine_snapshot"):
+            worker_kwargs["engine_snapshot"] = engine_snapshot
         with controller._watchdog_lock:
             controller._transcription_thread = threading.Thread(
                 target=self._stop_and_transcribe_worker_entry,
@@ -247,6 +263,7 @@ class RecordingLifecycleStopMixin:
                 )
 
         # Always run these, even if discard failed.
+        controller._cycle_engine_snapshot = None
         try:
             controller._cancel_streaming_session()
         except Exception:

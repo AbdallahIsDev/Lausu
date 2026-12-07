@@ -43,11 +43,17 @@ class _StorageStepMixin:
             try:
                 started_at = getattr(self, "_processing_started_at", None)
                 processing_seconds = time.perf_counter() - float(started_at) if started_at is not None else None
+                # Label from the engine pinned at stop time when this cycle
+                # captured one; live config still names the NEXT cycle's
+                # model after a deferred switch.
+                _has_capture = getattr(self, "_captured_engine", None) is not None
+                _captured_model = getattr(self, "_captured_model", None) if _has_capture else None
+                _captured_device = getattr(self, "_captured_device", None) if _has_capture else None
                 row_id = self._app.history_db.add_transcription(
                     text,
                     duration=self._duration,
-                    model=self._app.config.model_size,
-                    device=self._app.config.device,
+                    model=_captured_model if _captured_model is not None else self._app.config.model_size,
+                    device=_captured_device if _captured_device is not None else self._app.config.device,
                     kind="dictation",
                     # recording_duration_seconds is NOT duplicated: the
                     # existing ``duration`` column already holds it.

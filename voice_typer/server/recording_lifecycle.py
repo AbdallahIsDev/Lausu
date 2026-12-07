@@ -227,11 +227,13 @@ class RecordingLifecycle(
         # Cancel any stale pending timers from previous sessions
         app._cancel_pending_timers()
 
+        # A snapshot from an earlier cycle must never pin this one.
+        controller._cycle_engine_snapshot = None
+
         # If a model change was deferred during the previous recording,
-        try:
-            app.models.apply_pending_model_change()
-        except Exception:
-            log.exception("[DICTATION] Failed to apply pending model change; continuing")
+        # kick its apply on a worker: blocking the hotkey thread here on
+        # unload/load delayed recorder.start() (and the first words).
+        self._kick_pending_model_change(app)
 
         # The model load is deferred until AFTER recorder.start() and runs on a
         # daemon worker, so the mic captures speech during the 5-30s reload
@@ -273,6 +275,22 @@ class RecordingLifecycle(
                 discard_log_label="start-failure teardown",
             )
             self._publish_start_failure_notification(app, e)
+
+    def _kick_pending_model_change(self, app) -> None:
+        """Start a deferred model apply off the calling thread (never blocks)."""
+        models = getattr(app, "models", None)
+        if models is None:
+            return
+        try:
+            kick = getattr(models, "apply_pending_model_change_async", None)
+            if callable(kick):
+                kick()
+                return
+            apply_pending = getattr(models, "apply_pending_model_change", None)
+            if callable(apply_pending):
+                threading.Thread(target=apply_pending, name="PendingModelChange", daemon=True).start()
+        except Exception:
+            log.exception("[DICTATION] Failed to kick pending model change; continuing")
 
     def _publish_instant_start_feedback(self, controller, app) -> None:
         """Show tray + bubble recording state before recorder.start()."""
@@ -406,6 +424,16 @@ class RecordingLifecycle(
                     )
                     return
 
+            # Pin the engine this cycle will decode with, now that the
+            # load settled: a mid-recording config flip (deferred switch)
+            # must not re-resolve to registry fallback luck at stop time.
+            try:
+                from voice_typer.server.dictation_pipeline.transcribe_step import capture_engine_snapshot
+
+                controller._cycle_engine_snapshot = capture_engine_snapshot(app, active)
+            except Exception:
+                log.debug("[DICTATION] cycle engine snapshot failed", exc_info=True)
+
             # Streaming session requires an active transcriber, so it
             controller._start_streaming_session_if_enabled()
         except Exception as e:
@@ -431,6 +459,7 @@ class RecordingLifecycle(
         controller,
         cycle_id: str,
         target_snapshot: StopTimeTargetSnapshot | None = None,
+        engine_snapshot=None,
     ) -> None:
         """Daemon worker-thread entry point, extracted from the former"""
         app = controller._app
@@ -458,10 +487,12 @@ class RecordingLifecycle(
             app._schedule_timer(3.0, lambda: app.tray.set_state(AppState.IDLE))
             return
 
+        run_kwargs = {}
         if accepts_kwarg(self._run_stop_and_transcribe, "target_snapshot"):
-            self._run_stop_and_transcribe(controller, audio, cycle_id, target_snapshot=target_snapshot)
-        else:
-            self._run_stop_and_transcribe(controller, audio, cycle_id)
+            run_kwargs["target_snapshot"] = target_snapshot
+        if accepts_kwarg(self._run_stop_and_transcribe, "engine_snapshot"):
+            run_kwargs["engine_snapshot"] = engine_snapshot
+        self._run_stop_and_transcribe(controller, audio, cycle_id, **run_kwargs)
 
     def _run_stop_and_transcribe(
         self,
@@ -469,6 +500,7 @@ class RecordingLifecycle(
         audio,
         cycle_id: str,
         target_snapshot: StopTimeTargetSnapshot | None = None,
+        engine_snapshot=None,
     ) -> None:
         """Transcription pipeline body, extracted from the former nested
         closure ``stop_and_transcribe_worker``.
@@ -605,6 +637,10 @@ class RecordingLifecycle(
         controller._current_audio = None
 
         pipeline = DictationPipeline(app)
+        if engine_snapshot is not None:
+            with contextlib.suppress(Exception):
+                pipeline._apply_engine_snapshot(engine_snapshot)
+                pipeline._pinned_at_stop = True
         # ``run()`` (sole caller always passed ``None``; RACE-013: no
         if accepts_kwarg(pipeline.run, "target_snapshot"):
             pipeline.run(
@@ -623,6 +659,11 @@ class RecordingLifecycle(
             )
         # Now that the transcription pipeline has fully returned (the
         controller._discard_cancelled_cycle_id(cycle_id)
+        if engine_snapshot is not None and getattr(controller, "_cycle_engine_snapshot", None) is engine_snapshot:
+            controller._cycle_engine_snapshot = None
+        # Cycle end is the idle moment a deferred switch was waiting
+        # for: kick its apply now so the next start never blocks on it.
+        self._kick_pending_model_change(app)
 
     def cancel(self, controller) -> None:
         """Feature: ESC to cancel -- cancel current recording/transcription."""

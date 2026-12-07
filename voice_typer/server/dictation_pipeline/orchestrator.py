@@ -47,6 +47,8 @@ class _OrchestratorMixin:
     # Step methods owned by ``_TranscribeStepMixin`` and reached via
     _check_resources_throttled: Callable[[], None]
     _hide_or_idle_bubble: Callable[..., None]
+    _reset_captured_engine: Callable[[], None]
+    _capture_serving_engine: Callable[[], Any | None]
 
     def __init__(self, app: Any):
         self._app = app
@@ -68,6 +70,12 @@ class _OrchestratorMixin:
         # Hallucination-rejection reason for the current cycle; ``None``
         # means the empty result was genuine silence, not a discarded phrase.
         self._rejection_reason: str | None = None
+        self._captured_engine: Any | None = None
+        self._captured_backend_name: str | None = None
+        self._captured_model: str | None = None
+        self._captured_device: str | None = None
+        self._engine_captured: bool = False
+        self._pinned_at_stop: bool = False
         #  (defense-in-depth observability): tracks whether
         self._templates_applied: bool = False
         # the 11-stage dictation pipeline. Each stage is a thin
@@ -85,7 +93,7 @@ class _OrchestratorMixin:
         except Exception:
             log.debug("[PIPELINE] request_abort: worker abort_all_outstanding raised (non-fatal)", exc_info=True)
         try:
-            active = self._app.models.active_transcriber()
+            active = getattr(self, "_captured_engine", None) or self._app.models.active_transcriber()
         except Exception:
             log.debug("[PIPELINE] request_abort: could not read active transcriber", exc_info=True)
             return
@@ -139,6 +147,16 @@ class _OrchestratorMixin:
         # Same for the rejection reason: a stale value would make the NEXT
         # cycle's genuine silence report "ignored likely nonsense".
         self._rejection_reason = None
+        # Pin the serving engine for this cycle before any decode resolves
+        # one. A stop-time snapshot (applied by the stop worker) wins; a
+        # resolve failure leaves the cycle uncaptured so _transcribe
+        # surfaces it exactly as before.
+        if getattr(self, "_pinned_at_stop", False):
+            self._pinned_at_stop = False
+        else:
+            self._reset_captured_engine()
+            with contextlib.suppress(Exception):
+                self._capture_serving_engine()
         _t0 = time.perf_counter()
         # Hand the pipeline start clock to the store stage so the History row
         # can carry end-to-end processing time without threading a new arg
