@@ -1,7 +1,7 @@
 # CI Errors
 
-> Generated: 2026-12-07T17:29:15Z
-> Data branch commit: `e0009ee`
+> Generated: 2026-12-07T17:32:21Z
+> Data branch commit: `6be98d0`
 
 ## Currently failing
 
@@ -552,14 +552,14 @@
 - Run: [47684660708](https://github.com/AbdallahIsDev/Lausu/actions/runs/47684660708) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `374b559` — home: grouped-joined flush 5/10 fills, single parent border
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 30. CI error collector — failure
@@ -847,81 +847,6 @@
 (no job log available)
 ```
 
-### 49. CI error collector — failure
-
-- Run: [47566323571](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566323571) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `6f423df` — logging: colour the remaining uncoloured log tags
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 50. CI error collector — failure
-
-- Run: [47566211742](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566211742) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `6f423df` — logging: colour the remaining uncoloured log tags
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 51. Build installer — failure
-
-- Run: [47566177170](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566177170) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6f423df` — logging: colour the remaining uncoloured log tags
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 52. CI error collector — failure
-
-- Run: [47566065960](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566065960) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `d1071c2` — logging: give [MEMORY] lines a custom magenta colour
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 53. CI error collector — failure
-
-- Run: [47565999024](https://github.com/AbdallahIsDev/Lausu/actions/runs/47565999024) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `d1071c2` — logging: give [MEMORY] lines a custom magenta colour
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
 ## Resolved recently
 
 ### 1. CI error collector — failure
@@ -1077,38 +1002,6 @@
 - Step: 
 - Category: other
 - Fixed by: [47675121890](https://github.com/AbdallahIsDev/Lausu/actions/runs/47675121890) (success)
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 11. CI error collector — failure
-
-- Run: [47566323571](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566323571) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `6f423df` — logging: colour the remaining uncoloured log tags
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-- Fixed by: [47566454727](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566454727) (success)
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 12. CI error collector — failure
-
-- Run: [47566065960](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566065960) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `d1071c2` — logging: give [MEMORY] lines a custom magenta colour
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-- Fixed by: [47566201938](https://github.com/AbdallahIsDev/Lausu/actions/runs/47566201938) (success)
 
 - Error excerpt:
 
