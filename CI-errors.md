@@ -1,18 +1,18 @@
 # CI Errors
 
-> Generated: 2026-12-07T20:24:13Z
+> Generated: 2026-12-07T20:45:32Z
 > Data branch commit: `c61648f`
 
 ## Currently failing
 
 ### 1. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
-- Step: Run tests with coverage
-- Category: pytest
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
 
 - Error excerpt:
 
@@ -22,12 +22,12 @@
 
 ### 2. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: Pre-commit hygiene · Leg: ubuntu-22.04
-- Step: Run pre-commit hygiene hooks
-- Category: pre-commit hygiene
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.11) · Leg: macos-15, 3.11
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
 
 - Error excerpt:
 
@@ -37,12 +37,12 @@
 
 ### 3. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
-- Step: Run rustsec/audit-check@v2
-- Category: cargo test/clippy/audit
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.11, 0) · Leg: windows-2022, 3.11, 0
+- Step: Run windows shard tests
+- Category: other
 
 - Error excerpt:
 
@@ -52,10 +52,10 @@
 
 ### 4. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.12, 2) · Leg: windows-2022, 3.12, 2
 - Step: Run windows shard tests
 - Category: other
 
@@ -67,12 +67,12 @@
 
 ### 5. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (windows-2022, 3.13, 1) · Leg: windows-2022, 3.13, 1
-- Step: Run windows shard tests
-- Category: other
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
 
 - Error excerpt:
 
@@ -82,12 +82,12 @@
 
 ### 6. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
-- Step: Run tests with coverage
-- Category: pytest
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
+- Step: Run rustsec/audit-check@v2
+- Category: cargo test/clippy/audit
 
 - Error excerpt:
 
@@ -97,10 +97,10 @@
 
 ### 7. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (windows-2022, 3.11, 1) · Leg: windows-2022, 3.11, 1
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
 - Step: Run windows shard tests
 - Category: other
 
@@ -112,10 +112,10 @@
 
 ### 8. Build installer — failure
 
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
 - Step: Run tests with coverage
 - Category: pytest
 
@@ -142,7 +142,127 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. CI error collector — failure
+### 2. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 3. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.11) · Leg: macos-15, 3.11
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 4. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.11, 0) · Leg: windows-2022, 3.11, 0
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 5. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.12, 2) · Leg: windows-2022, 3.12, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 6. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 7. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
+- Step: Run rustsec/audit-check@v2
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 8. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 9. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 10. CI error collector — failure
 
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -157,7 +277,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. CI error collector — failure
+### 11. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -172,7 +292,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. CI error collector — failure
+### 12. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -187,7 +307,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 5. Build installer — failure
+### 13. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -202,7 +322,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 14. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -217,7 +337,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
+### 15. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -232,7 +352,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 8. Build installer — failure
+### 16. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -247,7 +367,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 9. Build installer — failure
+### 17. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -262,7 +382,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 10. Build installer — failure
+### 18. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -277,7 +397,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 11. Build installer — failure
+### 19. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -292,7 +412,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 12. Build installer — failure
+### 20. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -307,7 +427,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 13. Build installer — failure
+### 21. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -322,7 +442,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 14. Build installer — failure
+### 22. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -337,7 +457,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 15. Build installer — failure
+### 23. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -352,7 +472,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 16. Build installer — failure
+### 24. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -367,7 +487,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 17. Build installer — failure
+### 25. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -382,7 +502,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 18. Build installer — failure
+### 26. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -397,7 +517,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 19. Build installer — failure
+### 27. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -412,7 +532,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 20. Build installer — failure
+### 28. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -427,124 +547,19 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 21. Build installer — failure
+### 29. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
 - Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 22. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 23. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (ubuntu-22.04, 3.11) · Leg: ubuntu-22.04, 3.11
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 24. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: Pre-commit hygiene · Leg: ubuntu-22.04
-- Step: Run pre-commit hygiene hooks
-- Category: pre-commit hygiene
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 25. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
-- Step: Run rustsec/audit-check@v2
-- Category: cargo test/clippy/audit
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 26. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (windows-2022, 3.13, 2) · Leg: windows-2022, 3.13, 2
-- Step: Run windows shard tests
+- Job: (job details unavailable) · Leg: n/a
+- Step: 
 - Category: other
 
 - Error excerpt:
 
 ```text
-(job log unavailable: HTTP 403)
-```
-
-### 27. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
-- Step: Run windows shard tests
-- Category: other
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 28. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
-- Step: (job-level failure)
-- Category: infrastructure/cancelled/timeout
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
+(no job log available)
 ```
 
 ## Resolved recently
