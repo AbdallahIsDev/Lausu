@@ -1,75 +1,15 @@
 # CI Errors
 
-> Generated: 2026-12-07T18:35:53Z
+> Generated: 2026-12-07T19:02:14Z
 > Data branch commit: `d808f12`
 
 ## Currently failing
 
 ### 1. Build installer — failure
 
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 2. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 3. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (ubuntu-22.04, 3.11) · Leg: ubuntu-22.04, 3.11
-- Step: Ruff (ratchet compare against baseline)
-- Category: ruff
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 4. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: Pre-commit hygiene · Leg: ubuntu-22.04
-- Step: Run pre-commit hygiene hooks
-- Category: pre-commit hygiene
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 5. Build installer — failure
-
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
-- Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
 - Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
 - Step: Run rustsec/audit-check@v2
 - Category: cargo test/clippy/audit
@@ -80,14 +20,74 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 2. Build installer — failure
 
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (windows-2022, 3.13, 2) · Leg: windows-2022, 3.13, 2
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (windows-2022, 3.11, 1) · Leg: windows-2022, 3.11, 1
 - Step: Run windows shard tests
 - Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 3. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 4. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 5. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: Pre-commit hygiene · Leg: ubuntu-22.04
+- Step: Run pre-commit hygiene hooks
+- Category: pre-commit hygiene
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 6. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: Run tests with coverage
+- Category: pytest
 
 - Error excerpt:
 
@@ -97,12 +97,12 @@
 
 ### 7. Build installer — failure
 
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
-- Step: Run windows shard tests
-- Category: other
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
+- Step: Run tests with coverage
+- Category: pytest
 
 - Error excerpt:
 
@@ -112,12 +112,12 @@
 
 ### 8. Build installer — failure
 
-- Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
-- Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
-- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
-- Step: (job-level failure)
-- Category: infrastructure/cancelled/timeout
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (windows-2022, 3.11, 0) · Leg: windows-2022, 3.11, 0
+- Step: Run windows shard tests
+- Category: other
 
 - Error excerpt:
 
@@ -129,6 +129,126 @@
 
 ### 1. Build installer — failure
 
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
+- Step: Run rustsec/audit-check@v2
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (windows-2022, 3.11, 1) · Leg: windows-2022, 3.11, 1
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 3. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 4. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 5. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: Pre-commit hygiene · Leg: ubuntu-22.04
+- Step: Run pre-commit hygiene hooks
+- Category: pre-commit hygiene
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 6. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 7. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 8. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (windows-2022, 3.11, 0) · Leg: windows-2022, 3.11, 0
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 9. Build installer — failure
+
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
 - Commit: `6be98d0` — Merge pull request #186 from AbdallahIsDev/fix/hotkey-swap-window
@@ -142,7 +262,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. Build installer — failure
+### 10. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -157,7 +277,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. Build installer — failure
+### 11. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -172,7 +292,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. Build installer — failure
+### 12. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -187,7 +307,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 5. Build installer — failure
+### 13. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -202,7 +322,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 14. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -217,7 +337,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
+### 15. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
@@ -232,7 +352,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 8. Build installer — failure
+### 16. Build installer — failure
 
 - Run: [47879654140](https://github.com/AbdallahIsDev/Lausu/actions/runs/47879654140) (attempt 1)
 - Event: push · Branch: main
