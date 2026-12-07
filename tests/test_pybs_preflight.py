@@ -39,6 +39,8 @@ def test_fresh_interpreter_without_deps_fails_loudly(tmp_path: Path):
 
 
 @pytest.mark.skipif(not CHECK_SCRIPT.is_file(), reason="preflight script missing")
+# The script is the Windows freeze preflight: it hardcodes rnnoise.dll.
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows freeze preflight (rnnoise.dll)")
 def test_preflight_passes_when_every_dependency_is_present(tmp_path: Path, monkeypatch):
     """Stubs prove the positive path without installing freeze-only deps."""
     import os

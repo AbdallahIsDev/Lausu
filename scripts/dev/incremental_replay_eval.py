@@ -281,6 +281,9 @@ def run_c(
         runtime_key=f"{getattr(config, 'translation_model', '')}:{getattr(config, 'translation_gpu_enabled', True)}",
         glossary=str(getattr(config, "translation_glossary", "") or ""),
         stability_s=stability_s,
+        # Dev replay speculates on every stable sentence; the production
+        # 512-token floor would silently swallow short replay texts whole.
+        min_chunk_tokens=1,
         path="plugin",
     )
     words_per_snapshot = max(1, round(wpm / 60 * snapshot_s))
@@ -299,12 +302,12 @@ def run_c(
     for extra in range(1, hold + 1):
         engine.observe(original, now=(len(words) / words_per_snapshot + extra) * snapshot_s)
 
+    # Injected-time sightings dispatch at the very end, so the worker gets
+    # no wall time during the replay: await completion before finalize,
+    # which drops not-yet-finished jobs instead of reusing them.
     if engine._jobs:
-        deadline = time.monotonic() + 0.2
-        while (
-            any(not job.started and not job.done.is_set() for job in engine._jobs.values())
-            and time.monotonic() < deadline
-        ):
+        deadline = time.monotonic() + 30.0
+        while any(not job.done.is_set() for job in engine._jobs.values()) and time.monotonic() < deadline:
             time.sleep(0.005)
     stop_at = time.monotonic()
     started = time.perf_counter()

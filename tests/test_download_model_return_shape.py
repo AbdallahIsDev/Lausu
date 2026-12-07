@@ -74,7 +74,8 @@ def test_generic_exception_return_includes_model_field(monkeypatch) -> None:
     monkeypatch.setattr(gguf_download, "download_gguf_model", _boom)
     result = service.download_model("tiny")
     assert result["success"] is False
-    assert "synthetic registry failure" in result["error"]
+    # C-UXERR: the exception text stays in the logs, never in the reply.
+    assert result["error"] == "Download failed. Check the logs for details."
     assert result["model"] == "tiny", "generic-exception return must include `model`."
 
 

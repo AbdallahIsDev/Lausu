@@ -103,10 +103,15 @@ class TestConfigRoundTrip:
         app, server = ws_backend
         config_dir = Path(app.config.config_dir)
 
+        # The default is already "dark", so move off it first: the dark
+        # write below must be a real change to persist and push.
+        assert _dispatch(server, "set_config", {"theme_mode": "light"})["type"] == "ack"
+        bus_events.clear()
+
         before = {}
         server._handle_get_config(None, before)
         assert before["type"] == "config"
-        assert before["data"]["theme_mode"] != "dark"
+        assert before["data"]["theme_mode"] == "light"
 
         resp = _dispatch(server, "set_config", {"theme_mode": "dark", "show_notifications": True})
         assert resp["type"] == "ack"
@@ -221,6 +226,23 @@ class TestWsTransportRoundTrip:
                     # ready is the FIRST post-auth frame (C-WS-1).
                     ready = json.loads(await asyncio.wait_for(client.recv(), timeout=5.0))
                     assert ready["type"] == "ready"
+
+                    # Default is already "dark": a no-op write neither
+                    # persists nor pushes, so switch to light first.
+                    await client.send(
+                        json.dumps(
+                            {
+                                "type": "set_config",
+                                "data": {"theme_mode": "light"},
+                                "id": 200,
+                            }
+                        )
+                    )
+                    resp200 = await self._recv_until_id(client, 200, stash)
+                    assert resp200["type"] == "ack"
+                    assert resp200["id"] == 200
+                    push200 = await self._recv_type(client, "config_changed", stash)
+                    assert push200["data"]["theme_mode"] == "light"
 
                     await client.send(
                         json.dumps(

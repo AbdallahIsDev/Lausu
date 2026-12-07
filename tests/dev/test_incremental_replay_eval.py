@@ -98,8 +98,11 @@ def test_run_c_default_chunk_uses_the_engine_contract(monkeypatch) -> None:
         # No runtime in pytest's redirected config dir. The HTTP/process
         # boundary is _complete, which is faked below; translate_chunk and the
         # group/plausibility path stay real.
+        import threading
+
         service = object.__new__(svc.TranslationService)
         service.glossary = ""
+        service._metrics_lock = threading.Lock()
         return service
 
     monkeypatch.setattr(svc.TranslationService, "_complete", fake_complete)
