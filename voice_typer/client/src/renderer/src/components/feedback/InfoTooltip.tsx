@@ -56,10 +56,13 @@ export function InfoTooltip({
 			: t("a11y.moreInfo");
 	}, [contextLabel, locale]);
 	// Controlled open merged from hover+focus intent: Radix closes on
-	// trigger pointerdown/click, so its close requests are vetoed while
-	// either intent holds; its delayed open requests are still accepted.
+	// trigger pointerdown/click, so closes are vetoed while either holds —
+	// except pointer-driven focus, which mouse-out must override.
 	const pointerOverRef = useRef(false);
-	const focusedRef = useRef(false);
+	const keyboardFocusedRef = useRef(false);
+	// A pointer press marks the following focus as pointer-driven, so
+	// pointerleave can close over it; Tab focus has no preceding press.
+	const pointerDownRef = useRef(false);
 	const dismissedRef = useRef(false);
 	const [open, setOpen] = useState(false);
 	const handleOpenChange = (next: boolean) => {
@@ -67,7 +70,7 @@ export function InfoTooltip({
 			if (!dismissedRef.current) setOpen(true);
 		} else if (
 			dismissedRef.current ||
-			(!pointerOverRef.current && !focusedRef.current)
+			(!pointerOverRef.current && !keyboardFocusedRef.current)
 		) {
 			setOpen(false);
 		}
@@ -79,17 +82,25 @@ export function InfoTooltip({
 		onPointerMove: () => {
 			pointerOverRef.current = true;
 		},
+		onPointerDown: () => {
+			pointerDownRef.current = true;
+		},
+		onPointerUp: () => {
+			pointerDownRef.current = false;
+		},
 		onPointerLeave: () => {
 			pointerOverRef.current = false;
 			dismissedRef.current = false;
-			if (!focusedRef.current) setOpen(false);
+			if (!keyboardFocusedRef.current) setOpen(false);
 		},
 		onFocus: () => {
-			focusedRef.current = true;
+			keyboardFocusedRef.current = !pointerDownRef.current;
+			pointerDownRef.current = false;
 			dismissedRef.current = false;
 		},
 		onBlur: () => {
-			focusedRef.current = false;
+			keyboardFocusedRef.current = false;
+			pointerDownRef.current = false;
 			dismissedRef.current = false;
 			if (!pointerOverRef.current) setOpen(false);
 		},
