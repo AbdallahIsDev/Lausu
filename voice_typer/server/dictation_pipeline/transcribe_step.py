@@ -185,6 +185,16 @@ class _TranscribeStepMixin:
                 abort_watcher = _abort_watcher_cls(self._app, self._cycle_id, active)
                 abort_watcher.start()
 
+        # Per-take decode VAD flag pinned at stop; forward only where the
+        # callee accepts it (cloud/worker hops ignore unknown kwargs).
+        _vad_kwargs: dict[str, Any] = {}
+        _vad_snapshot = getattr(getattr(self._app, "recorder", None), "_session_vad_filter_enabled", None)
+        if isinstance(_vad_snapshot, bool) and active is not None:
+            from voice_typer.server.clipboard_target_safety.target_snapshot import accepts_kwarg
+
+            if accepts_kwarg(active.transcribe_with_fallback, "vad_filter_enabled"):
+                _vad_kwargs = {"vad_filter_enabled": _vad_snapshot}
+
         # WHY: the worker device description is produced in the batch branch but consumed below.
         _worker_device_info: str | None = None
         try:
@@ -225,6 +235,7 @@ class _TranscribeStepMixin:
                                     _audio_backup,
                                     audio_stats=self._audio_stats,
                                     local_engine=_retry_local,
+                                    **_vad_kwargs,
                                 )
                             self._quality_summary = getattr(active, "last_quality_summary", None)
                         except Exception:
@@ -257,6 +268,7 @@ class _TranscribeStepMixin:
                             self._audio,
                             audio_stats=self._audio_stats,
                             local_engine=local_engine,
+                            **_vad_kwargs,
                         )
                         # Capture the engine's compact quality summary (mean /
                         self._quality_summary = getattr(active, "last_quality_summary", None)
@@ -284,6 +296,7 @@ class _TranscribeStepMixin:
                                 local_engine=None,
                                 sample_rate=_rate,
                                 language=_lang,
+                                **_vad_kwargs,
                             )
                             _worker_device_info = active.device_info
                             self._quality_summary = getattr(active, "last_quality_summary", None)
@@ -304,6 +317,7 @@ class _TranscribeStepMixin:
                             self._audio,
                             audio_stats=self._audio_stats,
                             local_engine=None,
+                            **_vad_kwargs,
                         )
                         # Capture the engine's compact quality summary (mean /
                         self._quality_summary = getattr(active, "last_quality_summary", None)

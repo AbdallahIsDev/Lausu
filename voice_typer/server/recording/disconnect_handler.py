@@ -305,10 +305,34 @@ class DisconnectHandler:
             )
             # close-on-raise guard: from the successful
             try:
-                # flush stale-rate ring-buffer contents BEFORE starting the
-                # new stream (popleft drain, never iterate: a straggling
-                # callback from the torn-down stream may still append).
-                _secure_clear_deque(recorder._ring_buffer)
+                # Same-rate restart keeps the captured audio: the ring
+                # and the main buffer hold single-rate chunks, so they
+                # remain valid for the new stream. A rate change cannot
+                # keep them (one buffer, one rate) — discard + notify.
+                _prev_sr_early = getattr(recorder, "_effective_sr", None)
+                _buffer_sr_early = getattr(getattr(recorder, "_audio_pipeline", None), "_buffer_sr", None)
+                try:
+                    _preserve_pre_restart = (
+                        _prev_sr_early is not None
+                        and int(_prev_sr_early) == int(candidate_sr)
+                        and (_buffer_sr_early is None or int(_buffer_sr_early) == int(candidate_sr))
+                    )
+                except (TypeError, ValueError):
+                    _preserve_pre_restart = False
+                try:
+                    _pre_restart_ring_chunks = len(recorder._ring_buffer)
+                except Exception:
+                    _pre_restart_ring_chunks = 0
+                if _preserve_pre_restart:
+                    log.info(
+                        "[RECORDING] Restart keeps %d queued chunks from before the switch (same sample rate)",
+                        _pre_restart_ring_chunks,
+                    )
+                else:
+                    # flush stale-rate ring-buffer contents BEFORE starting the
+                    # new stream (popleft drain, never iterate: a straggling
+                    # callback from the torn-down stream may still append).
+                    _secure_clear_deque(recorder._ring_buffer)
                 stream.start()
                 # re-check the stop_generation under the stream-lifecycle
                 if _captured_generation != recorder._stop_generation:
@@ -339,6 +363,8 @@ class DisconnectHandler:
                 recorder._audio_pipeline._buffer_sr = None
                 # The three disconnect-state writes MUST be inside the
                 recorder._actual_channels = channels
+                recorder._effective_device = _restart_device
+                recorder._capturing_device_set = True
                 recorder._devices._device_disconnected = False
                 # reset the retry counter on successful restart so a
                 recorder._devices._device_disconnect_retries = 0
@@ -350,11 +376,26 @@ class DisconnectHandler:
                     DEFAULT_MAX_BUFFER_CHUNKS,
                 )
 
-                _old_buffer = recorder._audio_pipeline._buffer
-                recorder._audio_pipeline._buffer = collections.deque(
-                    maxlen=getattr(_old_buffer, "maxlen", DEFAULT_MAX_BUFFER_CHUNKS) or DEFAULT_MAX_BUFFER_CHUNKS
-                )
-                _recording_pkg._secure_clear_array_background(_old_buffer)
+                _lost_buffer_chunks = 0
+                if _preserve_pre_restart:
+                    try:
+                        _kept_chunks = len(recorder._audio_pipeline._buffer)
+                    except Exception:
+                        _kept_chunks = 0
+                    log.info(
+                        "[RECORDING] Restart kept %d buffered chunks from before the switch (same sample rate)",
+                        _kept_chunks,
+                    )
+                else:
+                    _old_buffer = recorder._audio_pipeline._buffer
+                    try:
+                        _lost_buffer_chunks = len(_old_buffer)
+                    except Exception:
+                        _lost_buffer_chunks = 0
+                    recorder._audio_pipeline._buffer = collections.deque(
+                        maxlen=getattr(_old_buffer, "maxlen", DEFAULT_MAX_BUFFER_CHUNKS) or DEFAULT_MAX_BUFFER_CHUNKS
+                    )
+                    _recording_pkg._secure_clear_array_background(_old_buffer)
                 # ``_secure_clear_caches`` resets the resample-path
                 recorder._cached_no_resample_segments = []
                 recorder._cached_no_resample_concat_dirty = False
@@ -365,6 +406,35 @@ class DisconnectHandler:
                         candidate_sr,
                         coerce_max_recording_time(getattr(recorder, "_cached_max_recording_time", 0)),
                     )
+            if not _preserve_pre_restart and (_lost_buffer_chunks > 0 or _pre_restart_ring_chunks > 0):
+                log.warning(
+                    "[RECORDING] Audio captured before the device switch was lost "
+                    "(%d buffered chunks discarded); recording continues with the new device",
+                    _lost_buffer_chunks,
+                )
+                with contextlib.suppress(Exception):
+                    from voice_typer.server import event_bus as _event_bus, i18n as _i18n
+                    from voice_typer.server.branding import APP_NAME as _APP_NAME
+
+                    _event_bus.publish(
+                        {
+                            "type": "notification",
+                            "data": {
+                                "title": _APP_NAME,
+                                "message": _i18n.t("notify.recording_controller.audio_lost_on_device_switch"),
+                                "duration_ms": 10000,
+                            },
+                        }
+                    )
+            try:
+                retune_audio_processor(
+                    getattr(recorder, "_audio_processor", None),
+                    candidate_sr,
+                    getattr(recorder, "config", None),
+                    context="on hot-plug restart",
+                )
+            except Exception:
+                log.warning("[RECORDING] retune_audio_processor failed on hot-plug restart", exc_info=True)
             log.info(
                 "[RECORDING] Successfully restarted with %s device at %d Hz",
                 "default" if _restart_device is None else f"index {_restart_device}",

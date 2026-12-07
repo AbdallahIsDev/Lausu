@@ -146,6 +146,7 @@ class VadProcessor(_VadCalibrationMixin, _VadEnabledCacheMixin):
                 (preserving the prior deferred-import behavior).
         """
         self._config: Any = config
+        self._vad_check_available_fn: Any = vad_check_available_fn
 
         # State machine counters
         self._state: VadState = VadState.UNKNOWN
@@ -307,6 +308,41 @@ class VadProcessor(_VadCalibrationMixin, _VadEnabledCacheMixin):
 
         return self._state
 
+    def _refresh_from_config(self) -> None:
+        """Re-read silero/grey/auto-calibrate settings from config.
+
+        Called from :meth:`reset` (session start) so settings changed
+        while idle take effect on the next recording. Mid-recording
+        changes are deliberately not picked up.
+        """
+        config = self._config
+        if config is None:
+            return
+        grey_override = getattr(config, "vad_grey_zone_hold_limit", None)
+        self._grey_zone_hold_limit = grey_override if isinstance(grey_override, int) else 30
+        ac_override = getattr(config, "vad_auto_calibrate", False)
+        self._vad_auto_calibrate = isinstance(ac_override, bool) and ac_override
+        new_use = getattr(config, "use_silero_vad", True)
+        if bool(new_use) != bool(self._use_silero_vad):
+            self._use_silero_vad = new_use
+            if not new_use:
+                self._silero_available = False
+            else:
+                check_fn = self._vad_check_available_fn
+                if check_fn is None:
+                    try:
+                        from voice_typer.server.vad import is_available as check_fn
+                    except Exception:
+                        check_fn = None
+                if check_fn is None:
+                    self._silero_available = False
+                else:
+                    try:
+                        self._silero_available = bool(check_fn())
+                    except Exception:
+                        log.debug("[VAD] Silero availability re-check failed, falling back to RMS", exc_info=True)
+                        self._silero_available = False
+
     def reset(self) -> None:
         """Reset VAD state machine + auto-calibration to defaults.
 
@@ -334,6 +370,7 @@ class VadProcessor(_VadCalibrationMixin, _VadEnabledCacheMixin):
         )
         self._calibrated = False
         self._calibration_status = "pending"
+        self._refresh_from_config()
 
         # reset Silero LSTM hidden state at session boundaries.
         try:

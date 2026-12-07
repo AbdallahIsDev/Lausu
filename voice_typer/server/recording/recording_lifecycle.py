@@ -237,6 +237,13 @@ def stop_recording(recorder: Recorder) -> np.ndarray:
     # STREAM-FIX: mark that we're about to call stream.stop()
     recorder._user_stop_pending = True
 
+    # Pin this take's decode VAD flag now: post-stop toggles must not
+    # retroactively change how the captured audio is decoded.
+    _vad_filter_value = getattr(getattr(recorder, "config", None), "vad_filter_enabled", True)
+    recorder._session_vad_filter_enabled = (
+        _vad_filter_value if isinstance(_vad_filter_value, bool) else bool(_vad_filter_value)
+    )
+
     # 17-H-: drain callback + stop + close via _teardown_stream()
     recorder._teardown_stream()
     # STREAM-FIX: clear the user-stop-pending flag now
@@ -353,8 +360,13 @@ def stop_recording(recorder: Recorder) -> np.ndarray:
     total_ms = (time.perf_counter() - stop_started) * 1000
     _guard = _fallback.summary_fields()
     _config = getattr(recorder, "config", None)
-    _preset = str(getattr(_config, "audio_preset", "unknown"))
-    _method = str(getattr(_config, "noise_suppression_method", "unknown"))
+    # Report the chain that actually served this take (snapshotted at
+    # start), not the live config which may have changed mid-take.
+    _preset = str(getattr(recorder, "_session_audio_preset", None) or getattr(_config, "audio_preset", "unknown"))
+    _method = str(
+        getattr(recorder, "_session_noise_suppression_method", None)
+        or getattr(_config, "noise_suppression_method", "unknown")
+    )
     if len(audio) > 0:
         log.info(
             "[RECORDING] Audio stopped: duration=%.1fs, sr=%d, samples=%d | "

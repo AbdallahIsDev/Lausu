@@ -291,6 +291,10 @@ _INITIAL_LABELS: dict[str, str] = {
         "Microphone permission was revoked. Recording stopped. "
         "Re-grant microphone access in your OS privacy settings to resume."
     ),
+    "notify.recording_controller.audio_lost_on_device_switch": (
+        "The microphone changed during recording. Audio recorded before the switch was lost; "
+        "recording continues with the new microphone."
+    ),
     # start_failed keeps user language only: no log paths, no traceback talk.
     "notify.recording_controller.start_failed": ("Could not start recording. Please try again."),
     # start_failed_with_reason: the typed-failure branch of the start

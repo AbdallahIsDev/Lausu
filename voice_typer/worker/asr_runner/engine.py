@@ -148,16 +148,31 @@ class GgufTranscriptionEngine:
         finally:
             self._lock.release()
 
-    def transcribe(self, audio: np.ndarray, audio_stats: tuple[float, float, float] | None = None) -> str:
+    def transcribe(
+        self,
+        audio: np.ndarray,
+        audio_stats: tuple[float, float, float] | None = None,
+        *,
+        vad_filter_enabled: bool | None = None,
+    ) -> str:
         with self._lock:
-            return _transcribe_unlocked_impl(self, audio, audio_stats)
+            return _transcribe_unlocked_impl(self, audio, audio_stats, vad_filter_enabled=vad_filter_enabled)
 
     def transcribe_with_fallback(self, audio: np.ndarray, *args: Any, **kwargs: Any) -> str:
-        return self.transcribe(audio)
+        return self.transcribe(audio, vad_filter_enabled=kwargs.get("vad_filter_enabled"))
 
-    def transcribe_words(self, audio: np.ndarray, offset_seconds: float = 0.0) -> list[Any]:
+    def transcribe_words(
+        self,
+        audio: np.ndarray,
+        offset_seconds: float = 0.0,
+        *,
+        vad_filter_enabled: bool | None = None,
+    ) -> list[Any]:
         with self._lock:
-            return _transcribe_words_unlocked_impl(self, audio, offset_seconds)
+            result: list[Any] = _transcribe_words_unlocked_impl(
+                self, audio, offset_seconds, vad_filter_enabled=vad_filter_enabled
+            )
+            return result
 
     def reject_low_audio_hallucination(self, **kwargs: Any) -> bool:
         rejected = reject_low_audio_hallucination(self, **kwargs)

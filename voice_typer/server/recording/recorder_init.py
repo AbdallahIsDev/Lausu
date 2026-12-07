@@ -256,6 +256,17 @@ class RecorderInitMixin:
         self._cached_no_resample_concat_dirty: bool = False
         # cache of (rms, peak, silence_pct) from the most
         self._last_audio_stats: tuple[float, float, float] | None = None
+        # Serving chain labels snapshotted at session start (stop log).
+        self._session_audio_preset: str = "unknown"
+        self._session_noise_suppression_method: str = "unknown"
+        # Decode VAD flag snapshotted at stop for the captured take.
+        self._session_vad_filter_enabled: bool = True
+        # Filter-chain rebuild deferred while recording (next start).
+        self._pending_filter_chain_rebuild: bool = False
+        self._pending_filter_chain_signature: Any = None
+        # Device index the live stream is capturing from (None = OS default).
+        self._effective_device: int | None = None
+        self._capturing_device_set: bool = False
 
         # snapshot() resample-path segment list + lazy concat.
         self._cached_resampled_segments: list[np.ndarray] = []

@@ -36,6 +36,26 @@ def _facade():
     return recording_lifecycle
 
 
+def _apply_pending_filter_chain(recorder: Recorder) -> None:
+    """Apply a filter-chain rebuild deferred from the previous take."""
+    if not getattr(recorder, "_pending_filter_chain_rebuild", False):
+        return
+    recorder._pending_filter_chain_rebuild = False
+    recorder._pending_filter_chain_signature = None
+    proc = getattr(recorder, "_audio_processor", None)
+    rebuild = getattr(proc, "rebuild_from_config", None)
+    if not callable(rebuild):
+        return
+    try:
+        rebuild(recorder.config)
+        log.info(
+            "[RECORDING] Applied deferred filter-chain change at recording start: %s",
+            getattr(proc, "filter_names", None) or "none",
+        )
+    except Exception:
+        log.warning("[RECORDING] deferred filter-chain rebuild failed at recording start", exc_info=True)
+
+
 def start_recording(recorder: Recorder) -> None:
     """Body of :meth:`Recorder.start` (after the ``_start_lock`` permission-gate block).
 
@@ -145,6 +165,8 @@ def start_recording(recorder: Recorder) -> None:
         raise RuntimeError("No input device could be opened")
 
     _facade()._remember_session_device(selected_device)
+    recorder._effective_device = selected_device
+    recorder._capturing_device_set = True
 
     recorder._session_state.resize_buffers_for_sample_rate(recorder, effective_sr, max_rec)
 
@@ -250,6 +272,8 @@ def start_recording(recorder: Recorder) -> None:
         else:
             # Warm up synchronously when no background preloader is
             recorder.warm_up_resampler()
+
+    _apply_pending_filter_chain(recorder)
 
     # best-effort retune of the AudioProcessor's filter chain
     try:

@@ -115,12 +115,21 @@ def reject_low_audio_hallucination(
     return rejected
 
 
+def _resolve_vad_filter_enabled(engine: Any, override: bool | None) -> bool:
+    """Explicit per-take override wins; else the engine config value."""
+    if isinstance(override, bool):
+        return override
+    value = getattr(getattr(engine, "config", None), "vad_filter_enabled", True)
+    return value if isinstance(value, bool) else bool(value)
+
+
 def transcribe_unlocked(
     engine: Any,
     audio,
     audio_stats: tuple[float, float, float] | None = None,
     *,
     abort_event: Any = None,
+    vad_filter_enabled: bool | None = None,
 ) -> str:
     """Body of :meth:`TranscriptionEngine._transcribe_unlocked`.
 
@@ -160,7 +169,7 @@ def transcribe_unlocked(
         audio,
         _WHISPER_SAMPLE_RATE,
         (rms, peak, silence_pct),
-        getattr(engine.config, "vad_filter_enabled", True),
+        _resolve_vad_filter_enabled(engine, vad_filter_enabled),
     )
     duration = len(audio) / _WHISPER_SAMPLE_RATE
     log.info(
@@ -337,6 +346,8 @@ def transcribe_words_unlocked(
     engine: Any,
     audio,
     offset_seconds: float,
+    *,
+    vad_filter_enabled: bool | None = None,
 ):
     """Body of :meth:`TranscriptionEngine._transcribe_words_unlocked`.
 
@@ -356,7 +367,7 @@ def transcribe_words_unlocked(
         audio,
         _WHISPER_SAMPLE_RATE,
         None,
-        getattr(engine.config, "vad_filter_enabled", True),
+        _resolve_vad_filter_enabled(engine, vad_filter_enabled),
     )
 
     # Same ``best_of`` reasoning as ``transcribe_unlocked`` above: a no-op

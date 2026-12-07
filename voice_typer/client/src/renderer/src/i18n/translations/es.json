@@ -2110,6 +2110,7 @@
 			"max_duration_auto_stop": "Grabación detenida: se alcanzó la duración máxima de grabación.",
 			"mic_disconnected": "Micrófono desconectado. Grabación detenida. Vuelve a conectar el micrófono para continuar.",
 			"mic_permission_revoked": "Permiso de micrófono revocado. Grabación detenida. Vuelve a conceder el acceso al micrófono en la configuración de privacidad de tu sistema para continuar.",
+			"audio_lost_on_device_switch": "El micrófono cambió durante la grabación. El audio grabado antes del cambio se perdió; la grabación continúa con el nuevo micrófono.",
 			"silence_auto_stop": "Grabación detenida: no se detectó audio durante un período prolongado.",
 			"load_failed": "No se pudo cargar el modelo de voz.\n{error}\n\nLa aplicación seguirá funcionando. Pulse {hotkey} para reintentar la carga.",
 			"start_failed_with_reason": "No se pudo iniciar la grabación.\n{reason}",
