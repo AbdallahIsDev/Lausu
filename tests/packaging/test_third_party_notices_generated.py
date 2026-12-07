@@ -51,7 +51,7 @@ def test_full_npm_production_closure_is_listed() -> None:
     module = _load_generator()
     block = _generated_block()
     npm = module.read_lockfiles()["npm"]
-    assert len(npm) == 138, f"expected 138 shipped npm packages, got {len(npm)}"
+    assert len(npm) == 135, f"expected 135 shipped npm packages, got {len(npm)}"
     for name, _version, license_id in npm:
         assert name in block, f"npm closure package missing from notices: {name}"
         assert license_id in block, f"npm license identifier missing: {license_id}"

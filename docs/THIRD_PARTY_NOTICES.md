@@ -157,7 +157,7 @@ sections outside these markers are preserved verbatim by regeneration.
 - Shipping is established from the Windows bundle config and the extracted
   onefile/installed folders, NEVER from a lockfile alone.
 - `requirements-lock.txt`: 78 pinned distributions (read-only).
-- `package-lock.json`: production closure of 138 packages (licenses: 0BSD × 1, Apache-2.0 × 2, ISC × 14, MIT × 119, MIT and ISC × 1, Unlicense × 1).
+- `package-lock.json`: production closure of 135 packages (licenses: 0BSD × 1, Apache-2.0 × 2, ISC × 14, MIT × 116, MIT and ISC × 1, Unlicense × 1).
 - `Cargo.lock`: 524 package entries across all targets (Windows graph audited as 310 crates).
 - Installed dist-info metadata is a local cross-check only; its count depends on the machine and is deliberately omitted so this artifact is byte-identical on every OS.
 - Build drift is real: shipped python312.dll is 3.12.10 while dev .venv is 3.13.7;
@@ -355,7 +355,6 @@ this closure.
 | @floating-ui/utils | 0.2.11 | MIT |
 | @hugeicons/core-free-icons | 4.2.3 | MIT |
 | @hugeicons/react | 1.1.9 | MIT |
-| @number-flow/react | 0.6.2 | MIT |
 | @radix-ui/number | 1.1.2 | MIT |
 | @radix-ui/primitive | 1.1.5 | MIT |
 | @radix-ui/react-accessible-icon | 1.1.11 | MIT |
@@ -459,7 +458,6 @@ this closure.
 | date-fns | 4.4.0 | MIT |
 | delaunator | 5.1.0 | ISC |
 | detect-node-es | 1.1.0 | MIT |
-| esm-env | 1.2.2 | MIT |
 | framer-motion | 14.0.0 | MIT |
 | fuse.js | 7.5.0 | Apache-2.0 |
 | get-nonce | 1.0.1 | MIT |
@@ -469,7 +467,6 @@ this closure.
 | motion | 14.0.0 | MIT |
 | motion-dom | 14.0.0 | MIT |
 | motion-utils | 14.0.0 | MIT |
-| number-flow | 0.6.2 | MIT |
 | papaparse | 5.7.0 | MIT |
 | radix-ui | 1.6.2 | MIT |
 | react | 19.2.7 | MIT |

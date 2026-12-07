@@ -269,7 +269,7 @@ dependencies = [
     # ADR 0007: RNNoise is now a default dependency (was optional).
     # BSD-licensed, ~2MB, <1ms per frame. Required for the NoiseSuppressor
     # filter in the audio filter chain.
-    # Excluded on macOS ARM64 (no prebuilt wheel: see deepfilternet extra).
+    # Excluded on macOS ARM64 (no prebuilt wheel).
     #
     # `<1.0` upper bound, pyrnnoise is a thin ctypes wrapper over
     # the upstream RNNoise C library; a 1.0 release would signal a
@@ -376,10 +376,6 @@ build = [
     # pip-audit requires; the old <84 cap was a blanket upper bound, not a
     # known incompatibility.
     "setuptools>=77.0.0,<85",
-    # Explicit floor so `pip install .[build]` never resolves an
-    # unbounded `wheel` (which has no upper bound anyway, but a floor
-    # pins the bdist_wheel behavior we depend on for the installer).
-    "wheel>=0.38",
 ]
 # Windows volume ducking, kept as alias for explicit pip install .[windows]
 # include pywin32 so shortcut creation uses the native COM
@@ -411,10 +407,8 @@ macos = []
 linux = ["dbus-python>=1.3,<2; sys_platform == 'linux'"]
 # ADR 0007: Noise filtering. RNNoise is now a default dep (above).
 # noisereduce is removed (post-capture denoise deleted per ADR 0007 §3.8).
-# DeepFilterNet is offered as a premium alternative to RNNoise.
-deepfilternet = [
-    "deepfilternet>=0.5,<1",
-]
+# DeepFilterNet extra removed: nothing imports it (the legacy method
+# string still aliases to gtcrn in config loading).
 # dev tooling for local contributors.
 dev = [
     # TX-41: ruff version-skew fix. Previously `ruff>=0.6,<1`, which let

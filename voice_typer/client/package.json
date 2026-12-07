@@ -113,7 +113,6 @@
 	"dependencies": {
 		"@hugeicons/core-free-icons": "^4.2.3",
 		"@hugeicons/react": "^1.1.9",
-		"@number-flow/react": "^0.6.2",
 		"@visx/event": "^4.0.1-alpha.0",
 		"@visx/group": "^4.0.1-alpha.0",
 		"@visx/heatmap": "^4.0.1-alpha.0",
