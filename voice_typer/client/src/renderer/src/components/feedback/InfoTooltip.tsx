@@ -6,6 +6,8 @@ import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	type MouseEvent as ReactMouseEvent,
 	useMemo,
+	useRef,
+	useState,
 } from "react";
 import {
 	Tooltip,
@@ -53,6 +55,45 @@ export function InfoTooltip({
 			? t("a11y.moreInfoAbout", { label: contextLabel })
 			: t("a11y.moreInfo");
 	}, [contextLabel, locale]);
+	// Controlled open merged from hover+focus intent: Radix closes on
+	// trigger pointerdown/click, so its close requests are vetoed while
+	// either intent holds; its delayed open requests are still accepted.
+	const pointerOverRef = useRef(false);
+	const focusedRef = useRef(false);
+	const dismissedRef = useRef(false);
+	const [open, setOpen] = useState(false);
+	const handleOpenChange = (next: boolean) => {
+		if (next) {
+			if (!dismissedRef.current) setOpen(true);
+		} else if (
+			dismissedRef.current ||
+			(!pointerOverRef.current && !focusedRef.current)
+		) {
+			setOpen(false);
+		}
+	};
+	const intentProps = {
+		onPointerEnter: () => {
+			pointerOverRef.current = true;
+		},
+		onPointerMove: () => {
+			pointerOverRef.current = true;
+		},
+		onPointerLeave: () => {
+			pointerOverRef.current = false;
+			dismissedRef.current = false;
+			if (!focusedRef.current) setOpen(false);
+		},
+		onFocus: () => {
+			focusedRef.current = true;
+			dismissedRef.current = false;
+		},
+		onBlur: () => {
+			focusedRef.current = false;
+			dismissedRef.current = false;
+			if (!pointerOverRef.current) setOpen(false);
+		},
+	};
 	// Default (`triggerAs="button"`): a real <button> so keyboard +
 	// screen-reader users can focus the tooltip trigger via Tab. Radix
 	// Tooltip opens on focus by default, so no custom keydown handler is
@@ -72,6 +113,7 @@ export function InfoTooltip({
 	const triggerProps =
 		triggerAs === "inline"
 			? {
+					...intentProps,
 					tabIndex: 0 as const,
 					onClick: (event: ReactMouseEvent) => event.stopPropagation(),
 					onKeyDown: (event: ReactKeyboardEvent) => {
@@ -80,7 +122,7 @@ export function InfoTooltip({
 						event.stopPropagation();
 					},
 				}
-			: {};
+			: intentProps;
 	// The app's standard icon language is hugeicons, the help glyph is
 	// CircleQuestionMarkIcon (strokeWidth 2, 12px = h-3 w-3, decorative:
 	// aria-hidden; the trigger's aria-label is the accessible name).
@@ -98,7 +140,7 @@ export function InfoTooltip({
 		focusRing,
 	);
 	return (
-		<Tooltip>
+		<Tooltip open={open} onOpenChange={handleOpenChange}>
 			<TooltipTrigger asChild>
 				{triggerAs === "inline" ? (
 					// biome-ignore lint/a11y/useAriaPropsSupportedByRole: the aria-label IS the accessible name, the span deliberately claims no role inside the ancestor button (nested interactive semantics would confuse SRs).
@@ -112,6 +154,7 @@ export function InfoTooltip({
 				) : (
 					<button
 						type="button"
+						{...triggerProps}
 						className={triggerClassName}
 						aria-label={ariaLabel}
 					>
@@ -119,7 +162,15 @@ export function InfoTooltip({
 					</button>
 				)}
 			</TooltipTrigger>
-			<TooltipContent side="top" align="center" className="max-w-64">
+			<TooltipContent
+				side="top"
+				align="center"
+				className="max-w-64"
+				onEscapeKeyDown={() => {
+					// Marks the following Radix close as an Escape dismissal, which handleOpenChange always accepts.
+					dismissedRef.current = true;
+				}}
+			>
 				{text}
 			</TooltipContent>
 		</Tooltip>
