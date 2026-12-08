@@ -18,8 +18,8 @@ export interface DividedCardProps {
 	/** `standard`: the settings-card surface. `inset`: the flush
 	 *  inner surface (solid white in light) used inside the
 	 *  grouped-joined parents on Home/History; it carries a 2px
-	 *  margin frame (`m-0.5 mt-0`, flush under the header) instead
-	 *  of a border, so the parent fill shows around it in both
+	 *  margin frame (`m-0.5 mt-0`, flush under the header) plus a
+	 *  dashed 5% border, so the parent fill shows around it in both
 	 *  modes. `plain`: no
 	 *  border/background/radius (nested lists, onboarding rows). */
 	variant?: DividedCardVariant;
@@ -53,15 +53,15 @@ const VARIANT_CLASSES: Record<DividedCardVariant, string> = {
 	// Dark mode drops the parent border (the fill alone separates the
 	// card from the page); light keeps the 1px outline.
 	standard: "rounded-lg border border-border/8 bg-surface-subtle dark:border-0",
-	// No border: a 2px margin frame lets the grouped-joined parent's
-	// fill show around the inner surface in both modes (a border in
-	// the parent's fill color blended unpredictably where the inner
-	// fill meets the page background). Top margin is 0: the inner
-	// surface sits flush under the parent's header row. Radius is the
-	// parent's `rounded-lg` minus the 2px frame (inline style below so
-	// the `rounded-lg` squircle-gate class stays; both radius regimes
-	// — 10px circular, 26px squircle — shrink by the same 2px).
-	inset: "m-0.5 mt-0 overflow-hidden rounded-lg bg-white dark:bg-border/7",
+	// Dashed 5% border inside a 2px margin frame: the margin lets the
+	// grouped-joined parent's fill show around the inner surface in
+	// both modes. Top margin is 0: the inner surface sits flush under
+	// the parent's header row. Radius is the parent's `rounded-lg`
+	// minus the 2px frame (inline style below so the `rounded-lg`
+	// squircle-gate class stays; both radius regimes — 10px circular,
+	// 26px squircle — shrink by the same 2px).
+	inset:
+		"m-0.5 mt-0 overflow-hidden rounded-lg border border-dashed border-border/5 bg-white dark:bg-border/7",
 	plain: "",
 };
 

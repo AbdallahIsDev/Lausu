@@ -151,7 +151,7 @@ interface ActivityListProps {
 	raisedList?: boolean;
 	/**
 	 * Flush surface: this container carries the rows' old padding
-	 * (`px-4 py-2.5`) with a 2px margin frame (no border), filled at 10%
+	 * (`px-4 py-2.5`) with a 2px margin frame + dashed 5% border, filled at 10%
 	 * (solid white in light, `bg-border/7` in dark) inside a borderless
 	 * 10%-filled parent; rows go flat with
 	 * first/middle/last position padding (container carries the rest).

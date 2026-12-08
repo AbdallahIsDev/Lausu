@@ -68,7 +68,7 @@ interface StatCardsProps {
 
 // One joined surface inside the Home parent card: dividers split the
 // cells, solid white in light / `bg-border/7` in dark, a 2px margin
-// frame (`m-0.5 mt-0` on the inset variant, no border), and `p-3` on this
+// frame plus dashed 5% border (inset variant), and `p-3` on this
 // container (cells keep only their divider-facing horizontal padding)
 // so the dividers stop short of every edge.
 function StatCards({ stats }: StatCardsProps) {
