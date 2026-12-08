@@ -39,6 +39,9 @@ _RECOVERY_MARK = "recovered (partial)"
 _SNAPSHOT_FAST_S = 1.0
 _SNAPSHOT_SLOW_S = 3.0
 _SNAPSHOT_STILL_READS = 3
+# Warn when speech outlives the last draft change by this long: far beyond
+# normal interim lag (slow polls are 3 s), far below a lost-speech episode.
+_DRAFT_STALL_WARN_S = 90.0
 _START_RETRY_KINDS = frozenset({"browser-not-open", "browser-closed", "wrong-platform"})
 # Failures whose cause is invisible when the browser window is hidden: these
 # bypass the user's notify preference through one named mechanism (CRITICAL-NOTICE).
@@ -107,6 +110,11 @@ def _start_context() -> dict[str, str]:
         fields["free_mb"] = f"{psutil.virtual_memory().available / (1024 * 1024):.0f}"
         fields["cpu_percent"] = f"{psutil.cpu_percent(interval=None):.1f}"
     return fields
+
+
+def _format_mmss(seconds: float) -> str:
+    total = max(0, int(seconds))
+    return f"{total // 60:02d}:{total % 60:02d}"
 
 
 def _timed_phase(timings: dict[str, Any], key: str, fn: Any, *args: Any, **kwargs: Any) -> Any:
@@ -602,6 +610,10 @@ class PluginSession:
         self._snapshot_words = 0
         self._snapshot_summary_done = False
         self._last_snapshot_log = 0.0
+        # Draft-stall watchdog state (watch thread owns it while live).
+        self._draft_changed_at = 0.0
+        self._speech_seen_at = 0.0
+        self._stall_warned_cycle: int | None = None
 
     def _host(self, name: str, default: Any) -> Any:
         return getattr(self._entry, name, default) if self._entry is not None else default
@@ -923,6 +935,7 @@ class PluginSession:
             self._snapshot_changes = 0
             self._snapshot_words = 0
             self._snapshot_summary_done = False
+            self._reset_stall_tracking()
             click_attempts = 0
             transient_retry = False
             for click in range(1, _START_CLICK_ATTEMPTS + 1):
@@ -1115,8 +1128,10 @@ class PluginSession:
             now = time.monotonic()
             if words != self._snapshot_words and now - self._last_snapshot_log >= 5.0:
                 # Counts only: never log the dictated text itself.
+                elapsed = now - self._t0 if self._t0 else 0.0
                 self._log.debug(
-                    "[PLUGIN] draft snapshot read (%d words, source=%s)",
+                    "[PLUGIN] draft snapshot read (elapsed=%s, %d words, source=%s)",
+                    _format_mmss(elapsed),
                     words,
                     result.get("source") or "unknown",
                 )
@@ -1151,6 +1166,47 @@ class PluginSession:
             return True
         return False
 
+    def _reset_stall_tracking(self) -> None:
+        self._draft_changed_at = 0.0
+        self._speech_seen_at = 0.0
+        self._stall_warned_cycle = None
+
+    def _speech_active_now(self) -> bool:
+        # The level meter pushes RMS/peak into the bubble; ``is_speaking`` is
+        # its smoothed speech flag. A strict bool read keeps a fake lookalike
+        # bubble from ever counting as speech.
+        bubble = getattr(self._app, "_waveform_bubble", None)
+        speaking = getattr(bubble, "is_speaking", False) if bubble is not None else False
+        return isinstance(speaking, bool) and speaking
+
+    def _maybe_warn_draft_stall(self, now: float) -> None:
+        """Warn once per cycle when speech outlives the frozen draft.
+
+        A quiet pause leaves ``_speech_seen_at`` behind the last draft
+        change, so thinking never warns. Warning only: never stop or paste.
+        """
+        if self._stall_warned_cycle == self._cycle:
+            return
+        if not self._draft_changed_at or self._speech_seen_at < self._draft_changed_at:
+            return
+        silent_for = now - self._draft_changed_at
+        if silent_for < self._host("_DRAFT_STALL_WARN_S", _DRAFT_STALL_WARN_S):
+            return
+        self._stall_warned_cycle = self._cycle
+        elapsed = now - self._t0 if self._t0 else silent_for
+        self._log.info(
+            "[PLUGIN] draft stalled (cycle=#%d, elapsed=%s, silent_for=%s): "
+            "speech level active but draft text unchanged; warning user to restart dictation",
+            self._cycle,
+            _format_mmss(elapsed),
+            _format_mmss(silent_for),
+        )
+        self._critical_notify(
+            "The platform stopped transcribing, but you are still recording, "
+            "so new speech may be lost. Stop now and start a new dictation.",
+            "draft-stalled",
+        )
+
     def _emit_snapshot_summary(self) -> None:
         """Exactly one durable count-only summary per cycle."""
         with self._lock:
@@ -1179,6 +1235,7 @@ class PluginSession:
             self._active = False
             self._recovered_cycle = self._cycle
             captured = time.monotonic() - self._t0 if self._t0 else 0.0
+        self._reset_stall_tracking()
         self._stop_meter()
         self._restore_volume()
         self._session_events(start=False)
@@ -1307,6 +1364,7 @@ class PluginSession:
         target_snapshot: Any = None,
     ) -> None:
         """Deliver a completed stop response (text, history, paste, cleanup)."""
+        self._reset_stall_tracking()
         # A successful final stop wins: the RAM snapshot is discarded here.
         self._live_snapshot = ""
         self._emit_snapshot_summary()
@@ -1402,6 +1460,8 @@ class PluginSession:
         unchanged = 0
         snapshot_s = _SNAPSHOT_FAST_S
         next_snapshot = time.monotonic()
+        self._draft_changed_at = self._t0 or next_snapshot
+        self._speech_seen_at = 0.0
         while True:
             with self._lock:
                 if not self._active or self._stopping:
@@ -1411,15 +1471,20 @@ class PluginSession:
             if state == "recording":
                 idle_reads = 0
                 now = time.monotonic()
+                if self._speech_active_now():
+                    self._speech_seen_at = now
                 if now >= next_snapshot:
                     if self._poll_live_text():
                         unchanged = 0
                         snapshot_s = _SNAPSHOT_FAST_S
+                        self._draft_changed_at = now
+                        self._speech_seen_at = 0.0
                     else:
                         unchanged += 1
                         if unchanged >= _SNAPSHOT_STILL_READS:
                             snapshot_s = _SNAPSHOT_SLOW_S
                     next_snapshot = now + snapshot_s
+                self._maybe_warn_draft_stall(now)
             elif state in ("idle", "no-page", "unknown"):
                 idle_reads += 1
                 if idle_reads >= 2:
@@ -1460,6 +1525,7 @@ class PluginSession:
             self._active = False
             self._pending_stop_snapshot = None
             self._live_snapshot = ""
+        self._reset_stall_tracking()
         self._emit_snapshot_summary()
         self._log.info(
             "[PLUGIN] cycle cancelled (ESC, cycle=#%d, captured=%s)",
