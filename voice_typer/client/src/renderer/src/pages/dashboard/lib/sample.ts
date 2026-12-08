@@ -124,7 +124,7 @@ const sampleCorrectionUsage: CorrectionUsageSnapshot = {
 };
 
 // Sample range is a preset so the chart renders its weekly bars.
-const SAMPLE_RANGE: RangeId = "7d";
+const SAMPLE_RANGE: RangeId = "today";
 
 export const SAMPLE_DASHBOARD: DashboardBodyPayload = {
 	data: {

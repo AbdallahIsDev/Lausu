@@ -16,11 +16,12 @@ async function importFreshStore() {
 describe("useAnalyticsRange", () => {
 	beforeEach(() => {
 		sessionStorage.clear();
-		useAnalyticsRange.setState({ range: "7d" });
+		useAnalyticsRange.setState({ range: "today" });
 	});
 
-	it("defaults to the 7-day window", () => {
-		expect(useAnalyticsRange.getState().range).toBe("7d");
+	it("defaults to today's window", async () => {
+		const fresh = await importFreshStore();
+		expect(fresh.useAnalyticsRange.getState().range).toBe("today");
 	});
 
 	it("exposes every selectable range in display order", () => {
@@ -46,13 +47,13 @@ describe("useAnalyticsRange", () => {
 		// window no branch handles.
 		sessionStorage.setItem(STORAGE_KEY, JSON.stringify("last-90-days"));
 		const fresh = await importFreshStore();
-		expect(fresh.useAnalyticsRange.getState().range).toBe("7d");
+		expect(fresh.useAnalyticsRange.getState().range).toBe("today");
 	});
 
 	it("survives a persisted value that is not even valid JSON", async () => {
 		sessionStorage.setItem(STORAGE_KEY, "{not json");
 		const fresh = await importFreshStore();
-		expect(fresh.useAnalyticsRange.getState().range).toBe("7d");
+		expect(fresh.useAnalyticsRange.getState().range).toBe("today");
 	});
 });
 
@@ -72,7 +73,7 @@ describe("useAnalyticsRange custom windows", () => {
 
 	beforeEach(() => {
 		sessionStorage.clear();
-		useAnalyticsRange.setState({ range: "7d", customWindow: null });
+		useAnalyticsRange.setState({ range: "today", customWindow: null });
 	});
 
 	it("stores a valid custom window and persists the object shape", () => {
@@ -99,7 +100,7 @@ describe("useAnalyticsRange custom windows", () => {
 		["malformed keys", { startKey: "yesterday", endKey: "today" }],
 	])("ignores invalid custom windows (%s)", (_label, window) => {
 		useAnalyticsRange.getState().setCustomRange(window);
-		expect(useAnalyticsRange.getState().range).toBe("7d");
+		expect(useAnalyticsRange.getState().range).toBe("today");
 		expect(useAnalyticsRange.getState().customWindow).toBeNull();
 	});
 
@@ -131,7 +132,7 @@ describe("useAnalyticsRange custom windows", () => {
 			}),
 		);
 		const fresh = await importFreshStore();
-		expect(fresh.useAnalyticsRange.getState().range).toBe("7d");
+		expect(fresh.useAnalyticsRange.getState().range).toBe("today");
 		expect(fresh.useAnalyticsRange.getState().customWindow).toBeNull();
 	});
 });

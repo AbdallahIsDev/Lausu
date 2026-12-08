@@ -52,12 +52,12 @@ const dayName = (y: number, m: number, day: number) =>
 
 beforeEach(() => {
 	sessionStorage.clear();
-	useAnalyticsRange.setState({ range: "7d", customWindow: null });
+	useAnalyticsRange.setState({ range: "today", customWindow: null });
 });
 
 afterEach(() => {
 	cleanup();
-	useAnalyticsRange.setState({ range: "7d", customWindow: null });
+	useAnalyticsRange.setState({ range: "today", customWindow: null });
 });
 
 describe("AnalyticsRangeSwitcher", () => {
@@ -206,7 +206,7 @@ describe("AnalyticsRangeSwitcher highlight contract", () => {
 		render(<AnalyticsRangeSwitcher currentPage="analytics" />);
 
 		const preset = screen.getByRole("radio", {
-			name: t("analytics.range.7d"),
+			name: t("analytics.range.today"),
 		});
 		expect(preset).toBeChecked();
 
@@ -217,7 +217,31 @@ describe("AnalyticsRangeSwitcher highlight contract", () => {
 		// indicator must not travel to the calendar.
 		expect(preset).toBeChecked();
 		expect(calendarButton().getAttribute("aria-pressed")).toBe("false");
+		expect(useAnalyticsRange.getState().range).toBe("today");
+	});
+
+	it("entering analytics resets the range to today", () => {
+		const { rerender } = render(<AnalyticsRangeSwitcher currentPage="home" />);
+		act(() => {
+			useAnalyticsRange.getState().setRange("30d");
+		});
+
+		rerender(<AnalyticsRangeSwitcher currentPage="analytics" />);
+
+		expect(useAnalyticsRange.getState().range).toBe("today");
+		expect(
+			screen.getByRole("radio", { name: t("analytics.range.today") }),
+		).toBeChecked();
+
+		// Picking another range while on the page sticks until the
+		// next entry: leaving and coming back resets again.
+		fireEvent.click(
+			screen.getByRole("radio", { name: t("analytics.range.7d") }),
+		);
 		expect(useAnalyticsRange.getState().range).toBe("7d");
+		rerender(<AnalyticsRangeSwitcher currentPage="home" />);
+		rerender(<AnalyticsRangeSwitcher currentPage="analytics" />);
+		expect(useAnalyticsRange.getState().range).toBe("today");
 	});
 
 	it("drops the tab highlight once a custom window is committed", () => {
@@ -281,11 +305,14 @@ describe("AnalyticsRangeSwitcher highlight contract", () => {
 	});
 
 	it("renders no pill lit when a custom window is already committed", () => {
-		useAnalyticsRange.setState({
-			range: "custom",
-			customWindow: { startKey: "2026-09-01", endKey: "2026-09-03" },
-		});
 		render(<AnalyticsRangeSwitcher currentPage="analytics" />);
+		// Committed while on the page (entry itself resets to today).
+		act(() => {
+			useAnalyticsRange.setState({
+				range: "custom",
+				customWindow: { startKey: "2026-09-01", endKey: "2026-09-03" },
+			});
+		});
 
 		for (const radio of screen.getAllByRole("radio")) {
 			expect(radio).not.toBeChecked();
@@ -358,7 +385,7 @@ describe("AnalyticsRangeSwitcher picker panel", () => {
 		render(<AnalyticsRangeSwitcher currentPage="analytics" />);
 
 		const preset = screen.getByRole("radio", {
-			name: t("analytics.range.7d"),
+			name: t("analytics.range.today"),
 		});
 		fireEvent.click(calendarButton());
 		expect(panel()).toBeTruthy();
@@ -387,7 +414,7 @@ describe("AnalyticsRangeSwitcher picker panel", () => {
 
 		await waitFor(() => expect(panel()).toBeNull());
 		expect(
-			screen.getByRole("radio", { name: t("analytics.range.7d") }),
+			screen.getByRole("radio", { name: t("analytics.range.today") }),
 		).toBeChecked();
 	});
 

@@ -60,7 +60,7 @@
 
 import { Calendar01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
 	type DateRange,
 	DateRangePicker,
@@ -129,6 +129,15 @@ export const AnalyticsRangeSwitcher = memo(function AnalyticsRangeSwitcher({
 	const guardRow = useCallback(() => rowRef.current, []);
 
 	const customActive = range === "custom";
+
+	// Entering Analytics always lands on Today (owner default): the
+	// reset runs in a layout effect on the entry transition, so the
+	// first painted frame already shows today — never the range a
+	// previous visit left behind. While staying on the page this
+	// effect does not re-fire (its dep is the route, not the range).
+	useLayoutEffect(() => {
+		if (currentPage === "analytics") setRange("today");
+	}, [currentPage, setRange]);
 
 	// Presets only now. Picking one always means "show this window", so it
 	// also drops an open panel: leaving it up would strand a picker whose

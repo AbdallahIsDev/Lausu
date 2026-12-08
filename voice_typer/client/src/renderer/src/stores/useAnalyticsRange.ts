@@ -31,7 +31,11 @@ export const ANALYTICS_RANGES: readonly PresetRange[] = [
  *  backend pages 500 rows at a time, unbounded spans serve neither. */
 export const CUSTOM_RANGE_MAX_DAYS = 366;
 
-const DEFAULT_RANGE: RangeId = "7d";
+// Owner default: entering Analytics shows Today, not the last 7 days.
+// The switcher also resets to this on every entry (see
+// AnalyticsRangeSwitcher), so a range picked on a previous visit never
+// greets the user.
+const DEFAULT_RANGE: RangeId = "today";
 
 // Same `vt:filters:<page>.<key>` shape `useFilterState` writes, so a
 // future migration to that helper keeps the persisted value.
