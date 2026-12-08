@@ -110,7 +110,7 @@ export const GlobalSearchBar = memo(function GlobalSearchBar({
 			placeholder={placeholder}
 			ariaLabel={placeholder}
 			inputRef={inputRef}
-			className="no-drag h-7 rounded-lg text-xs md:text-xs bg-background"
+			className="no-drag h-7 rounded-lg text-xs md:text-xs bg-border/5"
 		/>
 		// </div>
 	);

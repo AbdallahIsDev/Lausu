@@ -201,6 +201,8 @@ describe("A5 Dictionary & Snippets", () => {
 		expect(screen.getByRole("textbox").getAttribute("placeholder")).toBe(
 			"Search 7 corrections",
 		);
+		// Title-bar search fill (owner-pinned) on every searchable page.
+		expect(screen.getByRole("textbox").className).toContain("bg-border/5");
 	});
 
 	it("selects the snippets tab for a legacy templates deep link", () => {
