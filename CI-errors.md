@@ -1,7 +1,7 @@
 # CI Errors
 
-> Generated: 2026-12-08T17:44:57Z
-> Data branch commit: `38d5a6e`
+> Generated: 2026-12-08T19:15:21Z
+> Data branch commit: `857a5b2`
 
 ## Currently failing
 
@@ -521,6 +521,22 @@
 
 ### 1. CI error collector — failure
 
+- Run: [47935973210](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935973210) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `38d5a6e` — fix(translation): harden plugin incremental lifecycle
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+- Fixed by: [48121975461](https://github.com/AbdallahIsDev/Lausu/actions/runs/48121975461) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. CI error collector — failure
+
 - Run: [47910024438](https://github.com/AbdallahIsDev/Lausu/actions/runs/47910024438) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
@@ -535,7 +551,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. CI error collector — failure
+### 3. CI error collector — failure
 
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -551,7 +567,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. CI error collector — failure
+### 4. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -567,7 +583,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. CI error collector — failure
+### 5. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
