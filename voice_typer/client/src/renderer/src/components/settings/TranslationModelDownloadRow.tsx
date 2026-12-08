@@ -161,6 +161,8 @@ export function TranslationModelDownloadRow({
 		}
 	}, [call, t]);
 
+	// No caption once installed: the shared Active button already says
+	// the model is in place (its aria-label carries the same words).
 	const caption = error
 		? error
 		: busy
@@ -169,9 +171,7 @@ export function TranslationModelDownloadRow({
 				})
 			: downloaded === false && config?.translation_enabled
 				? t("settings.translationDownloadRequired")
-				: downloaded === true
-					? t("settings.translationDownloaded")
-					: "";
+				: "";
 
 	return (
 		<div className="flex w-72 min-w-0 max-w-full flex-col items-end gap-1">
@@ -236,12 +236,14 @@ export function TranslationModelDownloadRow({
 						ariaValueText={`${progress}%`}
 					/>
 				)}
-				<span
-					role="status"
-					className={`truncate text-end text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
-				>
-					{caption}
-				</span>
+				{caption !== "" && (
+					<span
+						role="status"
+						className={`truncate text-end text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+					>
+						{caption}
+					</span>
+				)}
 			</div>
 		</div>
 	);

@@ -190,6 +190,9 @@ describe("TranslationModelDownloadRow", () => {
 		});
 		expect((active as HTMLButtonElement).disabled).toBe(true);
 		expect(active.textContent).toContain("models.active");
+		// No visible "installed" caption under the button: the Active
+		// state already says it (the words stay as its aria-label only).
+		expect(screen.queryByText("settings.translationDownloaded")).toBeNull();
 		expect(
 			screen.queryByRole("button", { name: "Download translation model" }),
 		).toBeNull();
