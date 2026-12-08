@@ -1,5 +1,11 @@
 import { AlertCircleIcon, Mic02Icon } from "@hugeicons/core-free-icons";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -98,6 +104,59 @@ describe("EmptyState, BG-R13 (title as <h3> + icon prop wiring)", () => {
 		expect(button).toBeInTheDocument();
 		fireEvent.click(button);
 		expect(onAction).toHaveBeenCalledTimes(1);
+	});
+
+	it("error retry glyph turns one full turn per click; rapid extra clicks are ignored", () => {
+		vi.useFakeTimers();
+		try {
+			const onAction = vi.fn();
+			render(
+				<EmptyState
+					icon={Mic02Icon}
+					title="Failed to load"
+					variant="error"
+					actionLabel="Retry"
+					onAction={onAction}
+				/>,
+			);
+			const button = screen.getByRole("button", { name: /Retry/ });
+			const wrap = screen.getByTestId("empty-state-action-icon");
+
+			fireEvent.click(button);
+			expect(onAction).toHaveBeenCalledTimes(1);
+			expect(wrap.style.transform).toBe("rotate(360deg)");
+			expect(wrap.style.transition).toContain("transform 600ms ease-in-out");
+			expect(button.hasAttribute("disabled")).toBe(true);
+
+			fireEvent.click(button);
+			expect(onAction).toHaveBeenCalledTimes(1);
+
+			act(() => {
+				vi.advanceTimersByTime(600);
+			});
+			expect(wrap.style.transform).toBe("rotate(0deg)");
+			expect(button.hasAttribute("disabled")).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("info action glyph never spins (create/open actions are not reloads)", () => {
+		const onAction = vi.fn();
+		render(
+			<EmptyState
+				icon={Mic02Icon}
+				title="No templates yet"
+				actionLabel="Add template"
+				onAction={onAction}
+			/>,
+		);
+		const button = screen.getByRole("button", { name: /Add template/ });
+		fireEvent.click(button);
+		expect(onAction).toHaveBeenCalledTimes(1);
+		const wrap = screen.getByTestId("empty-state-action-icon");
+		expect(wrap.style.transform).toBe("");
+		expect(button.hasAttribute("disabled")).toBe(false);
 	});
 
 	it("does NOT render the action button when actionLabel is provided without onAction (or vice versa)", () => {

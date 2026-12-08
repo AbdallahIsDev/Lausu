@@ -2498,5 +2498,14 @@
 		"dictionary": "Dictionary",
 		"snippets": "Snippets",
 		"switcherAria": "Collection type"
+	},
+	"sidebarStatus": {
+		"idle": "Ready. Dictation is idle.",
+		"recording": "Recording now.",
+		"transcribing": "Transcribing your recording.",
+		"loading": "Loading the speech model.",
+		"cancelling": "Cancelling dictation.",
+		"error": "The last dictation hit an error.",
+		"noEngine": "No speech model is selected. Open Models to choose one."
 	}
 }

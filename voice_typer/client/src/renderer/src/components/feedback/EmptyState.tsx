@@ -6,6 +6,7 @@ import {
 import type { IconSvgElement } from "@hugeicons/react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode, RefObject } from "react";
+import { useReloadRotation } from "@/components/common/ReloadButton";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,18 @@ export function EmptyState({
 	// Error CTAs are retries, so they carry the reload glyph — the same one
 	// every other Retry button in the app uses (ConnectionStatusScreen).
 	const actionGlyph = actionIcon ?? (isError ? RefreshIcon : Add01Icon);
+	// A retry reloads the page's data, so its glyph turns like every other
+	// data-reload button: one full turn minimum, extra clicks ignored
+	// while turning. Info actions (create/open) never spin.
+	const { spinning, iconStyle, begin } = useReloadRotation();
+	const handleAction = () => {
+		if (!onAction) return;
+		if (isError) {
+			if (begin()) onAction();
+		} else {
+			onAction();
+		}
+	};
 	return (
 		<div
 			role={isError ? "alert" : "status"}
@@ -104,13 +117,21 @@ export function EmptyState({
 					ref={actionRef}
 					variant="default"
 					className="gap-2"
-					onClick={onAction}
+					onClick={handleAction}
+					disabled={isError && spinning}
 				>
-					<HugeiconsIcon
-						icon={actionGlyph}
-						strokeWidth={2}
-						className="h-4 w-4"
-					/>
+					<span
+						aria-hidden="true"
+						data-testid="empty-state-action-icon"
+						className="inline-flex"
+						style={isError ? iconStyle : undefined}
+					>
+						<HugeiconsIcon
+							icon={actionGlyph}
+							strokeWidth={2}
+							className="h-4 w-4"
+						/>
+					</span>
 					{actionLabel}
 				</Button>
 			)}

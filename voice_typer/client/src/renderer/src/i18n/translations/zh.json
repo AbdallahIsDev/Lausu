@@ -2498,5 +2498,14 @@
 		"dictionary": "词典",
 		"snippets": "片段",
 		"switcherAria": "集合类型"
+	},
+	"sidebarStatus": {
+		"idle": "就绪。听写处于空闲状态。",
+		"recording": "正在录音。",
+		"transcribing": "正在转写录音。",
+		"loading": "正在加载语音模型。",
+		"cancelling": "正在取消听写。",
+		"error": "上次听写出错了。",
+		"noEngine": "尚未选择语音模型。请打开“模型”选择一个。"
 	}
 }

@@ -2498,5 +2498,14 @@
 		"dictionary": "Diccionario",
 		"snippets": "Fragmentos",
 		"switcherAria": "Tipo de colección"
+	},
+	"sidebarStatus": {
+		"idle": "Listo. El dictado está en reposo.",
+		"recording": "Grabando ahora.",
+		"transcribing": "Transcribiendo tu grabación.",
+		"loading": "Cargando el modelo de voz.",
+		"cancelling": "Cancelando el dictado.",
+		"error": "El último dictado tuvo un error.",
+		"noEngine": "No hay ningún modelo de voz seleccionado. Abre Modelos para elegir uno."
 	}
 }

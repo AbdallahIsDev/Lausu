@@ -2498,5 +2498,14 @@
 		"dictionary": "Wörterbuch",
 		"snippets": "Schnipsel",
 		"switcherAria": "Sammlungstyp"
+	},
+	"sidebarStatus": {
+		"idle": "Bereit. Diktat ist im Leerlauf.",
+		"recording": "Aufnahme läuft.",
+		"transcribing": "Ihre Aufnahme wird transkribiert.",
+		"loading": "Sprachmodell wird geladen.",
+		"cancelling": "Diktat wird abgebrochen.",
+		"error": "Beim letzten Diktat ist ein Fehler aufgetreten.",
+		"noEngine": "Kein Sprachmodell ausgewählt. Öffnen Sie Modelle, um eines auszuwählen."
 	}
 }

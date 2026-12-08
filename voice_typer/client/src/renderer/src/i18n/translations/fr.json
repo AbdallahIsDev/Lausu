@@ -2498,5 +2498,14 @@
 		"dictionary": "Dictionnaire",
 		"snippets": "Extraits",
 		"switcherAria": "Type de collection"
+	},
+	"sidebarStatus": {
+		"idle": "Prêt. La dictée est au repos.",
+		"recording": "Enregistrement en cours.",
+		"transcribing": "Transcription de votre enregistrement.",
+		"loading": "Chargement du modèle vocal.",
+		"cancelling": "Annulation de la dictée.",
+		"error": "La dernière dictée a échoué.",
+		"noEngine": "Aucun modèle vocal n'est sélectionné. Ouvrez Modèles pour en choisir un."
 	}
 }

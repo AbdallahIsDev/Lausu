@@ -1,6 +1,21 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
+import type * as React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { SidebarActiveModel } from "@/components/layout/SidebarActiveModel";
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+// The dot's tooltip needs the same provider the App shell mounts; this
+// unit file renders the caption bare, so the helper supplies it.
+function renderCaption(ui: React.ReactElement) {
+	return render(<TooltipProvider delayDuration={200}>{ui}</TooltipProvider>);
+}
+
 import { applyStatusWithReason } from "@/hooks/connectionStatus";
 import { DEFAULT_STATUS_COLOR, STATUS_COLORS } from "@/lib/dictationStatus";
 import { cloudDefaultModel, cloudModelLabel } from "@/lib/utils/cloudCatalog";
@@ -37,7 +52,7 @@ describe("SidebarActiveModel", () => {
 			active_plugin: "anthropic_stt",
 			active_plugin_name: "Claude STT",
 		});
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		const label = screen.getByTestId("sidebar-active-model");
 		expect(label.textContent).toContain("Claude STT");
@@ -51,7 +66,7 @@ describe("SidebarActiveModel", () => {
 			active_plugin_name: "Claude STT",
 		});
 		useAppStore.setState({ recordingState: "loading" });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		const label = screen.getByTestId("sidebar-active-model");
 		expect(label.textContent).toContain("Claude STT");
@@ -66,7 +81,7 @@ describe("SidebarActiveModel", () => {
 			active_plugin_name: "Claude STT",
 		});
 		useAppStore.setState({ recordingState: "recording" });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		// The visible row is the dot + the engine name only.
 		const row = screen.getByTestId("sidebar-active-model");
@@ -83,7 +98,7 @@ describe("SidebarActiveModel", () => {
 			active_plugin: "anthropic_stt",
 			active_plugin_name: "Claude STT",
 		});
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		const push = (status: "recording" | "transcribing" | "idle") => {
 			act(() =>
@@ -117,7 +132,7 @@ describe("SidebarActiveModel", () => {
 
 		for (const [state, lastError, expected] of cases) {
 			useAppStore.setState({ recordingState: state, lastError });
-			const { unmount } = render(<SidebarActiveModel />);
+			const { unmount } = renderCaption(<SidebarActiveModel />);
 			expect(dotColor()).toBe(expected);
 			unmount();
 		}
@@ -126,14 +141,14 @@ describe("SidebarActiveModel", () => {
 	it("uses the idle colour for an unrecognised state", () => {
 		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
 		useAppStore.setState({ recordingState: "bogus" as never });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		expect(dotColor()).toBe(DEFAULT_STATUS_COLOR);
 	});
 
 	it("renders the local active model as a truncated 12px caption", () => {
 		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		const label = screen.getByTestId("sidebar-active-model");
 		// Same wording as the Models row for the same variant.
@@ -142,15 +157,21 @@ describe("SidebarActiveModel", () => {
 		const name = label.querySelector("span.truncate") as HTMLElement;
 		expect(name.className).toContain("text-xs");
 		expect(name.className).toContain("truncate");
-		// The full name stays reachable when a long name is clipped.
-		expect(label.getAttribute("title")).toBe("Whisper Large V3 · idle");
+		// No native title: the dot's tooltip (aria-label = sentence) is the
+		// one hover surface, so hover never shows two stacked hints.
+		expect(label.getAttribute("title")).toBeNull();
+		expect(
+			screen
+				.getByTestId("sidebar-active-model-dot-button")
+				.getAttribute("aria-label"),
+		).toBe("Ready. Dictation is idle.");
 	});
 
 	it("names a non-whisper local backend by its catalogue entry, not model_size", () => {
 		// `model_size` is untouched by non-whisper activations, so the label
 		// must follow the backend, not the stale size.
 		setConfigSnapshot({ asr_backend: "parakeet", model_size: "large-v3" });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 			"Parakeet Ultra",
@@ -163,7 +184,7 @@ describe("SidebarActiveModel", () => {
 			cloud_provider: "openai",
 			cloud_model: "gpt-4o-transcribe",
 		});
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 			cloudModelLabel("openai", "gpt-4o-transcribe"),
@@ -176,7 +197,7 @@ describe("SidebarActiveModel", () => {
 			cloud_provider: "groq",
 			cloud_model: "",
 		});
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 
 		expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 			cloudModelLabel("groq", cloudDefaultModel("groq")),
@@ -185,7 +206,7 @@ describe("SidebarActiveModel", () => {
 
 	it("shows the no-model state when the cloud backend has no provider", () => {
 		setConfigSnapshot({ asr_backend: "cloud", cloud_provider: "" });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 		expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 			"No model selected",
 		);
@@ -193,7 +214,7 @@ describe("SidebarActiveModel", () => {
 
 	it("shows the no-model state when no model is active", () => {
 		setConfigSnapshot({ asr_backend: "whisper", model_size: "" });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 		expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 			"No model selected",
 		);
@@ -201,13 +222,13 @@ describe("SidebarActiveModel", () => {
 
 	it("stays hidden in the collapsed icon rail", () => {
 		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
-		const { container } = render(<SidebarActiveModel collapsed />);
+		const { container } = renderCaption(<SidebarActiveModel collapsed />);
 		expect(container).toBeEmptyDOMElement();
 	});
 
 	it("follows a model switch through the shared config snapshot", () => {
 		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3-turbo" });
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 		expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 			"Whisper Large V3 Turbo",
 		);
@@ -227,7 +248,7 @@ describe("SidebarActiveModel", () => {
 			active_plugin_name: "Google STT",
 			model_size: "tiny",
 		});
-		render(<SidebarActiveModel />);
+		renderCaption(<SidebarActiveModel />);
 		expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 			"Google STT",
 		);
@@ -270,11 +291,100 @@ describe("SidebarActiveModel", () => {
 				model_size: "large-v3",
 				...deviceCfg,
 			});
-			render(<SidebarActiveModel />);
+			renderCaption(<SidebarActiveModel />);
 
 			expect(screen.getByTestId("sidebar-active-model").textContent).toContain(
 				"Whisper Large V3",
 			);
 		},
 	);
+
+	// The dot button's aria-label IS the tooltip sentence: one text, two
+	// surfaces (hover tooltip + accessible name), always describing the
+	// effective state the dot colour shows.
+	it.each([
+		["idle", null, "Ready. Dictation is idle."],
+		["recording", null, "Recording now."],
+		["transcribing", null, "Transcribing your recording."],
+		["loading", null, "Loading the speech model."],
+		["cancelling", null, "Cancelling dictation."],
+		["error", "Model failed", "The last dictation hit an error."],
+		// Error with no message reads as idle — same rule as the colour.
+		["error", null, "Ready. Dictation is idle."],
+	] as const)(
+		"dot tooltip sentence for state=%s error=%s",
+		(state, lastError, sentence) => {
+			setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
+			useAppStore.setState({ recordingState: state, lastError });
+			renderCaption(<SidebarActiveModel />);
+
+			const btn = screen.getByTestId("sidebar-active-model-dot-button");
+			expect(btn.tagName).toBe("BUTTON");
+			expect(btn.getAttribute("aria-label")).toBe(sentence);
+		},
+	);
+
+	it("plugin loading never claims a model load: the idle sentence shows", () => {
+		setConfigSnapshot({
+			asr_backend: "parakeet",
+			active_plugin: "anthropic_stt",
+			active_plugin_name: "Claude STT",
+		});
+		useAppStore.setState({ recordingState: "loading" });
+		renderCaption(<SidebarActiveModel />);
+
+		expect(
+			screen
+				.getByTestId("sidebar-active-model-dot-button")
+				.getAttribute("aria-label"),
+		).toBe("Ready. Dictation is idle.");
+	});
+
+	it("no engine selected: the tooltip names the missing selection, not readiness", () => {
+		setConfigSnapshot({ asr_backend: "whisper", model_size: "" });
+		useAppStore.setState({ recordingState: "idle" });
+		renderCaption(<SidebarActiveModel />);
+
+		expect(
+			screen
+				.getByTestId("sidebar-active-model-dot-button")
+				.getAttribute("aria-label"),
+		).toBe("No speech model is selected. Open Models to choose one.");
+	});
+
+	it("tooltip sentence follows a live state change while mounted", () => {
+		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
+		useAppStore.setState({ recordingState: "idle" });
+		renderCaption(<SidebarActiveModel />);
+		const btn = screen.getByTestId("sidebar-active-model-dot-button");
+		expect(btn.getAttribute("aria-label")).toBe("Ready. Dictation is idle.");
+
+		act(() => {
+			useAppStore.setState({ recordingState: "recording" });
+		});
+		expect(btn.getAttribute("aria-label")).toBe("Recording now.");
+	});
+
+	it("shows the tooltip sentence on keyboard focus", async () => {
+		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
+		useAppStore.setState({ recordingState: "transcribing" });
+		renderCaption(<SidebarActiveModel />);
+		const btn = screen.getByTestId("sidebar-active-model-dot-button");
+
+		fireEvent.focus(btn);
+		// Radix renders the sentence twice (visible node + sr-only copy).
+		const tips = await screen.findAllByText("Transcribing your recording.");
+		expect(tips.length).toBeGreaterThanOrEqual(1);
+		expect(
+			document.querySelector('[data-slot="tooltip-content"]'),
+		).toBeTruthy();
+	});
+
+	it("collapsed rail renders nothing (no clipped tooltip surface)", () => {
+		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
+		const { container } = renderCaption(<SidebarActiveModel collapsed />);
+		expect(
+			container.querySelector('[data-testid="sidebar-active-model"]'),
+		).toBeNull();
+	});
 });

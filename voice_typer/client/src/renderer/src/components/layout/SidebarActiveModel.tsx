@@ -1,10 +1,18 @@
 // Active speech-engine caption: a state DOT plus the engine name (plugin when a
 // plugin owns dictation). Reads only engine-identity fields + recording state —
 // never `device`/`gpu_available`, so a missing or broken DeviceToggle cannot
-// blank or hide it (C-UI-10).
+// blank or hide it (C-UI-10). The dot carries a tooltip naming the live state
+// in a full sentence (sidebarStatus.*); the sentence follows the same
+// statusKeyFor rule as the colour, so tooltip and dot can never disagree.
 
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useT } from "@/i18n/i18n";
-import { statusColorFor } from "@/lib/dictationStatus";
+import type { TranslationKey } from "@/i18n/translation-keys";
+import { statusColorFor, statusKeyFor } from "@/lib/dictationStatus";
 import { activeEngine } from "@/lib/utils/activeEngine";
 import { formatActiveModel } from "@/lib/utils/configDisplay";
 import { useAppStore } from "@/stores/appStore";
@@ -37,21 +45,54 @@ export function SidebarActiveModel({
 		engineKind === "local" ? state : state === "loading" ? "idle" : state;
 	const color = statusColorFor(dotState, !!lastError);
 	// The dot is decorative; the state word stays reachable for assistive
-	// tech (and on hover) instead of living in the visible row.
+	// tech instead of living in the visible row.
 	const stateLabel = t(`trayState.${dotState}`);
+	// Same effective state the colour used (an error with no message reads
+	// as idle), so the sentence always explains the dot actually shown.
+	// With no engine selected the idle sentence would be a lie about a
+	// model that does not exist, so it names the missing selection instead.
+	// statusKeyFor returns the state verbatim (or idle/error), always a
+	// RecordingState — the cast only narrows its `string` return for t().
+	const effectiveState = statusKeyFor(dotState, !!lastError) as typeof dotState;
+	const statusKeys: Record<typeof dotState, TranslationKey> = {
+		idle: "sidebarStatus.idle",
+		recording: "sidebarStatus.recording",
+		transcribing: "sidebarStatus.transcribing",
+		loading: "sidebarStatus.loading",
+		cancelling: "sidebarStatus.cancelling",
+		error: "sidebarStatus.error",
+	};
+	const tooltipText =
+		engineKind === "none" && effectiveState === "idle"
+			? t("sidebarStatus.noEngine")
+			: t(statusKeys[effectiveState]);
 
 	return (
 		<div
 			className="flex items-center gap-2 px-2 py-1"
-			title={`${engine} · ${stateLabel}`}
 			data-testid="sidebar-active-model"
 		>
-			<span
-				aria-hidden
-				data-testid="sidebar-active-model-dot"
-				className="h-2 w-2 shrink-0 rounded-full transition-colors duration-300"
-				style={{ backgroundColor: color }}
-			/>
+			{/* Real button at the dot's exact box: hover/focus opens the
+			    sentence, focus keeps keyboard users at parity, clicks do
+			    nothing (the neighbours own the row's actions). */}
+			<Tooltip delayDuration={300}>
+				<TooltipTrigger asChild>
+					<button
+						type="button"
+						aria-label={tooltipText}
+						data-testid="sidebar-active-model-dot-button"
+						className="flex h-2 w-2 shrink-0 cursor-default items-center justify-center rounded-full p-0 focus-visible:ring-1 focus-visible:ring-ring"
+					>
+						<span
+							aria-hidden
+							data-testid="sidebar-active-model-dot"
+							className="h-2 w-2 shrink-0 rounded-full transition-colors duration-300"
+							style={{ backgroundColor: color }}
+						/>
+					</button>
+				</TooltipTrigger>
+				<TooltipContent side="right">{tooltipText}</TooltipContent>
+			</Tooltip>
 			<span className="min-w-0 truncate text-xs text-muted-foreground">
 				{engine}
 			</span>
