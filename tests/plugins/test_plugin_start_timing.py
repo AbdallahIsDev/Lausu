@@ -136,6 +136,59 @@ class TestPluginStartTiming:
             i for i, m in enumerate(capture.messages) if "recording started (cycle=#1" in m
         )
 
+    def test_feedback_fires_before_translation_prep(
+        self, plugin: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from voice_typer.server.translation import incremental_session as inc
+
+        order: list[str] = []
+        session, _capture, _posts = _make_session(plugin, monkeypatch)
+        monkeypatch.setattr(
+            session, "_session_events", lambda *, start: order.append("events") if start else None
+        )
+
+        class _RecordingMeter:
+            def __init__(self, app: Any) -> None:
+                pass
+
+            def start(self) -> None:
+                order.append("meter")
+
+            def stop(self) -> None:
+                pass
+
+        monkeypatch.setattr(plugin, "LevelMeter", _RecordingMeter)
+        monkeypatch.setattr(inc, "start_for_dictation", lambda _app: order.append("prep"))
+
+        session.start()
+
+        # A cold first press can spend ~1s in translation prep (imports +
+        # path resolution); the user-visible feedback must not wait for it.
+        assert order.index("events") < order.index("meter") < order.index("prep"), order
+
+    def test_confirm_status_is_not_refetched_for_the_started_log(
+        self, plugin: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[int] = []
+
+        def _counting_status() -> Any:
+            calls.append(1)
+            return ready_snapshot(state="recording")
+
+        session, capture, _posts = _make_session(plugin, monkeypatch)
+        monkeypatch.setattr(session, "_status", _counting_status)
+
+        session.start()
+
+        # Two readiness probes + pre-click + one confirm. The
+        # recording-started log reuses the confirm snapshot instead of a
+        # second status round-trip just for its platform= field.
+        assert len(calls) == 4, calls
+        assert any("recording started (cycle=#1, platform=recording)" in m for m in capture.messages)
+        assert any(
+            "start timeline (cycle=#1)" in m and "translation-prep=" in m for m in capture.messages
+        ), capture.messages
+
     def test_a_slow_translation_load_does_not_delay_plugin_start(
         self, plugin: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:

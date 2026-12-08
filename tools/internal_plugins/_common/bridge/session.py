@@ -793,14 +793,18 @@ class PluginSession:
         # the user waits through is attributable from lausu.log alone.
         self._log.info("[PLUGIN] start requested (cycle=#%d, origin=%s)", cycle, origin)
         t_press = time.monotonic()
+        timings: dict[str, Any] = {"probes": 0}
+        # The press-time context snapshot bills to the daemon phase: its
+        # first-call imports (psutil, lifecycle probes) are press latency.
+        _ctx_t0 = time.monotonic()
         context = _start_context()
+        timings["daemon"] = max(0.0, time.monotonic() - _ctx_t0)
         self._log.info(
             "[PLUGIN] start context (cycle=#%d): %s",
             cycle,
             " ".join(f"{key}={value}" for key, value in context.items()),
         )
         translation_loading = context.get("translation_loading") == "yes"
-        timings: dict[str, Any] = {"probes": 0}
         daemon_ok = _timed_phase(timings, "daemon", self._ensure_daemon)
         if not daemon_ok:
             self._log.error(
@@ -816,6 +820,7 @@ class PluginSession:
             self._copy.duration(time.monotonic() - t_press),
         )
         budget = RelaunchBudget(clock=time, log=self._log)
+        confirm_snapshot: Any = None
         for attempt in range(_START_ATTEMPTS):
             if generation != self._start_generation:
                 self._log.info("[PLUGIN] start superseded (cycle=#%d)", cycle)
@@ -1023,30 +1028,45 @@ class PluginSession:
                     attempts=click_attempts,
                 )
                 return
+            confirm_snapshot = None
+            if attempt + 1 < _START_ATTEMPTS and not transient_retry:
+                confirm_snapshot = _timed_phase(timings, "confirm", self._status)
             if attempt + 1 < _START_ATTEMPTS and (
-                transient_retry or (_timed_phase(timings, "confirm", self._status) or {}).get("browser") != "connected"
+                transient_retry or (confirm_snapshot or {}).get("browser") != "connected"
             ):
                 continue
             break
         with self._lock:
             self._active = True
             self._t0 = time.monotonic()
+        # Feedback first: tray/bubble/cue are what the user waits on, and a
+        # cold first press can spend ~1s in translation prep (first imports +
+        # path resolution) before anything visible happens.
+        self._session_events(start=True)
+        self._duck()
+        self._meter = self._host("LevelMeter", LevelMeter)(self._app)
+        self._meter.start()
         # Incremental translation: plugin dictations bypass DictationPipeline,
         # so they must build their own engine after every start gate passed.
-        # The setting is read now, per dictation; no restart is needed.
-        try:
+        # The setting is read now, per dictation; no restart is needed. Runs
+        # before the watchdog spawns, so the first live poll always finds it.
+        def _translation_prep() -> None:
             from voice_typer.server.translation.incremental_session import start_for_dictation
 
             start_for_dictation(self._app)
+
+        try:
+            _timed_phase(timings, "translation-prep", _translation_prep)
         except Exception:
             self._log.debug("[PLUGIN] incremental start skipped", exc_info=True)
+        # Daemon: the platform watchdog is best-effort and must never hold process exit.
+        threading.Thread(target=self._watch_platform, daemon=True, name="plugin-platform-watch").start()
         self._log.info(
             "[PLUGIN] recording started (cycle=#%d, platform=%s)%s",
             cycle,
-            (status := _timed_phase(timings, "confirm", self._status) or {}).get("state") or "unknown",
+            (confirm_snapshot or {}).get("state") or "unknown",
             self._copy.duration(time.monotonic() - t_press),
         )
-        del status
         for phase, label in (
             ("daemon", "daemon"),
             ("browser", "browser"),
@@ -1055,6 +1075,7 @@ class PluginSession:
             ("baseline", "baseline"),
             ("click", "click"),
             ("confirm", "confirm"),
+            ("translation-prep", "translation-prep"),
         ):
             self._log.debug(
                 "[PLUGIN] phase %s (cycle=#%d)%s",
@@ -1080,17 +1101,12 @@ class PluginSession:
         parts.extend(
             [
                 f"confirm={_dur('confirm')}",
+                f"translation-prep={_dur('translation-prep')}",
                 f"total={self._copy.duration(time.monotonic() - t_press).strip()}",
                 f"translation_loading={'yes' if translation_loading else 'no'}",
             ]
         )
         self._log.info("[PLUGIN] start timeline (cycle=#%d): %s", cycle, " ".join(parts))
-        self._session_events(start=True)
-        self._duck()
-        self._meter = self._host("LevelMeter", LevelMeter)(self._app)
-        self._meter.start()
-        # Daemon: the platform watchdog is best-effort and must never hold process exit.
-        threading.Thread(target=self._watch_platform, daemon=True, name="plugin-platform-watch").start()
 
     def stop(self) -> bool:
         """Stop the cycle: a release during a start is deferred, not dropped."""
