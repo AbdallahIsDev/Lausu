@@ -774,7 +774,11 @@ describe("TitleBar, Home status pill owns the center slot only on Home", () => {
 		cleanup();
 	});
 
-	function renderBar(currentPage: Page, showPageControls = true) {
+	function renderBar(
+		currentPage: Page,
+		showPageControls = true,
+		sidebarCollapsed = false,
+	) {
 		return renderWithProviders(
 			<TitleBar
 				onToggleSidebar={() => {}}
@@ -784,6 +788,7 @@ describe("TitleBar, Home status pill owns the center slot only on Home", () => {
 				onThemeChange={() => {}}
 				currentPage={currentPage}
 				showPageControls={showPageControls}
+				sidebarCollapsed={sidebarCollapsed}
 			/>,
 		);
 	}
@@ -791,6 +796,22 @@ describe("TitleBar, Home status pill owns the center slot only on Home", () => {
 	it("shows the Home pill in the center while Home is active", () => {
 		renderBar("home");
 		expect(screen.getByTestId("home-title-status")).toBeTruthy();
+	});
+
+	it("centers the Home pill over the page segment, past the sidebar", () => {
+		renderBar("home");
+		// Expanded rail is w-55 (220px): the overlay starts there, so
+		// the pill centers over the page (above the record button),
+		// not over the whole window.
+		expect(screen.getByTestId("home-title-status-overlay").style.left).toBe(
+			"220px",
+		);
+		cleanup();
+		renderBar("home", true, true);
+		// Collapsed rail is w-12 (48px): still over the page segment.
+		expect(screen.getByTestId("home-title-status-overlay").style.left).toBe(
+			"48px",
+		);
 	});
 
 	it("keeps the pill out of the center on other pages (search keeps its slot)", () => {

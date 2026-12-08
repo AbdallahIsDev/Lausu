@@ -122,6 +122,11 @@ interface TitleBarProps {
 	 *  / lost-backend), so dead controls never linger above an error
 	 *  card. Defaults true to preserve existing call sites. */
 	showPageControls?: boolean;
+	/** Sidebar rail state. The Home status overlay centers over the
+	 *  PAGE segment of the bar (right of the sidebar), so it needs the
+	 *  rail width: collapsed `w-12`, expanded `w-55`. App owns the
+	 *  state; defaults expanded for existing call sites. */
+	sidebarCollapsed?: boolean;
 }
 
 /** Stable ids for the toolbar cluster's shared tooltip entries. */
@@ -148,6 +153,7 @@ function TitleBarInner({
 	showPageControls = true,
 	minimalChrome = false,
 	sidebarVisible = true,
+	sidebarCollapsed = false,
 }: TitleBarProps) {
 	const t = useT();
 	// When the window is unfocused (user clicked another app), the
@@ -292,7 +298,7 @@ function TitleBarInner({
 			dir="ltr"
 			{...(isTauri() ? { "data-tauri-drag-region": "" } : {})}
 			className={cn(
-				"drag-region flex w-full shrink-0 items-center select-none h-9 transition-opacity duration-150",
+				"drag-region relative flex w-full shrink-0 items-center select-none h-9 transition-opacity duration-150",
 				// Sidebar-less screens (status screens, onboarding): a
 				// card-colored bottom rule (C-DESIGN-2 8% default)
 				// separates the bar from the content below, same border
@@ -411,11 +417,12 @@ function TitleBarInner({
                             Global search renders on the searchable pages (history,
                             templates, vocabulary, settings*); Models swaps in the
                             Local/Cloud segmented control; Analytics swaps in the
-                            time-range control; Home swaps in its status pill +
-                            recording timer (both same middle strip, so the
+                            time-range control (all same middle strip, so the
                             control stays put while the page scrolls). Each
-                            center component gates itself by route. On other
-                            pages the flex-1 spacer keeps the toolbar left +
+                            center component gates itself by route. Home's status
+                            pill + timer overlay the PAGE segment instead (see
+                            below), so they sit above the big record button. On
+                            other pages the flex-1 spacer keeps the toolbar left +
                             controls right. Suppressed entirely while
                             showPageControls is false (boot/restart/error screens
                             own the main column, so route-matched controls would
@@ -423,13 +430,28 @@ function TitleBarInner({
 			<div className="flex min-w-0 flex-1 items-center justify-center p-1 h-full">
 				{currentPage && showPageControls ? (
 					<>
-						<HomeStatusIndicator currentPage={currentPage} />
 						<GlobalSearchBar currentPage={currentPage} />
 						<ModelsTabSwitcher currentPage={currentPage} />
 						<AnalyticsRangeSwitcher currentPage={currentPage} />
 					</>
 				) : null}
 			</div>
+
+			{/* Home status pill + recording timer, centered over the PAGE
+			    segment of the bar (right of the sidebar) so it stays above
+			    the big record button in both rail states: expanded `w-55`
+			    (220px), collapsed `w-12` (48px), gliding with the sidebar's
+			    own 200ms width transition. Centering only — the overlay
+			    takes no clicks and the bar's drag region still works. */}
+			{currentPage === "home" && showPageControls && (
+				<div
+					data-testid="home-title-status-overlay"
+					className="pointer-events-none absolute inset-y-0 flex items-center justify-center transition-[left] duration-200 ease-out"
+					style={{ left: sidebarCollapsed ? 48 : 220, right: 0 }}
+				>
+					<HomeStatusIndicator currentPage={currentPage} />
+				</div>
+			)}
 
 			{/* Theme control, icon-only, in its OWN p-1 (4px) padded
                             container (separate from the toolbar group). It sits on

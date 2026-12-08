@@ -280,6 +280,7 @@ export default function App() {
 					// gains its bottom rule and sidebar-owned controls
 					// (toggle, help) hide with the sidebar.
 					sidebarVisible={sidebarVisible}
+					sidebarCollapsed={sidebarCollapsed}
 					// Status screens keep a visible bar (drag / theme /
 					// window buttons) but drop everything else, plus a
 					// card-colored bottom rule. Exactly the states where
