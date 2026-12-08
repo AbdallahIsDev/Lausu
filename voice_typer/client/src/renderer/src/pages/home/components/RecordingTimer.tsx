@@ -5,26 +5,45 @@ import { formatMmSs } from "@/lib/format";
 export interface RecordingTimerProps {
 	/** Whether a recording is in progress. When false the timer renders nothing. */
 	isRecording: boolean;
+	/**
+	 * Authoritative backend recording start (epoch ms). Elapsed derives
+	 * from it, so a remount mid-recording (navigate back, renderer reload)
+	 * shows the true elapsed instead of restarting at 00:00. ``null``/omit
+	 * falls back to counting from when this mount saw the recording start.
+	 */
+	startedAtMs?: number | null;
 }
 
-export function RecordingTimer({ isRecording }: RecordingTimerProps) {
-	// Elapsed seconds while recording, reset to 0 when a new recording
-	// starts (and when recording stops, so the next start begins at zero).
-	const [elapsedSec, setElapsedSec] = useState(0);
+export function RecordingTimer({
+	isRecording,
+	startedAtMs,
+}: RecordingTimerProps) {
+	const [nowMs, setNowMs] = useState(() => Date.now());
+	// Fallback anchor for the no-backend-timestamp path: when this mount
+	// first observed the recording. Cleared when recording stops so the
+	// next episode re-anchors.
+	const [episodeAnchorMs, setEpisodeAnchorMs] = useState<number | null>(null);
+	const hasBackendStart = startedAtMs != null;
 	useEffect(() => {
 		if (!isRecording) {
-			setElapsedSec(0);
+			setEpisodeAnchorMs(null);
 			return;
 		}
-		setElapsedSec(0);
+		if (!hasBackendStart) {
+			setEpisodeAnchorMs((prev) => prev ?? Date.now());
+		}
+		setNowMs(Date.now());
 		const id = window.setInterval(() => {
-			setElapsedSec((s) => s + 1);
+			setNowMs(Date.now());
 		}, 1000);
 		return () => window.clearInterval(id);
-	}, [isRecording]);
+	}, [isRecording, hasBackendStart]);
 
 	if (!isRecording) return null;
 
+	const anchorMs = startedAtMs ?? episodeAnchorMs;
+	const elapsedSec =
+		anchorMs == null ? 0 : Math.max(0, Math.floor((nowMs - anchorMs) / 1000));
 	const duration = formatMmSs(elapsedSec);
 	return (
 		<span

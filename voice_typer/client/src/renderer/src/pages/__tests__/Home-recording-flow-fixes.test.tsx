@@ -13,8 +13,8 @@
  *   - The single dynamic status line swaps between the default
  *     "Press <hotkey> or click to dictate" hint and red error text
  *     (pack progress is a toast, never this line).
- *   - A live MM:SS recording timer is rendered above the mic button
- *     while recording.
+ *   - A live MM:SS recording timer is rendered in the title-bar
+ *     center (HomeStatusIndicator) while recording on Home.
  *   - No task-ID / session-prefix comments remain in the owned files.
  */
 import {
@@ -64,6 +64,27 @@ afterEach(() => {
 async function renderHome() {
 	const { default: Home } = await import("@/pages/Home");
 	return render(<TooltipProvider>{<Home />}</TooltipProvider>);
+}
+
+// The status pill + recording timer live in the title-bar center now
+// (HomeStatusIndicator, rendered by TitleBar while Home is the active
+// page), so pill/timer assertions mount Home together with TitleBar.
+async function renderHomeWithTitleBar() {
+	const [{ default: Home }, { TitleBar }] = await Promise.all([
+		import("@/pages/Home"),
+		import("@/components/layout/TitleBar"),
+	]);
+	return render(
+		<TooltipProvider>
+			<TitleBar
+				isMaximized={false}
+				themeMode="light"
+				onThemeChange={() => {}}
+				currentPage="home"
+			/>
+			<Home />
+		</TooltipProvider>,
+	);
 }
 
 //MicToggleButton exposes aria-pressed ──
@@ -147,7 +168,7 @@ describe("QV-49(a): Home renders a live MM:SS timer while recording", () => {
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "recording" });
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		// The timer's accessible name follows the timerAria template
 		// "Recording duration: {duration}". Initially "00:00".
@@ -161,7 +182,7 @@ describe("QV-49(a): Home renders a live MM:SS timer while recording", () => {
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "idle" });
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		// No element should expose the timer aria-label.
 		expect(screen.queryByLabelText(/Recording duration:/i)).toBeNull();
@@ -281,7 +302,7 @@ describe("Home renders the single dynamic status line below the mic button", () 
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "idle", lastError: null });
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		// Wait for the error line to render (config loaded).
 		await screen.findByText(
@@ -312,7 +333,7 @@ describe("Home renders the single dynamic status line below the mic button", () 
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "idle", lastError: null });
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		// en.json home.ready = "READY".
 		await screen.findByText("READY");
@@ -377,7 +398,7 @@ describe("Home keeps the status pill and the dynamic line derived from the same 
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "error", lastError: null });
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		// The normal dictate guidance is visible…
 		expect(screen.getByText("or click to dictate")).toBeTruthy();
@@ -393,7 +414,7 @@ describe("Home keeps the status pill and the dynamic line derived from the same 
 			lastError: NO_MODEL_REASON,
 		});
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		const line = screen.getByText(NO_MODEL_REASON);
 		expect(line.closest("output")?.className).toContain("text-destructive");
@@ -411,7 +432,7 @@ describe("Home keeps the status pill and the dynamic line derived from the same 
 			lastError: NO_MODEL_REASON,
 		});
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 		expect(screen.queryByText("or click to dictate")).toBeNull();
 
 		// Backend recovered (model installed + loaded): the idle
@@ -458,7 +479,7 @@ describe("Home keeps exactly ONE live region across pill / timer / dynamic line"
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "recording", lastError: null });
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		// The pill must be present but NON-live, a plain <div>, never
 		// an <output> (whose implicit `status` role is a live region).
@@ -531,7 +552,7 @@ describe("STATUS_COLORS maps every status key to a theme CSS variable", () => {
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "idle", lastError: null });
 
-		await renderHome();
+		await renderHomeWithTitleBar();
 
 		const pillLabel = screen.getByText("READY");
 		const dot = pillLabel.previousElementSibling as HTMLElement | null;

@@ -17,7 +17,7 @@ vi.mock("@hugeicons/core-free-icons", async () => {
 import { TitleBar } from "@/components/layout/TitleBar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { t } from "@/i18n/i18n";
-import type { WindowBridge } from "@/types/ipc";
+import type { Page, WindowBridge } from "@/types/ipc";
 
 // TitleBar renders real Radix Tooltips (via HotkeyTooltip on the
 // sidebar/back/forward/help buttons), which REQUIRE a TooltipProvider
@@ -766,5 +766,40 @@ describe("TitleBar, minimal chrome on status screens", () => {
 		);
 		const bar = container.querySelector(".drag-region");
 		expect(bar?.className).not.toContain("border-b");
+	});
+});
+
+describe("TitleBar, Home status pill owns the center slot only on Home", () => {
+	afterEach(() => {
+		cleanup();
+	});
+
+	function renderBar(currentPage: Page, showPageControls = true) {
+		return renderWithProviders(
+			<TitleBar
+				onToggleSidebar={() => {}}
+				isMaximized={false}
+				onOpenHelp={() => {}}
+				themeMode="light"
+				onThemeChange={() => {}}
+				currentPage={currentPage}
+				showPageControls={showPageControls}
+			/>,
+		);
+	}
+
+	it("shows the Home pill in the center while Home is active", () => {
+		renderBar("home");
+		expect(screen.getByTestId("home-title-status")).toBeTruthy();
+	});
+
+	it("keeps the pill out of the center on other pages (search keeps its slot)", () => {
+		renderBar("history");
+		expect(screen.queryByTestId("home-title-status")).toBeNull();
+	});
+
+	it("hides the pill with the other page controls on status screens", () => {
+		renderBar("home", false);
+		expect(screen.queryByTestId("home-title-status")).toBeNull();
 	});
 });

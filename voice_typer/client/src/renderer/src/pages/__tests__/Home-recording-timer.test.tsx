@@ -106,6 +106,59 @@ describe("RecordingTimer, rendered output contract", () => {
 	});
 });
 
+describe("RecordingTimer, backend startedAtMs anchor", () => {
+	beforeEach(() => {
+		cleanup();
+		tCallCount = 0;
+	});
+
+	afterEach(() => {
+		cleanup();
+		vi.useRealTimers();
+	});
+
+	it("derives elapsed from startedAtMs on first paint (remount mid-recording is not 00:00)", () => {
+		const startedAtMs = Date.now() - 65_400;
+		render(<RecordingTimer isRecording startedAtMs={startedAtMs} />);
+		expect(screen.getByLabelText(/Recording duration:/i).textContent).toBe(
+			"01:05",
+		);
+	});
+
+	it("survives unmount + remount with the same anchor (renderer reload)", () => {
+		const startedAtMs = Date.now() - 125_400;
+		const first = render(
+			<RecordingTimer isRecording startedAtMs={startedAtMs} />,
+		);
+		expect(screen.getByLabelText(/Recording duration:/i).textContent).toBe(
+			"02:05",
+		);
+		first.unmount();
+		render(<RecordingTimer isRecording startedAtMs={startedAtMs} />);
+		expect(screen.getByLabelText(/Recording duration:/i).textContent).toBe(
+			"02:05",
+		);
+	});
+
+	it("keeps ticking from the anchor as time passes", async () => {
+		vi.useFakeTimers();
+		const startedAtMs = Date.now() - 65_000;
+		render(<RecordingTimer isRecording startedAtMs={startedAtMs} />);
+		const timer = screen.getByLabelText(/Recording duration:/i);
+		act(() => {
+			vi.advanceTimersByTime(1000);
+		});
+		expect(timer.textContent).toBe("01:06");
+	});
+
+	it("clamps a future anchor (clock skew) to 00:00", () => {
+		render(<RecordingTimer isRecording startedAtMs={Date.now() + 60_000} />);
+		expect(screen.getByLabelText(/Recording duration:/i).textContent).toBe(
+			"00:00",
+		);
+	});
+});
+
 describe("RecordingTimer, per-second tick must NOT re-render the parent", () => {
 	beforeEach(() => {
 		cleanup();

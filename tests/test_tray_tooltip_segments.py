@@ -78,6 +78,15 @@ class TestTooltipSegments:
         assert "| Recording..." in tooltip
         assert "Whisper Large V3" in tooltip
 
+    def test_recording_elapsed_is_its_own_pipe_segment(self, monkeypatch):
+        import time
+
+        tray = _tray(_cfg(), True, monkeypatch)
+        tray._recording_started_at = time.monotonic() - 125
+        tooltip = tray._compute_tooltip(AppState.RECORDING, "")
+        assert "| 02:05" in tooltip
+        assert "- 02:05" not in tooltip
+
     def test_ready_gpu_tooltip_has_no_nesting(self, monkeypatch):
         from voice_typer.server.tray_models import describe_device
 

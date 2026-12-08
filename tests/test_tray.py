@@ -1,5 +1,6 @@
 """Tests for the tray Phase 2 minimal menu."""
 
+import re
 import sys
 import threading
 import time
@@ -797,8 +798,12 @@ class TestElapsedRecordingTooltip:
         tray.run()
         tray.set_state(AppState.RECORDING, "recording")
         title = tray._icon.title
-        # Title should contain a dash-separated mm:ss pattern.
-        assert "-" in title and ":" in title, f"Recording tooltip should include mm:ss, got: {title!r}"
+        # Elapsed mm:ss rides its own " | " segment, like every other
+        # tooltip segment (never a dash qualifier).
+        assert re.search(r"\| \d{2}:\d{2}( \| |$)", title), (
+            f"Recording tooltip should include a | mm:ss segment, got: {title!r}"
+        )
+        assert " - 0" not in title, f"Elapsed must not use the dash separator, got: {title!r}"
 
     def test_apply_state_excludes_elapsed_when_idle(self, tray):
         """When state==IDLE, _apply_state does NOT append elapsed time."""

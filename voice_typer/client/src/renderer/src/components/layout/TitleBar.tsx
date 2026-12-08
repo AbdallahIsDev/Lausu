@@ -5,6 +5,7 @@ import { IS_LINUX, IS_MAC, IS_WIN } from "@/components/hotkey/hotkey-utils";
 import { SHORTCUTS } from "@/components/hotkey/shortcuts";
 import { AnalyticsRangeSwitcher } from "@/components/layout/AnalyticsRangeSwitcher";
 import { GlobalSearchBar } from "@/components/layout/GlobalSearchBar";
+import { HomeStatusIndicator } from "@/components/layout/HomeStatusIndicator";
 import { ModelsTabSwitcher } from "@/components/layout/ModelsTabSwitcher";
 import {
 	nextThemeMode,
@@ -410,8 +411,10 @@ function TitleBarInner({
                             Global search renders on the searchable pages (history,
                             templates, vocabulary, settings*); Models swaps in the
                             Local/Cloud segmented control; Analytics swaps in the
-                            time-range control (both same middle strip, so the
-                            control stays put while the page scrolls). On other
+                            time-range control; Home swaps in its status pill +
+                            recording timer (both same middle strip, so the
+                            control stays put while the page scrolls). Each
+                            center component gates itself by route. On other
                             pages the flex-1 spacer keeps the toolbar left +
                             controls right. Suppressed entirely while
                             showPageControls is false (boot/restart/error screens
@@ -420,6 +423,7 @@ function TitleBarInner({
 			<div className="flex min-w-0 flex-1 items-center justify-center p-1 h-full">
 				{currentPage && showPageControls ? (
 					<>
+						<HomeStatusIndicator currentPage={currentPage} />
 						<GlobalSearchBar currentPage={currentPage} />
 						<ModelsTabSwitcher currentPage={currentPage} />
 						<AnalyticsRangeSwitcher currentPage={currentPage} />

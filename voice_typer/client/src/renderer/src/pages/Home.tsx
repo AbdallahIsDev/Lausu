@@ -12,8 +12,9 @@
 //   - `./home/components/MicToggleButton.tsx`        , mic toggle button
 //   - `./home/components/RecordingStatusPill.tsx`    , status pill
 // Status is kept minimal: the coloured status pill + a live MM:SS
-// timer appear above the mic button, and a single dynamic line below
-// it swaps between the default hotkey hint and red error text
+// timer live in the title-bar center (HomeStatusIndicator, Home page
+// only), and a single dynamic line below the mic button swaps between
+// the default hotkey hint and red error text
 // (e.g. "No model selected") based on the current state. Pack
 // progress never renders here, it is a toast (usePackUpdateToast).
 // The `export default function Home` signature is unchanged so App.tsx
@@ -58,8 +59,6 @@ import { useAppStore } from "@/stores/appStore";
 import type { LausuConfig } from "@/types/config";
 import type { HistoryRecord, TodayStats } from "@/types/ipc";
 import { MicToggleButton } from "./home/components/MicToggleButton";
-import { RecordingStatusPill } from "./home/components/RecordingStatusPill";
-import { RecordingTimer } from "./home/components/RecordingTimer";
 import { useDictationToggle } from "./home/hooks/useDictationToggle";
 import { useDownloadProgressEvent } from "./home/hooks/useDownloadProgressEvent";
 import { useFirstRecordingCelebration } from "./home/hooks/useFirstRecordingCelebration";
@@ -70,9 +69,7 @@ import {
 	persistRecent,
 	persistStats,
 } from "./home/lib/cache";
-import { DEFAULT_STATUS_COLOR, STATUS_COLORS } from "./home/lib/constants";
 import { SAMPLE_HOME_RECENT, SAMPLE_TODAY_STATS } from "./home/lib/sample";
-import { statusKeyFor, statusLabelFor } from "./home/lib/status";
 
 export default function Home() {
 	// Subscribe to the store directly instead of receiving
@@ -104,10 +101,9 @@ export default function Home() {
 	// hotkey first frame — no per-visit get_config, no chip flash.
 	const storeHotkey = useAppStore((s) => s.config?.hotkey);
 	const hotkey = formatHotkey(storeHotkey ?? HOTKEY_DEFAULT);
-	// The live MM:SS recording timer (elapsed seconds + its 1s interval)
-	// is owned by <RecordingTimer /> (./home/components), keeping the
-	// per-second tick state here re-rendered the whole Home tree every
-	// second. See RecordingTimer.tsx.
+	// The live MM:SS recording timer renders in the title bar
+	// (HomeStatusIndicator + RecordingTimer), ticking from the backend
+	// recording start — no per-second state in this tree.
 	const isRecording = recordingState === "recording";
 	// `let _cachedRecent` / `let _cachedStats` mutable bindings).
 	const cachedRecentRef = useRef<HistoryRecord[]>([]);
@@ -507,29 +503,11 @@ export default function Home() {
 		hint = { variant: "status", text: inlineStatus };
 	}
 
-	// Status pill, computed AFTER the dynamic line so the pill always
-	// agrees with it: when the line below the button is showing an error
-	// (no model selected, or a recording error with a message), the pill
-	// flips to the `error` state instead of staying in the underlying
-	// state (e.g. "Ready" while the page is actually broken).
-	// PILL/DESCRIPTION INVARIANT: the pill (`key`) and the description
-	// line (`hint`) MUST be derived from the same underlying state pair
-	// (`recordingState` + `lastError`, hydrated atomically by
-	// `applyStatusWithReason` in useConnection.ts). Deriving either one
-	// from an independent source re-opens the intermittent bug where the
-	// pill shows ERROR while the description still shows the normal
-	// dictate hint (or vice versa). `statusKeyFor` mirrors this contract:
-	// an error state without a message falls back to the ready key so the
-	// pill never advertises an error the description doesn't explain.
-	const baseKey = statusKeyFor(recordingState, !!lastError);
-	const key = hint?.variant === "error" ? "error" : baseKey;
-	// noUncheckedIndexedAccess: `STATUS_COLORS[key]` is `string | undefined`.
-	// `statusKeyFor` always returns a known key, but the index access still
-	// widens to `string | undefined` under strict TS; fall back to the
-	// shared idle sentinel so we never pass `undefined` to the
-	// `RecordingStatusPill` `statusColor` prop.
-	const statusColor = STATUS_COLORS[key] ?? DEFAULT_STATUS_COLOR;
-	const statusLabel = statusLabelFor(key) ?? t("home.ready");
+	// PILL/DESCRIPTION INVARIANT: the title-bar pill (HomeStatusIndicator,
+	// via the shared `homeStatusKey`) and this description line MUST be
+	// derived from the same underlying state pair (`recordingState` +
+	// `lastError`, hydrated atomically by `applyStatusWithReason` in
+	// useConnection.ts) — see `homeStatusKey` in ./home/lib/status.ts.
 
 	return (
 		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center gap-4 px-16 py-4">
@@ -560,15 +538,6 @@ export default function Home() {
 				</button>
 			)}
 
-			<div className="flex items-center gap-3">
-				<RecordingStatusPill
-					statusColor={statusColor}
-					statusLabel={statusLabel}
-					isRecording={isRecording}
-				/>
-				<RecordingTimer isRecording={isRecording} />
-			</div>
-
 			<MicToggleButton
 				isRecording={isRecording}
 				disabled={micDisabled}
@@ -580,7 +549,7 @@ export default function Home() {
 
 			{/* Single dynamic status line under the mic button, see the
                                 `hint` computation above for the state → content mapping.
-                                This is Home's ONE status live region: the pill above is a
+                                This is Home's ONE status live region: the title-bar pill is a
                                 plain <div> (no implicit `status` role) and the recording
                                 timer is role="timer" with explicit aria-live="off", so a
                                 state change announces exactly once here, no double

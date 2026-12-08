@@ -50,6 +50,10 @@ class StatusResponse(TypedDict):
     # applies to the next recording, never to the open stream.
     capturing_microphone_id: str | None
     capturing_microphone_label: str | None
+    # Wall-clock recording start (epoch seconds, ``None`` unless recording):
+    # the renderer timer derives elapsed from it so remounts keep the true
+    # elapsed instead of restarting at zero.
+    recording_started_at: float | None
 
 
 # the four ``DownloadXxx`` TypedDicts + ``DownloadResult`` union

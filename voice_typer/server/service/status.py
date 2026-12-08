@@ -1,7 +1,10 @@
 """Service status/metrics mixin."""
 
 import logging
+import math
+import numbers
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from voice_typer.server._audio_constants import WHISPER_SAMPLE_RATE
@@ -151,6 +154,27 @@ class StatusMixin(ServiceMixinBase):
         self._pack_status_cached_at = now
         return dict(state)
 
+    @staticmethod
+    def _recording_start_epoch(anchor: object, clock: Callable[[], float]) -> float | None:
+        """Wall-clock recording start (epoch s) from a monotonic anchor.
+
+        The tray anchor and the recorder start are monotonic/perf-counter
+        readings, meaningless across processes; the elapsed delta against
+        the SAME clock converts to a wall start the renderer can subtract
+        its own ``Date.now()`` from, so a remounted timer shows the true
+        elapsed instead of restarting at zero. ``None`` for garbage
+        anchors (bool, non-Real, non-finite, non-positive, future).
+        """
+        if isinstance(anchor, bool) or not isinstance(anchor, numbers.Real):
+            return None
+        anchor_f = float(anchor)
+        if not math.isfinite(anchor_f) or anchor_f <= 0:
+            return None
+        elapsed = clock() - anchor_f
+        if not math.isfinite(elapsed) or elapsed < 0:
+            return None
+        return time.time() - elapsed
+
     def get_status(self) -> "StatusResponse":
         """Return the current app state plus audio-quality telemetry."""
         app = self._app
@@ -199,6 +223,27 @@ class StatusMixin(ServiceMixinBase):
                 capturing_label = raw_label if isinstance(raw_label, str) and raw_label else None
         except Exception:
             log.debug("[SERVICE] could not read capturing microphone", exc_info=True)
+        # Authoritative recording start for the renderer timer: the tray
+        # anchor is set on the RECORDING transition (the same call the
+        # status_change push wraps) and backs the tray tooltip, so the
+        # Home/title-bar timer and the tooltip always agree. The recorder
+        # start covers a missing tray anchor.
+        recording_started_at: float | None = None
+        if status_str == "recording":
+            try:
+                tray = getattr(app, "tray", None)
+                recording_started_at = self._recording_start_epoch(
+                    getattr(tray, "_recording_started_at", None), time.monotonic
+                )
+                if recording_started_at is None:
+                    recorder_obj = getattr(app, "recorder", None)
+                    recording_started_at = self._recording_start_epoch(
+                        getattr(recorder_obj, "_recording_start_time", None),
+                        time.perf_counter,
+                    )
+            except Exception:
+                log.debug("[SERVICE] could not read recording start", exc_info=True)
+                recording_started_at = None
         return {
             "status": status_str,
             "message": message,
@@ -210,6 +255,7 @@ class StatusMixin(ServiceMixinBase):
             "level_monitor_noise_suppression": audio["level_monitor"]["noise_suppression"],
             "capturing_microphone_id": capturing_id,
             "capturing_microphone_label": capturing_label,
+            "recording_started_at": recording_started_at,
         }
 
     def _read_output_level(self) -> float | None:

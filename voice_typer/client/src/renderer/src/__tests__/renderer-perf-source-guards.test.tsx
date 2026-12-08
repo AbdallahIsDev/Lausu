@@ -151,19 +151,33 @@ describe("Home subcomponents are memoized extracted components", () => {
 
 	it("Home composes the extracted memoized components (no inline copies)", () => {
 		const src = readSrc("pages/Home.tsx");
-		for (const { name } of MEMO_COMPONENTS) {
+		// The mic toggle still lives in the Home body; the status pill +
+		// recording timer moved to the title-bar center
+		// (HomeStatusIndicator), so Home must NOT import or declare them.
+		expect(src).toMatch(
+			/import\s+\{\s*MicToggleButton\s*\}\s+from\s+"\.\/home\/components\/MicToggleButton"/,
+		);
+		for (const name of ["RecordingStatusPill", "RecordingTimer"] as const) {
 			expect(
 				src,
-				`Expected Home.tsx to import ${name} from ./home/components/${name}`,
-			).toMatch(
-				new RegExp(
-					`import\\s+\\{\\s*${name}\\s*\\}\\s+from\\s+"./home/components/${name}"`,
-				),
-			);
+				`Home.tsx must not import ${name} (title-bar center owns it)`,
+			).not.toMatch(new RegExp(`import\\s+\\{[^}]*${name}`));
 		}
 		// And none of them may be re-declared inline in Home.tsx.
 		for (const { name } of MEMO_COMPONENTS) {
 			expect(src).not.toMatch(new RegExp(`function\\s+${name}\\b`));
+		}
+		// The title-bar indicator composes the pill + timer instead.
+		const indicator = readSrc("components/layout/HomeStatusIndicator.tsx");
+		for (const name of ["RecordingStatusPill", "RecordingTimer"] as const) {
+			expect(
+				indicator,
+				`Expected HomeStatusIndicator to import ${name}`,
+			).toMatch(
+				new RegExp(
+					`import\\s+\\{\\s*${name}\\s*\\}\\s+from\\s+"@/pages/home/components/${name}"`,
+				),
+			);
 		}
 	});
 

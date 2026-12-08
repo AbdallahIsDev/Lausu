@@ -3,7 +3,13 @@ import type { ErrorCodes } from "./enums";
 export interface StatusChangeEvent {
 	type: "status_change";
 	// message mirrors set_state(state, message); optional for legacy emitters.
-	data: { status: string; message?: string };
+	// recording_started_at (epoch s) rides the recording push when the
+	// backend includes it; consumers also seed from get_status.
+	data: {
+		status: string;
+		message?: string;
+		recording_started_at?: number | null;
+	};
 }
 
 // message OPTIONAL (unknown_tray_item omits it); other fields optional.

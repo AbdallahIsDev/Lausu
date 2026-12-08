@@ -73,7 +73,7 @@ def _idle_tooltip_label(tray: TrayIcon) -> str:
 
 def compute_tooltip(tray: TrayIcon, state: AppState, message: str) -> str:
     """Compute the tray tooltip: ``<APP_NAME> | <msg|state> [- CPU fallback]
-    [- mm:ss] [| <model>] [| <hotkey>]``. Segments split on `` | `` only;
+    [| mm:ss] [| <model>] [| <hotkey>]``. Segments split on `` | `` only;
     in-segment qualifiers use `` - `` so there are no nested parentheses
     (e.g. ``Lausu | Ready | GPU | Whisper Large V3 | Caps Lock``). Shared
     by _apply_state + _publish_tray_state so pystray + Tauri stay in sync."""
@@ -98,7 +98,7 @@ def compute_tooltip(tray: TrayIcon, state: AppState, message: str) -> str:
         title += " - CPU fallback"
     if state == AppState.RECORDING and tray._recording_started_at is not None:
         elapsed = time.monotonic() - tray._recording_started_at
-        title += f" - {tray._format_elapsed(elapsed)}"
+        title += f" | {tray._format_elapsed(elapsed)}"
     # Model name suffix, only when the configured model is ACTUALLY
     if tray._config and not plugin_name:  # model name
         from voice_typer.server.tray_models import is_active_model_downloaded, tooltip_model_label
