@@ -15,7 +15,6 @@ import {
 	type CloudProvider,
 	cloudModelLabel,
 	formatCloudWer,
-	formatModelSpeed,
 	isRealtimeGuardOnly,
 } from "@/lib/utils/models";
 import type { LausuConfig } from "@/types/config";
@@ -55,8 +54,7 @@ vi.mock("@/components/ui/input", () => ({
 	),
 }));
 
-/** Wrap in the shared TooltipProvider so the icon-only metadata chips
- *  (language / speed) mount their Radix tooltip. */
+/** Wrap in the shared TooltipProvider so any Radix tooltip mounts. */
 function renderPanel(ui: React.ReactElement) {
 	return render(<TooltipProvider delayDuration={200}>{ui}</TooltipProvider>);
 }
@@ -413,7 +411,7 @@ describe("CloudProvidersPanel, Configure is a provider-level action", () => {
 describe("CloudProvidersPanel, model rows + activation", () => {
 	afterEach(() => cleanup());
 
-	it("renders each model row's metadata as a WER pair + icon-only chips (no text pills)", () => {
+	it("renders each model row's metadata as a WER pair only (no chips)", () => {
 		renderPanel(<CloudProvidersPanel {...baseProps} />);
 		expandProviderGroup("OpenAI");
 
@@ -428,28 +426,13 @@ describe("CloudProvidersPanel, model rows + activation", () => {
 			screen.getByText(`: ${formatCloudWer(modelAt(0).wer)}`),
 		).toBeInTheDocument();
 
-		// Speed + multilingual are icon-only buttons; their meaning
-		// lives in the accessible name + tooltip, never as visible text.
-		// The SPEED chip replaced the old cloud chip: on the Cloud tab
-		// every row is a cloud model, so "Cloud" restated the tab.
-		//
-		// Count-based, NOT `getByRole`: several OpenAI rows now share one
-		// speed tier (whisper-1 and gpt-transcribe are both "Medium"), so a
-		// single-element query would throw on a legitimate catalogue.
-		expect(screen.getAllByRole("button", { name: / Speed$/ })).toHaveLength(
-			openaiModels.length,
-		);
-		for (const model of openaiModels) {
-			expect(
-				screen.getAllByRole("button", {
-					name: `${formatModelSpeed(model.speed_rating)} Speed`,
-				}).length,
-			).toBeGreaterThan(0);
-		}
+		// No speed chip (every row carried the same bolt, which told the
+		// user nothing) and no language chip: no per-model language list
+		// is declared anywhere in the repo for cloud models, so the row
+		// shows nothing rather than a guessed "Multilingual".
+		expect(screen.queryByRole("button", { name: / Speed$/ })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Cloud" })).toBeNull();
-		expect(
-			screen.getAllByRole("button", { name: "Multilingual" }),
-		).toHaveLength(openaiModels.length);
+		expect(screen.queryByRole("button", { name: "Multilingual" })).toBeNull();
 		expect(screen.queryByText("Cloud")).toBeNull();
 		expect(screen.queryByText("Multilingual")).toBeNull();
 	});

@@ -21,6 +21,12 @@ ALLOWED_UNTRANSLATED = {
     "computeDevice.cpu",  # "CPU", universal hardware acronym
     "computeDevice.gpu",  # "GPU", universal hardware acronym
     "settings.languageHindi",  # "Hindi", proper noun
+    # "Filipino" is the standard demonym in German and Spanish too
+    # (same cognate class as nav.chat below); other locales differ.
+    "settings.languageFilipino",
+    # Pure size literal ("1.31 GB"): hi/zh keep Latin digits + the GB
+    # abbreviation, which is their normal numeric rendering.
+    "settings.translationModelSize",
     "nav.microphone",  # "Microphone", technical term
     # "Chat" is the standard computing term in German and Spanish, spelled
     # identically (same class as "Plugins" above). The page title reuses it.
@@ -338,7 +344,6 @@ PRE_EXISTING_UNTRANSLATED = {
     "models.download.deps",
     "models.card.multilingual",
     "models.card.englishOnly",
-    "models.card.speedSuffix",
     "models.card.distilled",
     "models.card.activeAria",
     "models.card.useAria",

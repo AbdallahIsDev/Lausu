@@ -21,10 +21,6 @@ import {
 	ModelGroupTrigger,
 	ModelVariantRow,
 } from "@/components/models/ModelGroupList";
-import {
-	LanguageScopeTag,
-	SpeedTag,
-} from "@/components/models/ModelMetaIconTags";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -288,34 +284,21 @@ function CloudModelRow({
 		<ModelVariantRow
 			name={label}
 			meta={
-				<>
-					{/* WER, the same figure the Local tab shows — and, like
-					    the Local rows, rendered ONLY when a pooled
-					    real-world benchmark actually covers the model.
-					    `null` used to render as "WER : —", which spent a
-					    label on an absence and read as a broken value;
-					    hiding the pair is the honest version. Never
-					    guessed — see `formatCloudWer`. */}
-					{model.wer !== null && (
-						<MetadataPair
-							label={t("models.card.werLabel")}
-							value={formatCloudWer(model.wer)}
-						/>
-					)}
-					{/* Same two-group structure as the Local rows
-					    (C-MODELS-2): the information group is the WER pair
-					    above (spaced `gap-x-3` by `ModelVariantRow`), and
-					    this span is the chip group at the tighter
-					    `gap-x-1.5`. The cloud chip that used to open this
-					    group is gone: every row on THIS tab is a cloud
-					    model, so a cloud glyph with a "Cloud" tooltip
-					    restated the tab. The speed chip takes its place —
-					    that is the fact the user cannot read off the tab. */}
-					<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
-						<LanguageScopeTag multilingual />
-						<SpeedTag rating={model.speed_rating} />
-					</span>
-				</>
+				// WER, the same figure the Local tab shows — and, like
+				// the Local rows, rendered ONLY when a pooled real-world
+				// benchmark actually covers the model. `null` used to
+				// render as "WER : —", which spent a label on an absence
+				// and read as a broken value; hiding the pair is the
+				// honest version. Never guessed — see `formatCloudWer`.
+				// No language/speed chips: no per-model language list is
+				// declared for cloud models anywhere, and every row
+				// carried the same speed bolt, so both were removed.
+				model.wer !== null ? (
+					<MetadataPair
+						label={t("models.card.werLabel")}
+						value={formatCloudWer(model.wer)}
+					/>
+				) : undefined
 			}
 			actions={
 				realtime ? (

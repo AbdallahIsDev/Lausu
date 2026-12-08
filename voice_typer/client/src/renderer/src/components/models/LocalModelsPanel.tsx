@@ -15,7 +15,7 @@ import {
 import {
 	DistilledTag,
 	LanguageScopeTag,
-	SpeedTag,
+	languageScopeKind,
 } from "@/components/models/ModelMetaIconTags";
 import { useModelDownloadQueue } from "@/components/models/useModelDownloadQueue";
 import { Button } from "@/components/ui/button";
@@ -303,7 +303,7 @@ export const LocalModelsPanel = memo(function LocalModelsPanel({
 // ── Metadata line (label+value pairs vs metadata icon chips) ───────────
 // Distinguishes label+value pairs (VRAM/RAM, WER, muted label, colon,
 // primary value) from the icon-only descriptive chips (language scope,
-// speed, Distilled). Size is NOT part of this line anymore (moved into
+// Distilled). Size is NOT part of this line anymore (moved into
 // the download button).
 function ModelMetadataLine({ meta }: { meta: ModelMetadata }) {
 	// Same flag `DeviceToggle` reads (absent = GPU-less). On a CPU-only
@@ -330,19 +330,23 @@ function ModelMetadataLine({ meta }: { meta: ModelMetadata }) {
 			)}
 			{/* The metadata line is TWO independent groups: the
                             information group (VRAM/WER pairs above) and this
-                            icon-chip group (language scope, speed, Distilled).
+                            icon-chip group (language scope, Distilled).
                             The outer flex (`ModelVariantRow`) keeps `gap-x-3`
                             between the last information pair and this group; the
                             chips WITHIN the group use the tighter `gap-x-1.5`
                             so they read as one cluster instead of being spaced
                             as far apart as the VRAM/WER metrics. Each chip is
-                            icon-only; its meaning (e.g. "Fast Speed") lives in
-                            its hover/focus tooltip + accessible name. */}
-			<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
-				<LanguageScopeTag multilingual={meta.multilingual} />
-				<SpeedTag rating={meta.speed_rating} />
-				{meta.is_distilled && <DistilledTag />}
-			</span>
+                            icon-only; its meaning lives in its hover/focus
+                            tooltip + accessible name. The group renders only
+                            when a chip does: undeclared language support and
+                            not distilled leave no empty cluster behind. */}
+			{(languageScopeKind(meta.supported_languages) !== null ||
+				meta.is_distilled) && (
+				<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
+					<LanguageScopeTag languages={meta.supported_languages} />
+					{meta.is_distilled && <DistilledTag />}
+				</span>
+			)}
 		</>
 	);
 }

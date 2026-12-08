@@ -62,8 +62,34 @@ export const TRANSLATION_TARGET_CODES: ReadonlySet<string> = new Set([
 	"de",
 ]);
 
+/**
+ * Codes models declare in their published language lists
+ * (`model_language_support.py`: Parakeet 25, Qwen3 30) that the spoken
+ * dropdowns above do not offer. Label keys only — dropdown membership
+ * stays `LANGUAGE_OPTIONS` above; these exist so a model row can name
+ * every language its model declares.
+ */
+const MODEL_ONLY_LANGUAGE_LABEL_KEYS: Readonly<Record<string, string>> = {
+	bg: "settings.languageBulgarian",
+	hr: "settings.languageCroatian",
+	et: "settings.languageEstonian",
+	lv: "settings.languageLatvian",
+	lt: "settings.languageLithuanian",
+	mt: "settings.languageMaltese",
+	sk: "settings.languageSlovak",
+	sl: "settings.languageSlovenian",
+	uk: "settings.languageUkrainian",
+	yue: "settings.languageCantonese",
+	fil: "settings.languageFilipino",
+	fa: "settings.languagePersian",
+	ms: "settings.languageMalay",
+	mk: "settings.languageMacedonian",
+};
+
 /** Code → i18n label-key lookup for display (formatLanguage). */
-export const LANGUAGE_LABEL_KEYS: Readonly<Record<string, string>> =
-	Object.fromEntries(
+export const LANGUAGE_LABEL_KEYS: Readonly<Record<string, string>> = {
+	...Object.fromEntries(
 		LANGUAGE_OPTIONS.map(({ value, labelKey }) => [value, labelKey]),
-	);
+	),
+	...MODEL_ONLY_LANGUAGE_LABEL_KEYS,
+};

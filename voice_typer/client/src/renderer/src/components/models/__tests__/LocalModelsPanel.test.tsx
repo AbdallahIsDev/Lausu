@@ -70,7 +70,7 @@ vi.mock("@/components/models/DownloadProgressBar", () => ({
 }));
 
 /** Wrap in the shared TooltipProvider so the icon-only metadata chips
- *  (language / speed / distilled) mount their Radix tooltip. */
+ *  (language / distilled) mount their Radix tooltip. */
 function renderPanel(ui: React.ReactElement) {
 	return render(<TooltipProvider delayDuration={200}>{ui}</TooltipProvider>);
 }
@@ -355,7 +355,7 @@ describe("LocalModelsPanel, UI/UX overhaul: metadata line + display names", () =
 		).toBeInTheDocument();
 	});
 
-	it("renders VRAM as a label+value pair and language/speed as icon-only chips", () => {
+	it("renders VRAM as a label+value pair and the language chip, with no speed chip", () => {
 		useAppStore.setState({ config: { gpu_available: true } });
 		renderPanel(<LocalModelsPanel {...baseProps} />);
 		// VRAM label (muted) + colon + value, one pair per variant.
@@ -363,17 +363,14 @@ describe("LocalModelsPanel, UI/UX overhaul: metadata line + display names", () =
 		expect(vramLabels.length).toBeGreaterThanOrEqual(1);
 		// ~512 MB for tinyMeta.
 		expect(screen.getByText(/: ~512 MB/i)).toBeInTheDocument();
-		// Language scope + speed are icon-only buttons: no visible label
+		// The language chip is an icon-only button: no visible label
 		// text, the meaning lives in the accessible name + tooltip.
 		expect(
 			screen.getAllByRole("button", { name: "English Only" }).length,
 		).toBeGreaterThanOrEqual(1);
-		expect(
-			screen.getAllByRole("button", { name: "Fast Speed" }).length,
-		).toBeGreaterThanOrEqual(1);
-		expect(
-			screen.getAllByRole("button", { name: "Slow Speed" }).length,
-		).toBeGreaterThanOrEqual(1);
+		// No speed bolt on any row: every model carried the same chip,
+		// so it told the user nothing.
+		expect(screen.queryByRole("button", { name: / Speed$/ })).toBeNull();
 		expect(screen.queryByText("English Only")).toBeNull();
 		expect(screen.queryByText("Fast Speed")).toBeNull();
 		expect(screen.queryByText("Slow Speed")).toBeNull();
@@ -383,9 +380,37 @@ describe("LocalModelsPanel, UI/UX overhaul: metadata line + display names", () =
 		renderPanel(<LocalModelsPanel {...baseProps} />);
 		// Radix opens the tooltip on pointer-enter AND on keyboard focus,
 		// so focusing the chip is the deterministic way to assert it.
-		screen.getAllByRole("button", { name: "Fast Speed" })[0]?.focus();
+		screen.getAllByRole("button", { name: "English Only" })[0]?.focus();
 		const tip = await screen.findByRole("tooltip");
-		expect(tip.textContent).toContain("Fast Speed");
+		expect(tip.textContent).toContain("English Only");
+	});
+
+	it("a declared language list reaches the chip's accessible name", () => {
+		const listCatalog: Record<string, ModelMetadata> = {
+			// biome-ignore lint/style/noNonNullAssertion: catalog fixture is populated in beforeEach
+			tiny: { ...catalog.tiny!, supported_languages: ["en", "ar", "bg"] },
+		};
+		renderPanel(
+			<LocalModelsPanel
+				{...baseProps}
+				modelCatalog={listCatalog}
+				modelFamilies={[
+					{
+						// biome-ignore lint/style/noNonNullAssertion: families fixture is populated in beforeEach
+						...families[0]!,
+						variants: [
+							// biome-ignore lint/style/noNonNullAssertion: guarded by truthy expect above
+							families[0]!.variants[0]!,
+						],
+					},
+				]}
+			/>,
+		);
+		const chip = screen.getByRole("button", {
+			name: /Supported languages:/,
+		});
+		expect(chip.getAttribute("aria-label")).toContain("Arabic");
+		expect(chip.getAttribute("aria-label")).toContain("Bulgarian");
 	});
 
 	it("renders the WER label+value pair when the catalog supplies a published WER", () => {
@@ -599,9 +624,7 @@ describe("LocalModelsPanel, memory label follows gpu_available", () => {
 			expect(
 				screen.getAllByRole("button", { name: "English Only" }).length,
 			).toBeGreaterThanOrEqual(1);
-			expect(
-				screen.getAllByRole("button", { name: "Fast Speed" }).length,
-			).toBeGreaterThanOrEqual(1);
+			expect(screen.queryByRole("button", { name: / Speed$/ })).toBeNull();
 			unmount();
 		}
 	});

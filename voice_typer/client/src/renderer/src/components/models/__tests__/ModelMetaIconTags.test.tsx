@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	DistilledTag,
 	LanguageScopeTag,
-	SpeedTag,
+	languageScopeKind,
 } from "@/components/models/ModelMetaIconTags";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -35,11 +35,44 @@ function renderChip(node: React.ReactNode) {
 	return render(<TooltipProvider delayDuration={200}>{node}</TooltipProvider>);
 }
 
+// nvidia/parakeet-tdt-0.6b-v3's published list, mirrored from
+// `voice_typer/server/model_language_support.py` PARAKEET_LANGUAGES.
+const PARAKEET_CODES = [
+	"bg",
+	"hr",
+	"cs",
+	"da",
+	"nl",
+	"en",
+	"et",
+	"fi",
+	"fr",
+	"de",
+	"el",
+	"hu",
+	"it",
+	"lv",
+	"lt",
+	"mt",
+	"pl",
+	"pt",
+	"ro",
+	"sk",
+	"sl",
+	"es",
+	"sv",
+	"ru",
+	"uk",
+];
+
 describe("metadata icon chips, icon-only with a hover/focus tooltip", () => {
 	afterEach(() => cleanup());
 
-	it("multilingual renders a globe chip labelled 'Multilingual'", () => {
-		renderChip(<LanguageScopeTag multilingual />);
+	it("null (declared all languages) renders a globe chip labelled 'Multilingual'", () => {
+		// Backend `supported_languages=None` means "every language the
+		// decode accepts" (Whisper) — the onboarding badge reads the
+		// same case as "Multilingual", so the chip keeps that wording.
+		renderChip(<LanguageScopeTag languages={null} />);
 		const chip = screen.getByRole("button", { name: "Multilingual" });
 		expect(chip.querySelector('[data-testid="hugeicon"]')).toHaveAttribute(
 			"data-name",
@@ -49,8 +82,44 @@ describe("metadata icon chips, icon-only with a hover/focus tooltip", () => {
 		expect(chip.textContent).toBe("");
 	});
 
+	it("a declared list renders a globe chip naming the languages", () => {
+		renderChip(<LanguageScopeTag languages={["en", "ar"]} />);
+		const chip = screen.getByRole("button", {
+			name: "Supported languages: English, Arabic",
+		});
+		expect(chip.querySelector('[data-testid="hugeicon"]')).toHaveAttribute(
+			"data-name",
+			"Globe02Icon",
+		);
+		expect(chip.textContent).toBe("");
+	});
+
+	it("a long declared list truncates the tooltip but keeps the full list accessible", async () => {
+		renderChip(<LanguageScopeTag languages={PARAKEET_CODES} />);
+		const chip = screen.getByRole("button", { name: /Supported languages:/ });
+		// Accessible name carries EVERY declared language, first to last.
+		const aria = chip.getAttribute("aria-label") ?? "";
+		expect(aria).toContain("Bulgarian");
+		expect(aria).toContain("Ukrainian");
+		// Tooltip shows the first names plus the "+N more" remainder.
+		chip.focus();
+		const tip = await screen.findByRole("tooltip");
+		expect(tip.textContent).toContain("Bulgarian");
+		expect(tip.textContent).toContain("+19 more");
+		expect(tip.textContent).not.toContain("Ukrainian");
+	});
+
+	it("the zh entry reads 'Chinese (Mandarin)' in a language list", () => {
+		renderChip(<LanguageScopeTag languages={["zh", "en"]} />);
+		expect(
+			screen.getByRole("button", {
+				name: "Supported languages: Chinese (Mandarin), English",
+			}),
+		).toBeInTheDocument();
+	});
+
 	it("English-only renders the 'Aa' text glyph chip", () => {
-		renderChip(<LanguageScopeTag multilingual={false} />);
+		renderChip(<LanguageScopeTag languages={["en"]} />);
 		const chip = screen.getByRole("button", { name: "English Only" });
 		expect(chip.querySelector('[data-testid="hugeicon"]')).toHaveAttribute(
 			"data-name",
@@ -58,13 +127,20 @@ describe("metadata icon chips, icon-only with a hover/focus tooltip", () => {
 		);
 	});
 
-	it("the speed chip is a bolt whose label states the rating", () => {
-		renderChip(<SpeedTag rating="fast" />);
-		const chip = screen.getByRole("button", { name: "Fast Speed" });
-		expect(chip.querySelector('[data-testid="hugeicon"]')).toHaveAttribute(
-			"data-name",
-			"ZapIcon",
-		);
+	it("undeclared support (undefined or empty) renders no chip at all", () => {
+		const { unmount } = renderChip(<LanguageScopeTag languages={undefined} />);
+		expect(screen.queryByRole("button")).toBeNull();
+		unmount();
+		renderChip(<LanguageScopeTag languages={[]} />);
+		expect(screen.queryByRole("button")).toBeNull();
+	});
+
+	it("languageScopeKind classifies declared-all, english-only, list, undeclared", () => {
+		expect(languageScopeKind(null)).toBe("all");
+		expect(languageScopeKind(["en"])).toBe("english-only");
+		expect(languageScopeKind(["en", "ar"])).toBe("list");
+		expect(languageScopeKind(undefined)).toBeNull();
+		expect(languageScopeKind([])).toBeNull();
 	});
 
 	it("the distilled chip is a flask labelled 'Distilled'", () => {
@@ -78,19 +154,25 @@ describe("metadata icon chips, icon-only with a hover/focus tooltip", () => {
 
 	// There is deliberately no cloud chip: its only caller was the Cloud
 	// Models tab, where every row is a cloud model, so the chip plus its
-	// "Cloud" tooltip only restated the tab. `SpeedTag` took its place.
-	// This guards against the chip being reintroduced on its own.
-	it("exports no cloud chip", async () => {
+	// "Cloud" tooltip only restated the tab. And no speed chip: every
+	// model row carried the same bolt, which told the user nothing.
+	// These guards keep both from being reintroduced on their own.
+	it("exports no cloud or speed chip", async () => {
 		const mod = await import("@/components/models/ModelMetaIconTags");
 		expect("CloudTag" in mod).toBe(false);
+		expect("SpeedTag" in mod).toBe(false);
 	});
 
 	it("focusing a chip opens a tooltip carrying the same meaning", async () => {
-		renderChip(<SpeedTag rating="slow" />);
-		screen.getByRole("button", { name: "Slow Speed" }).focus();
+		renderChip(<LanguageScopeTag languages={["en", "ar"]} />);
+		screen
+			.getByRole("button", {
+				name: "Supported languages: English, Arabic",
+			})
+			.focus();
 		// Radix opens on focus as well as hover, so the tooltip text is
 		// assertable without synthetic pointer events.
 		const tip = await screen.findByRole("tooltip");
-		expect(tip.textContent).toContain("Slow Speed");
+		expect(tip.textContent).toContain("Supported languages: English, Arabic");
 	});
 });

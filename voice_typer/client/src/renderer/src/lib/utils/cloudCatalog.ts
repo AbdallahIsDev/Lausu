@@ -49,8 +49,8 @@ export interface CloudModel {
 	 * understate everyday errors 2-3x).
 	 */
 	wer: number | null;
-	/** Transcription speed tier (`"fast"` | `"medium"` | `"slow"`),
-	 *  rendered by `SpeedTag` exactly as the local model rows do. */
+	/** Transcription speed tier (`"fast"` | `"medium"` | `"slow"`).
+	 *  Catalogue data only: model rows no longer render a speed chip. */
 	speed_rating: string;
 	/**
 	 * Listed but never selectable: a streaming-only model the batch
