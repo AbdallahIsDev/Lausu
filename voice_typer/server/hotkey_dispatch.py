@@ -124,7 +124,11 @@ class HotkeyDispatchMixin:
                     finally:
                         # The press just started its cycle (the timer was armed
                         # before it): bind the timer to that cycle, not the last.
-                        self._bind_ptt_safety_timer_to_current_cycle()
+                        # Guarded: the method lives on the PTT-safety mixin, so
+                        # a bare dispatch mixin (unit tests) has no timer to bind.
+                        _bind = getattr(self, "_bind_ptt_safety_timer_to_current_cycle", None)
+                        if callable(_bind):
+                            _bind()
 
         return _dictation_callback
 
