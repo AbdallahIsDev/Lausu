@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-08T19:15:21Z
+> Generated: 2026-12-08T19:16:53Z
 > Data branch commit: `857a5b2`
 
 ## Currently failing
@@ -507,14 +507,119 @@
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
 - Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
+- Step: Run rustsec/audit-check@v2
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 33. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (windows-2022, 3.11, 1) · Leg: windows-2022, 3.11, 1
+- Step: Run windows shard tests
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
+```
+
+### 34. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 35. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 36. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: Pre-commit hygiene · Leg: ubuntu-22.04
+- Step: Run pre-commit hygiene hooks
+- Category: pre-commit hygiene
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 37. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 38. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 39. Build installer — failure
+
+- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
+- Event: push · Branch: main
+- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
+- Job: test (windows-2022, 3.11, 0) · Leg: windows-2022, 3.11, 0
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
 ```
 
 ## Resolved recently
