@@ -225,6 +225,81 @@ describe("DictionaryAutomationSettings, in-section search and persistence", () =
 });
 
 // ─────────────────────────────────────────────────────────────────────
+// PostProcessing: translation model row, Terminology box, toggle defaults
+// ─────────────────────────────────────────────────────────────────────
+describe("PostProcessingSettingsSection, translation model row", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		cleanup();
+	});
+
+	it("titles the row Translation model and shows only the bare size on the button", () => {
+		renderWithProviders(
+			<PostProcessingSettingsSection
+				config={makeConfig()}
+				updateConfig={noopUpdate}
+				updateConfigDebounced={noopDebounced}
+				isVisible={alwaysVisible}
+			/>,
+		);
+		expect(screen.getByText("Translation model")).toBeTruthy();
+		expect(
+			screen.queryByText("Download translation model (1.31 GB)"),
+		).toBeNull();
+		const button = screen.getByRole("button", {
+			name: "Download translation model (1.31 GB)",
+		});
+		expect(button.textContent?.trim()).toBe("1.31 GB");
+	});
+
+	it("renders Terminology through the shared Textarea component", () => {
+		renderWithProviders(
+			<PostProcessingSettingsSection
+				config={makeConfig()}
+				updateConfig={noopUpdate}
+				updateConfigDebounced={noopDebounced}
+				isVisible={alwaysVisible}
+			/>,
+		);
+		const box = screen.getByLabelText("Terminology") as HTMLTextAreaElement;
+		// Shared ui/textarea contract, not a hand-rolled bordered box.
+		expect(box.getAttribute("data-slot")).toBe("textarea");
+		expect(box.className).toContain("rounded-lg");
+		expect(box.className).not.toContain("rounded-md");
+		expect(box.className).not.toContain("bg-background");
+	});
+
+	it("defaults Auto Punctuation and Text Cleanup ON when the config omits them", () => {
+		const cfg = makeConfig({
+			auto_punctuation: undefined,
+			text_cleanup_enabled: undefined,
+		});
+		renderWithProviders(
+			<PostProcessingSettingsSection
+				config={cfg}
+				updateConfig={noopUpdate}
+				updateConfigDebounced={noopDebounced}
+				isVisible={alwaysVisible}
+			/>,
+		);
+		expect(
+			(
+				screen.getByRole("switch", {
+					name: "Auto Punctuation",
+				}) as HTMLButtonElement
+			).getAttribute("aria-checked"),
+		).toBe("true");
+		expect(
+			(
+				screen.getByRole("switch", {
+					name: "Text Cleanup",
+				}) as HTMLButtonElement
+			).getAttribute("aria-checked"),
+		).toBe("true");
+	});
+});
+
+// ─────────────────────────────────────────────────────────────────────
 // Shared helper primitives (settingsRowGating)
 // ─────────────────────────────────────────────────────────────────────
 describe("settingsRowGating helpers", () => {

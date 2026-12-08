@@ -807,6 +807,8 @@
 		"translationSameAsSpoken": "Wie gesprochen",
 		"translationGlossary": "Terminologie",
 		"translationGlossaryInfo": "Ein Begriff pro Zeile als Quelle => Übersetzung. Produkt- und UI-Namen bleiben unverändert.",
+		"translationModel": "Übersetzungsmodell",
+		"translationModelSize": "1,31 GB",
 		"translationDownload": "Übersetzungsmodell herunterladen (1,31 GB)",
 		"translationDownloadFailed": "Das Übersetzungsmodell konnte nicht heruntergeladen werden. Versuche es erneut.",
 		"translationDownloadRequired": "Das Übersetzungsmodell ist nicht heruntergeladen. Klicke auf „Übersetzungsmodell herunterladen“, um die Übersetzung zu aktivieren.",

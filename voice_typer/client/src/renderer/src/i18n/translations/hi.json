@@ -801,6 +801,8 @@
 		"translationSameAsSpoken": "जैसे बोला गया",
 		"translationGlossary": "शब्दावली",
 		"translationGlossaryInfo": "प्रत्येक पंक्ति में एक शब्द स्रोत => अनुवाद। उत्पाद और UI नाम वैसे ही रहते हैं।",
+		"translationModel": "अनुवाद मॉडल",
+		"translationModelSize": "1.31 GB",
 		"translationDownload": "अनुवाद मॉडल डाउनलोड करें (1.31 GB)",
 		"translationDownloadFailed": "अनुवाद मॉडल डाउनलोड नहीं हो सका। फिर से प्रयास करें।",
 		"translationDownloadRequired": "अनुवाद मॉडल डाउनलोड नहीं किया गया है। अनुवाद चालू करने के लिए “अनुवाद मॉडल डाउनलोड करें” दबाएँ।",

@@ -815,6 +815,8 @@
 		"translationSameAsSpoken": "Same as spoken",
 		"translationGlossary": "Terminology",
 		"translationGlossaryInfo": "One pinned term per line as source => translation. Product and UI names stay verbatim.",
+		"translationModel": "Translation model",
+		"translationModelSize": "1.31 GB",
 		"translationDownload": "Download translation model (1.31 GB)",
 		"translationDownloadFailed": "Could not download the translation model. Try again.",
 		"translationDownloadRequired": "Translation model is not downloaded. Press Download translation model to enable translation.",

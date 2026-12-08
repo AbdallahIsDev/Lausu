@@ -16,6 +16,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n/i18n";
 import {
 	LANGUAGE_OPTIONS,
@@ -69,7 +70,7 @@ export const PostProcessingSettingsSection = memo(
 				info: t("settings.translationGlossaryInfo"),
 			},
 			{
-				label: t("settings.translationDownload"),
+				label: t("settings.translationModel"),
 				info: t("settings.translationTargetInfo"),
 			},
 			{
@@ -190,8 +191,8 @@ export const PostProcessingSettingsSection = memo(
 								label={t("settings.translationGlossary")}
 								info={t("settings.translationGlossaryInfo")}
 							>
-								<textarea
-									className="min-h-20 w-72 rounded-md border border-border bg-background px-3 py-2 text-sm"
+								<Textarea
+									className="min-h-20 w-72 resize-y"
 									value={cfg.translation_glossary ?? ""}
 									onChange={(event) =>
 										updateConfigDebounced(
@@ -206,18 +207,18 @@ export const PostProcessingSettingsSection = memo(
 						)}
 
 						{isVisible(
-							t("settings.translationDownload"),
+							t("settings.translationModel"),
 							t("settings.translationTargetInfo"),
 							postProcessingTitle,
 						) && (
 							<SettingRow
-								label={t("settings.translationDownload")}
+								label={t("settings.translationModel")}
 								info={t("settings.translationTargetInfo")}
 							>
 								<TranslationModelDownloadRow
 									config={cfg}
 									downloadLabel={t("settings.translationDownload")}
-									sizeLabel={t("settings.translationDownload")}
+									sizeLabel={t("settings.translationModelSize")}
 								/>
 							</SettingRow>
 						)}
@@ -232,7 +233,7 @@ export const PostProcessingSettingsSection = memo(
 								info={t("settings.autoPunctuationInfo")}
 							>
 								<Switch
-									checked={cfg.auto_punctuation ?? false}
+									checked={cfg.auto_punctuation ?? true}
 									onCheckedChange={handleAutoPunctuationChange}
 									aria-label={t("settings.autoPunctuation")}
 								/>
@@ -249,7 +250,7 @@ export const PostProcessingSettingsSection = memo(
 								info={t("settings.textCleanupInfo")}
 							>
 								<Switch
-									checked={cfg.text_cleanup_enabled}
+									checked={cfg.text_cleanup_enabled ?? true}
 									onCheckedChange={handleTextCleanupChange}
 									aria-label={t("settings.textCleanupLabel")}
 								/>

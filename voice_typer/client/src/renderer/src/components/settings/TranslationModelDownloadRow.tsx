@@ -7,7 +7,10 @@ import { Cancel01Icon, Delete01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LevelBar } from "@/components/feedback/LevelBar";
-import { DownloadActionButton } from "@/components/models/ModelActionButtons";
+import {
+	ActiveActionButton,
+	DownloadActionButton,
+} from "@/components/models/ModelActionButtons";
 import { Button } from "@/components/ui/button";
 import {
 	expireModelStatusSnapshot,
@@ -171,8 +174,8 @@ export function TranslationModelDownloadRow({
 					: "";
 
 	return (
-		<div className="flex w-72 flex-col items-end gap-1">
-			<div className="flex items-center gap-2">
+		<div className="flex w-72 min-w-0 max-w-full flex-col items-end gap-1">
+			<div className="flex min-w-0 items-center gap-2">
 				{busy && (
 					<Button
 						variant="ghost"
@@ -205,17 +208,24 @@ export function TranslationModelDownloadRow({
 						/>
 					</Button>
 				)}
-				<DownloadActionButton
-					sizeLabel={sizeLabel}
-					busy={busy}
-					disabled={busy || downloaded === true}
-					ariaLabel={downloadLabel}
-					onClick={requestDownload}
-				/>
+				{/* Same states as the Models page rows: bare size while it
+				    transfers, the shared disabled Active tick once it is
+				    the installed translator. */}
+				{downloaded === true && !busy ? (
+					<ActiveActionButton ariaLabel={t("settings.translationDownloaded")} />
+				) : (
+					<DownloadActionButton
+						sizeLabel={sizeLabel}
+						busy={busy}
+						disabled={busy || downloaded === null}
+						ariaLabel={downloadLabel}
+						onClick={requestDownload}
+					/>
+				)}
 			</div>
 			{/* Reserved slot: starting or stopping the transfer never moves
 			    the buttons (C-UI-5), and the bar is the shared LevelBar. */}
-			<div className="flex h-6 w-full flex-col justify-end gap-1">
+			<div className="flex h-6 w-full min-w-0 flex-col justify-end gap-1">
 				{busy && (
 					<LevelBar
 						level={Math.min(1, Math.max(0, progress / 100))}

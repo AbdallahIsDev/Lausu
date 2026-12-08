@@ -801,6 +801,8 @@
 		"translationSameAsSpoken": "与原语言相同",
 		"translationGlossary": "术语表",
 		"translationGlossaryInfo": "每行一个术语，格式为 来源 => 译文。产品和界面名称保持原样。",
+		"translationModel": "翻译模型",
+		"translationModelSize": "1.31 GB",
 		"translationDownload": "下载翻译模型（1.31 GB）",
 		"translationDownloadFailed": "无法下载翻译模型，请重试。",
 		"translationDownloadRequired": "尚未下载翻译模型。点击“下载翻译模型”即可启用翻译。",

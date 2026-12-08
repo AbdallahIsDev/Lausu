@@ -53,6 +53,7 @@ export function getSectionLabels(): Record<SettingsHubPage, string[]> {
 			t("settings.transcriptionLanguage"),
 			t("settings.translationTarget"),
 			t("settings.translationGlossary"),
+			t("settings.translationModel"),
 			t("settings.translationDownload"),
 			t("settings.autoPunctuation"),
 			t("settings.textCleanupLabel"),

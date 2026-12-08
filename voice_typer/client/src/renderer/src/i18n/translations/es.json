@@ -808,6 +808,8 @@
 		"translationSameAsSpoken": "Igual que el hablado",
 		"translationGlossary": "Terminología",
 		"translationGlossaryInfo": "Un término por línea como origen => traducción. Los nombres de producto y UI se mantienen.",
+		"translationModel": "Modelo de traducción",
+		"translationModelSize": "1,31 GB",
 		"translationDownload": "Descargar modelo de traducción (1,31 GB)",
 		"translationDownloadFailed": "No se pudo descargar el modelo de traducción. Inténtalo de nuevo.",
 		"translationDownloadRequired": "El modelo de traducción no está descargado. Pulsa «Descargar modelo de traducción» para activar la traducción.",

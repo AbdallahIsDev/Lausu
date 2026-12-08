@@ -807,6 +807,8 @@
 		"translationSameAsSpoken": "كما هي",
 		"translationGlossary": "المصطلحات",
 		"translationGlossaryInfo": "مصطلح واحد في كل سطر بصيغة المصدر => الترجمة. تبقى أسماء المنتجات والواجهات كما هي.",
+		"translationModel": "نموذج الترجمة",
+		"translationModelSize": "1.31 جيجابايت",
 		"translationDownload": "تنزيل نموذج الترجمة (1.31 جيجابايت)",
 		"translationDownloadFailed": "تعذّر تنزيل نموذج الترجمة. أعد المحاولة.",
 		"translationDownloadRequired": "نموذج الترجمة غير مُنزّل. اضغط «تنزيل نموذج الترجمة» لتفعيل الترجمة.",

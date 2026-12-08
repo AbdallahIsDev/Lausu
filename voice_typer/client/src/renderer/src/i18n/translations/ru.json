@@ -801,6 +801,8 @@
 		"translationSameAsSpoken": "Как сказано",
 		"translationGlossary": "Терминология",
 		"translationGlossaryInfo": "Один термин на строку в формате источник => перевод. Названия продуктов и интерфейса остаются без изменений.",
+		"translationModel": "Модель перевода",
+		"translationModelSize": "1,31 ГБ",
 		"translationDownload": "Скачать модель перевода (1,31 ГБ)",
 		"translationDownloadFailed": "Не удалось скачать модель перевода. Повторите попытку.",
 		"translationDownloadRequired": "Модель перевода не скачана. Нажмите «Скачать модель перевода», чтобы включить перевод.",

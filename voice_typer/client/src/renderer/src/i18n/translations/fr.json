@@ -203,6 +203,8 @@
 		"translationSameAsSpoken": "Comme parlé",
 		"translationGlossary": "Terminologie",
 		"translationGlossaryInfo": "Un terme par ligne au format source => traduction. Les noms de produits et d’interface restent inchangés.",
+		"translationModel": "Modèle de traduction",
+		"translationModelSize": "1,31 Go",
 		"translationDownload": "Télécharger le modèle de traduction (1,31 Go)",
 		"translationDownloadFailed": "Impossible de télécharger le modèle de traduction. Réessayez.",
 		"translationDownloadRequired": "Le modèle de traduction n'est pas téléchargé. Appuyez sur « Télécharger le modèle de traduction » pour activer la traduction.",

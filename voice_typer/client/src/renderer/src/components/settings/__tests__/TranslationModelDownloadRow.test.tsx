@@ -158,6 +158,43 @@ describe("TranslationModelDownloadRow", () => {
 		);
 	});
 
+	it("shows only the short size inside the fixed-width shared button", async () => {
+		const { container } = renderRow();
+		await screen.findByText("settings.translationDownloadRequired");
+		const button = screen.getByRole("button", {
+			name: "Download translation model",
+		});
+		// The visible label is the bare size (the Models-page contract);
+		// the long download sentence belongs to the aria-label only, so
+		// the fixed w-24 button cannot overflow its card.
+		expect(button.textContent).toContain("1.31 GB");
+		expect(button.textContent).not.toContain("Download translation model");
+		expect(button.className).toContain("w-24");
+		const root = container.firstElementChild as HTMLElement;
+		expect(root.className).toContain("min-w-0");
+		expect(root.className).toContain("max-w-full");
+	});
+
+	it("shows the shared disabled Active button once installed", async () => {
+		mockCall.mockImplementation((cmd: string) => {
+			if (cmd === "get_model_status") {
+				return Promise.resolve({
+					[TRANSLATION_MODEL_ID]: { downloaded: true, deps_ok: true },
+				});
+			}
+			return Promise.resolve({ success: true });
+		});
+		renderRow();
+		const active = await screen.findByRole("button", {
+			name: "settings.translationDownloaded",
+		});
+		expect((active as HTMLButtonElement).disabled).toBe(true);
+		expect(active.textContent).toContain("models.active");
+		expect(
+			screen.queryByRole("button", { name: "Download translation model" }),
+		).toBeNull();
+	});
+
 	it("shows a clear localized message when the server reports low disk space", async () => {
 		mockCall.mockImplementation((cmd: string) => {
 			if (cmd === "get_model_status") {
