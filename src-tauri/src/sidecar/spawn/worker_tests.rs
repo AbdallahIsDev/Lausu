@@ -367,3 +367,106 @@ fn test_pack_refusal_message_missing_manifest() {
         "refusal must name the reason: {msg}"
     );
 }
+
+// ── relay retry deadline (cold-start race cover) ──────────────────────
+// 2026-12-08: the worker bound 2 s after spawn while the backend took
+// 13.2 s to its first log; the old 20 x 500 ms window gave up about a
+// second before the sidecar link came up. The deadline is now the
+// sidecar's own startup budget, so it outlasts a healthy cold boot.
+
+#[test]
+fn test_relay_retry_budget_outlasts_backend_init() {
+    // Observed backend init that day: 13.2 s. Both modes must beat it
+    // (and the old 10 s window), with the dev budget matching the dev
+    // handshake budget that pending cold boots already rely on.
+    assert!(relay_retry_budget_ms(false) > 13_200);
+    assert_eq!(relay_retry_budget_ms(true), DEV_SERVER_STARTED_TIMEOUT_MS);
+    assert_eq!(relay_retry_budget_ms(false), SERVER_STARTED_TIMEOUT_MS);
+    assert!(relay_retry_budget_ms(true) > relay_retry_budget_ms(false));
+}
+
+#[test]
+fn test_relay_retry_expired_uses_the_deadline() {
+    let budget_dev = relay_retry_budget_ms(true);
+    // The 2026-12-08 landing point: backend ready 11 s after the relay
+    // started must still be inside the window.
+    assert!(!relay_retry_expired(
+        std::time::Duration::from_millis(11_000),
+        budget_dev
+    ));
+    assert!(!relay_retry_expired(
+        std::time::Duration::from_millis(13_200),
+        budget_dev
+    ));
+    assert!(relay_retry_expired(
+        std::time::Duration::from_millis(budget_dev),
+        budget_dev
+    ));
+    assert!(relay_retry_expired(
+        std::time::Duration::from_millis(budget_dev + 1),
+        budget_dev
+    ));
+}
+
+#[tokio::test]
+async fn test_relay_retry_delivers_when_link_comes_up() {
+    // Fake transport: down for two tries, up on the third (the link
+    // arriving mid-window, exactly the cold-start race). The interval
+    // is a parameter so the test runs in real milliseconds.
+    let mut calls = 0u32;
+    let outcome = relay_with_bounded_retry(
+        relay_retry_budget_ms(true),
+        5,
+        || {
+            calls += 1;
+            calls >= 3
+        },
+        || false,
+    )
+    .await;
+    assert_eq!(outcome, RelayRetryOutcome::Delivered);
+    assert_eq!(calls, 3);
+}
+
+#[tokio::test]
+async fn test_relay_retry_expires_at_the_bounded_deadline() {
+    // A permanently down link ends at the deadline, never loops. The
+    // call count is scheduler-tolerant; termination is the pin.
+    let mut calls = 0u32;
+    let outcome = relay_with_bounded_retry(
+        100,
+        10,
+        || {
+            calls += 1;
+            false
+        },
+        || false,
+    )
+    .await;
+    assert_eq!(outcome, RelayRetryOutcome::Expired);
+    assert!(
+        (5..=15).contains(&calls),
+        "bounded retries ran {calls} times"
+    );
+}
+
+#[tokio::test]
+async fn test_relay_retry_stops_on_shutdown_without_a_failure() {
+    let mut calls = 0u32;
+    let mut ticks = 0u32;
+    let outcome = relay_with_bounded_retry(
+        relay_retry_budget_ms(true),
+        5,
+        || {
+            calls += 1;
+            false
+        },
+        || {
+            ticks += 1;
+            ticks > 2
+        },
+    )
+    .await;
+    assert_eq!(outcome, RelayRetryOutcome::ShuttingDown);
+    assert_eq!(calls, 2);
+}

@@ -53,24 +53,51 @@ class ConfigMutationMixin(ServiceMixinBase):
                 exc_info=True,
             )
             sanitized["linux_window_buttons_system"] = None
+        # Local-device state only matters while a local model serves
+        # dictation. Under a plugin or cloud owner, do not run the GPU
+        # probes at all (they must not warn either): report the cached
+        # verdict (or False before any probe ran) and no capability
+        # snapshot, same shape as the probe-failure path below. The
+        # sidebar device switch is hidden for non-local owners anyway,
+        # and the values correct themselves on the next get_config
+        # after the user switches back to a local model.
+        local_active = True
         try:
             from voice_typer.server import device_caps
 
-            sanitized["gpu_available"] = device_caps.gpu_available()
-        except Exception:  # snapshot must never break get_config
-            log.debug("[SERVICE] get_config: gpu_available probe failed", exc_info=True)
-            sanitized["gpu_available"] = False
-        try:
-            from voice_typer.server import gpu_capability
+            local_active = device_caps.local_dictation_active(self._app.config)
+        except Exception:  # the gate must never break get_config
+            log.debug("[SERVICE] get_config: local-dictation check failed", exc_info=True)
+            local_active = True
+        if not local_active:
+            log.debug("[DEVICE] GPU state not checked while a plugin or cloud model is active")
+            try:
+                from voice_typer.server import device_caps
 
-            backend = getattr(self._app.config, "asr_backend", None)
-            capability = gpu_capability.snapshot(active_backend=backend if isinstance(backend, str) else None)
-            sanitized["gpu_capability"] = capability
-            sanitized["gpu_hardware_present"] = capability["hardware_present"]
-        except Exception:  # snapshot must never break get_config
-            log.debug("[SERVICE] get_config: gpu_capability probe failed", exc_info=True)
+                sanitized["gpu_available"] = bool(device_caps.cached_gpu_available())
+            except Exception:  # snapshot must never break get_config
+                sanitized["gpu_available"] = False
             sanitized["gpu_capability"] = None
             sanitized["gpu_hardware_present"] = False
+        else:
+            try:
+                from voice_typer.server import device_caps
+
+                sanitized["gpu_available"] = device_caps.gpu_available()
+            except Exception:  # snapshot must never break get_config
+                log.debug("[SERVICE] get_config: gpu_available probe failed", exc_info=True)
+                sanitized["gpu_available"] = False
+            try:
+                from voice_typer.server import gpu_capability
+
+                backend = getattr(self._app.config, "asr_backend", None)
+                capability = gpu_capability.snapshot(active_backend=backend if isinstance(backend, str) else None)
+                sanitized["gpu_capability"] = capability
+                sanitized["gpu_hardware_present"] = capability["hardware_present"]
+            except Exception:  # snapshot must never break get_config
+                log.debug("[SERVICE] get_config: gpu_capability probe failed", exc_info=True)
+                sanitized["gpu_capability"] = None
+                sanitized["gpu_hardware_present"] = False
         try:
             from voice_typer.server.active_device import resolve_active_device
 

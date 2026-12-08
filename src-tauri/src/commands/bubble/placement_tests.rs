@@ -147,3 +147,31 @@ fn test_reanchor_after_growth_stays_top_centered() {
     assert_eq!(x, (1920 - 180) / 2);
     assert_eq!(y, 48);
 }
+
+#[test]
+fn test_reanchor_log_dedupes_identical_landings() {
+    // 2026-12-08: three identical `re-anchored` lines at 17:57:43 from
+    // concurrent resize passes landing the pill in the same place.
+    let mut tracker = PlacementTracker::fresh();
+    assert!(tracker.note_reanchor((876, 945), "bottom", 168, 47));
+    assert!(!tracker.note_reanchor((876, 945), "bottom", 168, 47));
+    assert!(!tracker.note_reanchor((876, 945), "bottom", 168, 47));
+}
+
+#[test]
+fn test_reanchor_log_repeats_on_a_real_change() {
+    let mut tracker = PlacementTracker::fresh();
+    assert!(tracker.note_reanchor((876, 945), "bottom", 168, 47));
+    // New position, new size, and new edge are each a real change.
+    assert!(tracker.note_reanchor((878, 945), "bottom", 168, 47));
+    assert!(tracker.note_reanchor((878, 945), "bottom", 170, 47));
+    assert!(tracker.note_reanchor((878, 945), "top", 170, 47));
+}
+
+#[test]
+fn test_user_move_rearms_the_reanchor_log() {
+    let mut tracker = PlacementTracker::fresh();
+    assert!(tracker.note_reanchor((876, 945), "bottom", 168, 47));
+    tracker.note_user_moved();
+    assert!(tracker.note_reanchor((876, 945), "bottom", 168, 47));
+}

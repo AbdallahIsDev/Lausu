@@ -78,16 +78,37 @@ class WaveformBubble:
         else:
             desired = state in _ACTIVE_STATES
         # Python owns desired state; only the host can observe the real
-        # HWND. Never print a presumed "actual" (C-LOG-6).
-        actual = "hidden" if reason.startswith("host-") else "unknown"
-        log.info(
-            "[BUBBLE] visibility intent=%s behavior=%s state=%s reason=%s actual=%s",
-            "visible" if desired else "hidden",
-            behavior,
-            state,
-            reason,
-            actual,
-        )
+        # HWND. Never print a presumed "actual" (C-LOG-6): the field
+        # appears only on host-reconcile calls, where it is known.
+        # Log at INFO only on an actual change of the desired mirror;
+        # repeat calls (backstops, reconcile ticks) re-assert silently.
+        with self._lock:
+            changed = desired != self._visible
+        if changed:
+            intent = "visible" if desired else "hidden"
+            if reason.startswith("host-"):
+                log.info(
+                    "[BUBBLE] Bubble %s (behavior=%s, state=%s, reason=%s, actual=hidden)",
+                    intent,
+                    behavior,
+                    state,
+                    reason,
+                )
+            else:
+                log.info(
+                    "[BUBBLE] Bubble %s (behavior=%s, state=%s, reason=%s)",
+                    intent,
+                    behavior,
+                    state,
+                    reason,
+                )
+        else:
+            log.debug(
+                "[BUBBLE] Bubble already %s (state=%s, reason=%s)",
+                "visible" if desired else "hidden",
+                state,
+                reason,
+            )
         if desired:
             self.show(force=True)
             self.set_state(state)
@@ -141,9 +162,15 @@ class WaveformBubble:
     def set_state(self, state: str) -> None:
         """Change the bubble's visual state."""
         with self._lock:
+            changed = state != self._state
             self._state = state
             cb = self.on_set_state
-        log.info("[WAVEFORM] Bubble state -> %s", state)
+        # The callback still re-asserts to the renderer on every call;
+        # only the log line is deduped (C-LOG-8).
+        if changed:
+            log.info("[WAVEFORM] Bubble state -> %s", state)
+        else:
+            log.debug("[WAVEFORM] Bubble state still %s", state)
         if cb is not None:
             try:
                 cb(state)

@@ -20,6 +20,10 @@ pub(super) struct PlacementTracker {
     /// Last edge a configuration frame carried, so an UNCHANGED edge
     /// (reconnect) is told apart from a deliberate settings change.
     configured: Option<String>,
+    /// Last re-anchor tuple (position, edge, size) already logged, so
+    /// a burst of identical resizes logs once (C-LOG-8). Cleared by a
+    /// user move: a later deliberate re-anchor may log again.
+    last_reanchor_logged: Option<((i32, i32), String, u32, u32)>,
 }
 
 impl PlacementTracker {
@@ -28,6 +32,7 @@ impl PlacementTracker {
             edge: None,
             user_moved: false,
             configured: None,
+            last_reanchor_logged: None,
         }
     }
 
@@ -68,6 +73,21 @@ impl PlacementTracker {
     pub(super) fn note_user_moved(&mut self) {
         self.edge = None;
         self.user_moved = true;
+        self.last_reanchor_logged = None;
+    }
+
+    /// Record a re-anchor about to be logged. Returns true only when
+    /// the (position, edge, size) tuple differs from the last logged
+    /// one, so concurrent/duplicate resize passes that land the pill
+    /// in exactly the same place log once (2026-12-08: three identical
+    /// `re-anchored` lines in one second).
+    pub(super) fn note_reanchor(&mut self, pos: (i32, i32), edge: &str, w: u32, h: u32) -> bool {
+        let entry = (pos, edge.to_string(), w, h);
+        if self.last_reanchor_logged.as_ref() == Some(&entry) {
+            return false;
+        }
+        self.last_reanchor_logged = Some(entry);
+        true
     }
 
     /// Edge to re-anchor to after a resize, if the user hasn't moved.
@@ -101,6 +121,12 @@ pub(crate) fn note_bubble_user_moved() {
 /// Configured edge to re-anchor to, `None` once the user has moved.
 pub(crate) fn bubble_edge_for_reanchor() -> Option<String> {
     lock(placement()).edge_for_reanchor()
+}
+
+/// Whether a re-anchor landing at `pos` on `edge` at `w`x`h` is new
+/// since the last logged one (see [`PlacementTracker::note_reanchor`]).
+pub(crate) fn note_bubble_reanchor(pos: (i32, i32), edge: &str, w: u32, h: u32) -> bool {
+    lock(placement()).note_reanchor(pos, edge, w, h)
 }
 
 // C-TEST-5: sibling test file.

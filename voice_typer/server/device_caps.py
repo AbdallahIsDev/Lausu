@@ -39,8 +39,49 @@ def is_gpu_unverified() -> bool:
     return _last_probe_unverified
 
 
-def gpu_available(*, refresh: bool = False) -> bool:
-    """Return True when a GPU-capable speech runtime is available here."""
+def local_dictation_active(config: object | None) -> bool:
+    """True when a local model serves dictation for ``config``.
+
+    The one gate for local-device checks: when a plugin or a cloud
+    provider owns dictation, the local GPU/CPU state serves nothing, so
+    device probes must not run (and must not warn). Unknown config (or
+    a failed provider probe) answers True so the usual local checks
+    keep running instead of silently changing behaviour.
+    """
+    if config is None:
+        return True
+    try:
+        from voice_typer.server.dictation_provider import for_config
+
+        provider = for_config(config)
+    except Exception as exc:
+        log.debug("[DEVICE] Dictation provider check failed, assuming local: %s", exc)
+        return True
+    if provider.serves_local_asr:
+        return True
+    # NONE (no model selected) is not a plugin/cloud owner: keep the
+    # usual checks so selecting a local model later starts warm.
+    return provider.kind == "none"
+
+
+def cached_gpu_available() -> bool | None:
+    """The cached probe verdict, or None when nobody has probed yet.
+
+    Peek only: never runs the probe (and so never logs its warnings).
+    Callers that must not run a local-device check right now (a plugin
+    or cloud model owns dictation) read the cached answer instead.
+    """
+    return _cached_available
+
+
+def gpu_available(*, refresh: bool = False, quiet: bool = False) -> bool:
+    """Return True when a GPU-capable speech runtime is available here.
+
+    ``quiet`` downgrades the one unverified-probe warning to a debug
+    line. Callers pass it when the answer is for display only while a
+    plugin or cloud model owns dictation (the local device does not
+    serve anything then, so its state must not warn).
+    """
     global _cached_available
     if _cached_available is not None and not refresh:
         return _cached_available
@@ -51,9 +92,9 @@ def gpu_available(*, refresh: bool = False) -> bool:
         from voice_typer.server.nvidia_dll_paths import _configure_nvidia_dll_paths
 
         _configure_nvidia_dll_paths()
-    except Exception:
-        log.debug("[DEVICE] NVIDIA DLL configure failed, probing anyway", exc_info=True)
-    _cached_available = _probe()
+    except Exception as exc:
+        log.debug("[DEVICE] NVIDIA DLL setup failed, probing anyway: %s", exc)
+    _cached_available = _probe(quiet=quiet)
     return _cached_available
 
 
@@ -71,12 +112,24 @@ def _runner_backends() -> set[str] | None:
         if not isinstance(backends, list):
             return None
         return {str(backend).strip().lower() for backend in backends}
-    except Exception:
-        log.debug("[DEVICE] speech runtime contract unreadable", exc_info=True)
+    except Exception as exc:
+        # Expected on a machine without the shipped speech runtime:
+        # one plain debug line, no traceback.
+        log.debug("[DEVICE] Speech runtime info could not be read: %s", exc)
         return None
 
 
-def _probe() -> bool:
+def _note_unverified(*, quiet: bool) -> None:
+    """Record + report an unverified probe (one line, plain words)."""
+    global _last_probe_unverified
+    _last_probe_unverified = True
+    if quiet:
+        log.debug("[DEVICE] GPU check did not finish. The local model would use the CPU.")
+    else:
+        log.warning("[DEVICE] GPU check did not finish. The local model will run on the CPU.")
+
+
+def _probe(*, quiet: bool = False) -> bool:
     """Run the capability checks inside the wall-clock budget."""
     global _last_probe_unverified
     _last_probe_unverified = False
@@ -86,24 +139,23 @@ def _probe() -> bool:
 
         if is_macos():
             return False
-    except Exception:
-        log.debug("[DEVICE] platform check failed, assuming no GPU", exc_info=True)
+    except Exception as exc:
+        log.debug("[DEVICE] Platform check failed, assuming no GPU: %s", exc)
         return False
     try:
         from voice_typer.server.nvidia_dll_paths import _cuda_runtime_available
 
         if not _cuda_runtime_available():
             return False
-    except Exception:
-        log.debug("[DEVICE] CUDA DLL probe failed", exc_info=True)
+    except Exception as exc:
+        log.debug("[DEVICE] GPU library check failed: %s", exc)
         return False
     if time.monotonic() >= deadline:
-        _last_probe_unverified = True
+        _note_unverified(quiet=quiet)
         return False
     backends = _runner_backends()
     if backends is None:
-        _last_probe_unverified = True
-        log.warning("[DEVICE] GPU UNVERIFIED: speech runtime contract unavailable, keeping CPU")
+        _note_unverified(quiet=quiet)
         return False
     return bool(backends & {"vulkan", "cuda"})
 
@@ -124,4 +176,4 @@ def publish_device_cpu_fallback(reason: str) -> None:
         _event_bus.publish({"type": "config_changed", "data": {"device": "cpu", "active_device": "cpu"}})
     except Exception:
         log.debug("[DEVICE] config_changed fallback publish failed", exc_info=True)
-    log.info("[DEVICE] GPU transcription failed (%s), session continues on CPU", reason)
+    log.info("[DEVICE] GPU transcription failed: %s. This session will use the CPU.", reason)

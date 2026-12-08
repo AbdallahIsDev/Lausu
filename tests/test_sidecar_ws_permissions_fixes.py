@@ -47,6 +47,37 @@ async def test_heartbeat_rate_cap_drops_flood_beyond_limit() -> None:
 
 
 @pytest.mark.asyncio
+async def test_heartbeat_rate_cap_warns_once_per_episode(caplog) -> None:
+    """A flood episode logs one WARNING; later drops are DEBUG (C-LOG-8).
+
+    The 2026-12-08 log carried seven identical cap warnings in 91 s
+    during the wake-from-sleep heartbeat burst.
+    """
+    import logging
+
+    cap = sidecar_ws._HEARTBEAT_RATE_MAX_PER_WINDOW
+    flood = [json.dumps({"type": "heartbeat"}) for _ in range(cap + 5)]
+    ws, _sent = make_fake_websocket_for_read_loop(flood)
+    server = MagicMock()
+    dispatch = MagicMock(return_value=None)
+
+    with caplog.at_level(logging.DEBUG, logger="voice_typer.server.sidecar_ws"):
+        await sidecar_ws._read_loop(ws, server, dispatch)
+
+    warnings = [
+        r for r in caplog.records
+        if r.levelname == "WARNING" and "Too many heartbeats" in r.getMessage()
+    ]
+    debugs = [
+        r for r in caplog.records
+        if r.levelname == "DEBUG" and "Still dropping" in r.getMessage()
+    ]
+    assert len(warnings) == 1, f"expected one cap warning per episode, got {len(warnings)}"
+    # cap+5 frames: the first drop warns, the other four drops are debug.
+    assert len(debugs) == 4, f"expected 4 debug drop lines, got {len(debugs)}"
+
+
+@pytest.mark.asyncio
 async def test_heartbeat_rate_cap_allows_legitimate_rate() -> None:
     """A well-behaved host sending 1 heartbeat per 10s is never"""
     frames = [json.dumps({"type": "heartbeat", "id": i}) for i in range(5)]

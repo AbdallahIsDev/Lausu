@@ -201,7 +201,7 @@ def ensure_desktop_shortcut(app: AppProtocol) -> None:
         log.debug("[STARTUP] Desktop shortcut creation skipped: %s", e)
 
 
-def prewarm_connect_probes() -> None:
+def prewarm_connect_probes(config: object | None = None) -> None:
     """Warm the get_config probe caches before the renderer connects.
 
     Connect-time ``get_config`` runs the keyring + GPU probes inline;
@@ -209,11 +209,18 @@ def prewarm_connect_probes() -> None:
     import) can stall a readonly-pool worker mid-startup-storm. Both
     probes cache per process, so one fire-and-forget pass here makes
     every later handshake answer from cache. Never raises.
+
+    When ``config`` shows a plugin or cloud model owns dictation, the
+    GPU probe is skipped entirely (the local device serves nothing
+    then); the keyring probe still warms.
     """
     try:
         from voice_typer.server import device_caps
 
-        device_caps.gpu_available()
+        if device_caps.local_dictation_active(config):
+            device_caps.gpu_available()
+        else:
+            log.debug("[DEVICE] GPU probe skipped while a plugin or cloud model is active")
     except Exception:
         log.debug("[STARTUP] GPU probe pre-warm failed", exc_info=True)
     try:

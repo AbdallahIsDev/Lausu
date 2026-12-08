@@ -64,8 +64,8 @@ export const DIM = esc("38;5;242");
 /** ANSI reset. */
 export const RESET = ANSI_ENABLED ? "\x1b[0m" : "";
 
-/** Bright cyan for `[BUBBLE]` tags. */
-export const BUBBLE_CLR = esc("38;5;39");
+/** Aqua (`38;5;51`) for `[BUBBLE]` tags; matches the Python/Rust topic palette. */
+export const BUBBLE_CLR = esc("38;5;51");
 
 /** Bright yellow for `[MAIN renderer]` tags. */
 export const RENDERER_CLR = esc("38;5;227");
@@ -74,9 +74,8 @@ export const RENDERER_CLR = esc("38;5;227");
 export const TRANSLATE_CLR = esc("38;5;80");
 
 /**
- * Bright cyan for the structured `log` logger's `[INFO]` prefix.
- * Intentionally matches `BUBBLE_CLR`, INFO is the "happy" level and
- * visually parallels the `[BUBBLE]` tag colour.
+ * Blue for the structured `log` logger's `[INFO]` prefix (a level
+ * colour, not a topic colour; no topic uses `38;5;39`).
  */
 export const INFO_CLR = esc("38;5;39");
 

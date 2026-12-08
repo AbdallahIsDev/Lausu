@@ -271,7 +271,7 @@ class LatePhases:
         def _probe_prewarm_task() -> None:
             if _shutdown_event is not None and _shutdown_event.is_set():
                 return
-            startup_tasks.prewarm_connect_probes()
+            startup_tasks.prewarm_connect_probes(getattr(app, "config", None))
 
         if registry is not None and hasattr(registry, "spawn_and_register"):
             registry.spawn_and_register(

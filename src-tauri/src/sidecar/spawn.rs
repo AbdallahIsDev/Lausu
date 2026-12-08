@@ -326,8 +326,7 @@ pub(crate) async fn initialize_worker(
             // Never log the bearer token (ADR-0020 §3; pinned by
             // test_externalbin_spawn_windows.py).
             log::info!(
-                "[WORKER-INIT] worker spawned (port={}){}: respawn supervisor active; \
-                 worker WS client is the next phase (plan §7.2/§7.3)",
+                "[WORKER-INIT] worker spawned (port={}){}; respawn supervisor active",
                 port,
                 super::lifecycle::format_duration_suffix(spawn_started.elapsed())
             );

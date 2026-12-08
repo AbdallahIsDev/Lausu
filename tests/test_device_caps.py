@@ -33,7 +33,7 @@ class TestProbe:
     def test_caches_result(self, monkeypatch) -> None:
         calls: list[bool] = []
 
-        def _probe() -> bool:
+        def _probe(**_kw: Any) -> bool:
             calls.append(True)
             return True
 
@@ -43,9 +43,9 @@ class TestProbe:
         assert len(calls) == 1
 
     def test_refresh_reprobes(self, monkeypatch) -> None:
-        monkeypatch.setattr(device_caps, "_probe", lambda: False)
+        monkeypatch.setattr(device_caps, "_probe", lambda **_kw: False)
         assert device_caps.gpu_available() is False
-        monkeypatch.setattr(device_caps, "_probe", lambda: True)
+        monkeypatch.setattr(device_caps, "_probe", lambda **_kw: True)
         assert device_caps.gpu_available() is False
         assert device_caps.gpu_available(refresh=True) is True
 
@@ -97,7 +97,27 @@ class TestProbe:
         with caplog.at_level("WARNING", logger="voice_typer.server.device_caps"):
             assert device_caps.gpu_available(refresh=True) is False
         assert device_caps.is_gpu_unverified() is True
-        assert any("GPU UNVERIFIED" in r.getMessage() for r in caplog.records)
+        assert any(
+            "GPU check did not finish" in r.getMessage() and r.levelname == "WARNING"
+            for r in caplog.records
+        )
+
+    def test_quiet_probe_logs_debug_not_warning(self, monkeypatch, caplog) -> None:
+        """Plugin/cloud display-only probes must not warn (2026-12-08 log)."""
+        import voice_typer.server.nvidia_dll_paths as _nv
+        import voice_typer.server.platform_utils as _pu
+
+        monkeypatch.setattr(_pu, "is_macos", lambda: False)
+        monkeypatch.setattr(_nv, "_cuda_runtime_available", lambda: True)
+        monkeypatch.setattr(device_caps, "_runner_backends", lambda: None)
+        with caplog.at_level("DEBUG", logger="voice_typer.server.device_caps"):
+            assert device_caps.gpu_available(refresh=True, quiet=True) is False
+        assert device_caps.is_gpu_unverified() is True
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+        assert any(
+            "GPU check did not finish" in r.getMessage() and r.levelname == "DEBUG"
+            for r in caplog.records
+        )
 
     def test_contract_reader_publishes_backends(self, monkeypatch, tmp_path) -> None:
         import voice_typer.worker.asr_runner.runner as runner_mod
@@ -206,7 +226,7 @@ class TestReconcileConfiguredDevice:
             assert startup_tasks.reconcile_configured_device(app) is False
         assert app.config.device == "cpu"
         assert saves == []
-        assert any("although a CUDA GPU is available" in r.getMessage() for r in caplog.records)
+        assert any("CPU is selected, but a GPU is available" in r.getMessage() for r in caplog.records)
 
     def test_save_failure_returns_false(self, monkeypatch) -> None:
         monkeypatch.setattr(device_caps, "gpu_available", lambda: False)
@@ -235,3 +255,176 @@ class TestFallbackBroadcast:
         device_caps.publish_device_cpu_fallback("cublas boom")
         assert {"type": "config_changed", "data": {"device": "cpu", "active_device": "cpu"}} in published
         assert np.isfinite(1.0), "fixture sanity: numpy is available for decode tests"
+
+
+def _provider_config(**overrides: Any) -> SimpleNamespace:
+    values: dict[str, Any] = {
+        "active_plugin": "",
+        "asr_backend": "whisper",
+        "asr_provider": "",
+        "cloud_provider": "",
+        "model_size": "parakeet-ultra",
+        "developer_mode": False,
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def _plugin_owner(monkeypatch) -> None:
+    from voice_typer.server import internal_plugin_hook
+
+    monkeypatch.setattr(internal_plugin_hook, "internal_surface_enabled", lambda cfg: True)
+    monkeypatch.setattr(internal_plugin_hook, "plugin_display_name_for", lambda cfg: "ChatGPT STT")
+
+
+class TestLocalDictationGate:
+    """`local_dictation_active` is the one gate for local-device checks.
+
+    Matrix (provider x expected): plugin/cloud/remote owners turn the
+    local checks off; local and no-model owners keep them on so a later
+    local selection starts warm; an unknown config keeps them on.
+    """
+
+    def test_plugin_owner_disables_local_checks(self, monkeypatch) -> None:
+        _plugin_owner(monkeypatch)
+        cfg = _provider_config(active_plugin="chatgpt_stt", developer_mode=True)
+        assert device_caps.local_dictation_active(cfg) is False
+
+    def test_cloud_and_remote_owners_disable_local_checks(self) -> None:
+        cloud = _provider_config(asr_backend="cloud", cloud_provider="openai", model_size="")
+        assert device_caps.local_dictation_active(cloud) is False
+        remote = _provider_config(asr_provider="openrouter", model_size="")
+        assert device_caps.local_dictation_active(remote) is False
+
+    def test_local_and_none_owners_keep_local_checks(self) -> None:
+        assert device_caps.local_dictation_active(_provider_config()) is True
+        assert device_caps.local_dictation_active(_provider_config(model_size="")) is True
+
+    def test_unknown_config_keeps_local_checks(self) -> None:
+        assert device_caps.local_dictation_active(None) is True
+        assert device_caps.local_dictation_active(SimpleNamespace()) is True
+
+    def test_cached_peek_never_probes(self, monkeypatch) -> None:
+        def _boom(**_kw: Any) -> bool:
+            raise AssertionError("cached_gpu_available must not probe")
+
+        monkeypatch.setattr(device_caps, "_probe", _boom)
+        assert device_caps.cached_gpu_available() is None
+
+
+class TestDeviceChecksSkippedUnderPlugin:
+    """Reconcile + prewarm must not run (or warn) under a plugin owner."""
+
+    def test_reconcile_skips_probe_and_persist_under_plugin(self, monkeypatch, caplog) -> None:
+        _plugin_owner(monkeypatch)
+        calls: list[bool] = []
+        monkeypatch.setattr(device_caps, "gpu_available", lambda **_kw: calls.append(True) or False)
+        app, saves = _make_app("cuda")
+        app.config.active_plugin = "chatgpt_stt"
+        app.config.developer_mode = True
+        app.config.asr_backend = "whisper"
+        app.config.asr_provider = ""
+        app.config.cloud_provider = ""
+        app.config.model_size = "parakeet-ultra"
+        with caplog.at_level("DEBUG", logger="voice_typer.server.startup_tasks"):
+            assert startup_tasks.reconcile_configured_device(app) is False
+        assert calls == [], "GPU probe ran while a plugin owns dictation"
+        assert app.config.device == "cuda"
+        assert saves == []
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+    def test_prewarm_skips_gpu_probe_under_cloud(self, monkeypatch) -> None:
+        from voice_typer.server import startup_launch_checks
+
+        calls: list[bool] = []
+        monkeypatch.setattr(device_caps, "gpu_available", lambda **_kw: calls.append(True) or False)
+        import voice_typer.server.credential_store as _cs
+
+        monkeypatch.setattr(_cs, "get_keyring_status", lambda: {"available": True})
+        cfg = _provider_config(asr_backend="cloud", cloud_provider="openai", model_size="")
+        startup_launch_checks.prewarm_connect_probes(cfg)
+        assert calls == [], "pre-warm ran the GPU probe under a cloud owner"
+
+    def test_prewarm_still_probes_for_local(self, monkeypatch) -> None:
+        from voice_typer.server import startup_launch_checks
+
+        calls: list[bool] = []
+        monkeypatch.setattr(device_caps, "gpu_available", lambda **_kw: calls.append(True) or True)
+        import voice_typer.server.credential_store as _cs
+
+        monkeypatch.setattr(_cs, "get_keyring_status", lambda: {"available": True})
+        startup_launch_checks.prewarm_connect_probes(_provider_config())
+        assert calls == [True]
+
+
+class TestGetConfigDeviceGate:
+    """get_config must not run local GPU probes under a plugin/cloud owner."""
+
+    def _service(self, config: Any):
+        from voice_typer.server.service.config_service import ConfigMutationMixin
+
+        class _Service(ConfigMutationMixin):
+            def __init__(self, app) -> None:
+                self._app = app
+
+            def _keyring_status(self) -> dict:
+                return {}
+
+        app = SimpleNamespace(
+            config=config,
+            models=SimpleNamespace(active_transcriber=lambda: None),
+        )
+        return _Service(app)
+
+    def test_plugin_owner_skips_gpu_probes(self, monkeypatch, caplog) -> None:
+        from voice_typer.server.config import Config
+
+        _plugin_owner(monkeypatch)
+        probed: list[str] = []
+        monkeypatch.setattr(
+            device_caps, "gpu_available", lambda **_kw: probed.append("gpu") or True
+        )
+        import voice_typer.server.gpu_capability as _gc
+
+        monkeypatch.setattr(_gc, "snapshot", lambda **_kw: probed.append("snap"))
+        config = Config(active_plugin="chatgpt_stt", developer_mode=True)
+        with caplog.at_level("DEBUG", logger="voice_typer.server.service.config_service"):
+            data = self._service(config).get_config()
+        assert probed == [], "get_config ran GPU probes under a plugin owner"
+        assert data["gpu_available"] is False  # nothing cached yet in this process
+        assert data["gpu_capability"] is None
+        assert data["gpu_hardware_present"] is False
+
+    def test_cloud_owner_skips_gpu_probes(self, monkeypatch) -> None:
+        from voice_typer.server.config import Config
+
+        probed: list[str] = []
+        monkeypatch.setattr(
+            device_caps, "gpu_available", lambda **_kw: probed.append("gpu") or True
+        )
+        import voice_typer.server.gpu_capability as _gc
+
+        monkeypatch.setattr(_gc, "snapshot", lambda **_kw: probed.append("snap"))
+        config = Config(asr_backend="cloud", cloud_provider="openai", model_size="")
+        data = self._service(config).get_config()
+        assert probed == []
+        assert data["gpu_capability"] is None
+
+    def test_local_owner_still_probes(self, monkeypatch) -> None:
+        from voice_typer.server.config import Config
+
+        probed: list[str] = []
+        monkeypatch.setattr(
+            device_caps, "gpu_available", lambda **_kw: probed.append("gpu") or True
+        )
+        import voice_typer.server.gpu_capability as _gc
+
+        def _snap(**_kw: Any) -> dict[str, Any]:
+            probed.append("snap")
+            return {"hardware_present": True}
+
+        monkeypatch.setattr(_gc, "snapshot", _snap)
+        data = self._service(Config()).get_config()
+        assert probed == ["gpu", "snap"]
+        assert data["gpu_available"] is True
+        assert data["gpu_hardware_present"] is True

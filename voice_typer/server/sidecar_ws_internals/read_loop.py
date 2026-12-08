@@ -28,6 +28,9 @@ async def _read_loop(websocket, server: IPCServer, dispatch) -> None:
     """Read/dispatch loop body (extraction from ``_handle_connection_inner``)."""
     # Per-connection heartbeat sliding-window rate cap. The fast-path
     heartbeat_window: deque[float] = deque()
+    # One WARNING per flood episode (C-LOG-8): repeats are debug lines
+    # until an accepted heartbeat ends the episode.
+    heartbeat_cap_warned = False
     # In-flight pipelined dispatch tasks (see the creation site). The
     dispatch_tasks: set[asyncio.Task] = set()
     async for raw in websocket:
@@ -75,12 +78,16 @@ async def _read_loop(websocket, server: IPCServer, dispatch) -> None:
             while heartbeat_window and heartbeat_window[0] < window_edge:
                 heartbeat_window.popleft()
             if len(heartbeat_window) >= _HEARTBEAT_RATE_MAX_PER_WINDOW:
-                log.warning(
-                    "[SIDECAR-WS] heartbeat rate cap exceeded (%d in %.0fs), dropping (no ack)",
-                    _HEARTBEAT_RATE_MAX_PER_WINDOW,
-                    _HEARTBEAT_RATE_WINDOW_SECONDS,
-                )
+                if heartbeat_cap_warned:
+                    log.debug("[SIDECAR-WS] Still dropping extra heartbeats (rate cap)")
+                else:
+                    heartbeat_cap_warned = True
+                    log.warning(
+                        "[SIDECAR-WS] Too many heartbeats in %.0fs. Dropping extras until the rate settles.",
+                        _HEARTBEAT_RATE_WINDOW_SECONDS,
+                    )
                 continue
+            heartbeat_cap_warned = False
             heartbeat_window.append(now)
             # Mirror ``_handle_heartbeat``'s update of
             with contextlib.suppress(AttributeError):

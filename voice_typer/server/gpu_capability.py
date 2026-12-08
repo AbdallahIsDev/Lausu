@@ -76,7 +76,9 @@ def reset_cache() -> None:
         _ort_providers = None
 
 
-def snapshot(*, active_backend: str | None = None, refresh: bool = False) -> dict[str, Any]:
+def snapshot(
+    *, active_backend: str | None = None, refresh: bool = False, quiet: bool = False
+) -> dict[str, Any]:
     """Full capability report for the renderer (never raises).
 
     Always emits ``active_backend`` and a BOOLEAN
@@ -84,8 +86,13 @@ def snapshot(*, active_backend: str | None = None, refresh: bool = False) -> dic
     gets the conservative whole-stack answer instead of a missing key,
     because a renderer checking ``=== false`` must never read ``undefined``
     as "ready".
+
+    ``quiet`` downgrades the local GPU probe's warning to a debug line
+    (a plugin or cloud model owns dictation, so local GPU state must
+    not warn). The probe still runs: an explicit capability request
+    asks for real state.
     """
-    base = _base(refresh=refresh)
+    base = _base(refresh=refresh, quiet=quiet)
     data = dict(base)
     data["download"] = {
         **base["download"],
@@ -103,20 +110,20 @@ def hardware_present() -> bool:
     return bool(_base(refresh=False)["hardware_present"])
 
 
-def _base(*, refresh: bool) -> dict[str, Any]:
+def _base(*, refresh: bool, quiet: bool = False) -> dict[str, Any]:
     global _cache, _cache_at
     now = time.monotonic()
     with _lock:
         if not refresh and _cache is not None and now - _cache_at < _CACHE_TTL_S:
             return _cache
-    probed = _probe()
+    probed = _probe(quiet=quiet)
     with _lock:
         _cache = probed
         _cache_at = now
     return probed
 
 
-def _probe() -> dict[str, Any]:
+def _probe(*, quiet: bool = False) -> dict[str, Any]:
     gpus = _nvidia_smi_gpus()
     driver = bool(gpus) or _driver_present()
     hardware = bool(gpus) or driver or _adapter_present()
@@ -126,7 +133,7 @@ def _probe() -> dict[str, Any]:
         state = DRIVER_MISSING
     else:
         state = None  # decided after the backend probe
-    backends = _backends(probe_ready=state is None)
+    backends = _backends(probe_ready=state is None, quiet=quiet)
     # "Any backend" (historical, coarse state verdict only).
     cuda_ready = any(b["gpu_ready"] for b in backends if b["gpu_capable"])
     # "Every gpu-capable LOCAL backend" — the honest "the stack works" signal.
@@ -149,16 +156,16 @@ def _probe() -> dict[str, Any]:
     }
 
 
-def _backends(*, probe_ready: bool) -> list[dict[str, Any]]:
+def _backends(*, probe_ready: bool, quiet: bool = False) -> list[dict[str, Any]]:
     whisper_ready = False
     ort_ready = False
     if probe_ready:
         try:
             from voice_typer.server import device_caps
 
-            whisper_ready = device_caps.gpu_available()
-        except Exception:
-            log.debug("[GPU] whisper CUDA probe failed", exc_info=True)
+            whisper_ready = device_caps.gpu_available(quiet=quiet)
+        except Exception as exc:
+            log.debug("[GPU] Whisper GPU check failed: %s", exc)
         ort_ready = _ort_cuda_available()
     whisper_detail = "ready" if whisper_ready else ("cuda_missing" if probe_ready else "no_gpu")
     ort_detail = "ready" if ort_ready else ("cuda_missing" if probe_ready else "no_gpu")
@@ -402,7 +409,7 @@ def _ort_cuda_available() -> bool:
         # (same reason device_caps probes through importlib).
         ort = importlib.import_module("onnxruntime")
         providers = [str(p) for p in ort.get_available_providers()]
-    except Exception:
-        log.debug("[GPU] onnxruntime provider probe failed", exc_info=True)
+    except Exception as exc:
+        log.debug("[GPU] GPU runtime check failed: %s", exc)
     _ort_providers = providers
     return "CUDAExecutionProvider" in providers

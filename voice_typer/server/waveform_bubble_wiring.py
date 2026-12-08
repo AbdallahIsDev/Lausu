@@ -62,7 +62,10 @@ class WaveformBubbleWiring:
 
         def _push_bubble_show() -> None:
             sent = event_bus.publish({"type": "bubble_show"})
-            log.info("[WAVEFORM] bubble.show() fired; push=%s", "OK" if sent else "NO IPC")
+            if sent:
+                log.debug("[WAVEFORM] Bubble show sent to the app")
+            else:
+                log.warning("[WAVEFORM] Bubble show was not delivered (no listener)")
 
         def _push_bubble_hide() -> None:
             event_bus.publish({"type": "bubble_hide"})

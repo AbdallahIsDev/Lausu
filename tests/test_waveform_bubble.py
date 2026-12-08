@@ -78,6 +78,66 @@ class TestWaveformBubbleState:
         assert calls == []
 
 
+class TestBubbleLogDedupe:
+    """Repeated visibility/state calls re-assert silently (C-LOG-8).
+
+    The 2026-12-08 log carried a full INFO visibility block per
+    dictation cycle plus backstop re-asserts; only real changes log
+    at INFO now, repeats log at DEBUG.
+    """
+
+    def test_repeated_visibility_logs_once_at_info(self, bubble, caplog) -> None:
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="voice_typer.server.waveform"):
+            bubble.apply_visibility("recording", reason="test-start")
+            bubble.apply_visibility("recording", reason="test-start")
+            bubble.apply_visibility("recording", reason="reconcile")
+        infos = [r for r in caplog.records if "[BUBBLE] Bubble" in r.getMessage()]
+        assert len([r for r in infos if r.levelname == "INFO"]) == 1
+        assert len([r for r in infos if r.levelname == "DEBUG"]) == 2
+        assert bubble.visible is True
+
+    def test_idle_from_boot_is_not_an_info_change(self, bubble, caplog) -> None:
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="voice_typer.server.waveform"):
+            bubble.apply_visibility("idle", reason="startup-backstop")
+        assert not [
+            r for r in caplog.records
+            if r.levelname == "INFO" and "[BUBBLE] Bubble hidden" in r.getMessage()
+        ]
+
+    def test_hide_after_show_logs_at_info(self, bubble, caplog) -> None:
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="voice_typer.server.waveform"):
+            bubble.apply_visibility("recording", reason="test-start")
+            caplog.clear()
+            bubble.apply_visibility("idle", reason="test-stop")
+        assert any(
+            r.levelname == "INFO" and "[BUBBLE] Bubble hidden" in r.getMessage()
+            for r in caplog.records
+        )
+        assert bubble.visible is False
+
+    def test_repeated_state_logs_once_at_info(self, bubble, caplog) -> None:
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="voice_typer.server.waveform"):
+            bubble.set_state("recording")
+            bubble.set_state("recording")
+            bubble.set_state("idle")
+        state_infos = [
+            r for r in caplog.records
+            if r.levelname == "INFO" and "Bubble state" in r.getMessage()
+        ]
+        assert [r.getMessage() for r in state_infos] == [
+            "[WAVEFORM] Bubble state -> recording",
+            "[WAVEFORM] Bubble state -> idle",
+        ]
+
+
 class TestWaveformBubbleLevel:
     def test_level_smoothing(self, bubble):
         bubble.update_level(1.0, 1.0)

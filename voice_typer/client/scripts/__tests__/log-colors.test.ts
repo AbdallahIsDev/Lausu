@@ -92,7 +92,7 @@ describe("restored palette emits the original codes", () => {
 		expect(p.ANSI_ENABLED_FLAG).toBe(true);
 		expect(p.DIM).toBe("\x1b[38;5;242m");
 		expect(p.RESET).toBe("\x1b[0m");
-		expect(p.BUBBLE_CLR).toBe("\x1b[38;5;39m");
+		expect(p.BUBBLE_CLR).toBe("\x1b[38;5;51m");
 		expect(p.RENDERER_CLR).toBe("\x1b[38;5;227m");
 		expect(p.TRANSLATE_CLR).toBe("\x1b[38;5;80m");
 		expect(p.INFO_CLR).toBe("\x1b[38;5;39m");

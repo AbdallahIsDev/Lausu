@@ -18,7 +18,7 @@ use super::math::{
 };
 use super::placement::{
     bubble_edge_for_reanchor, note_bubble_configured_edge, note_bubble_edge_position,
-    note_bubble_user_moved,
+    note_bubble_reanchor, note_bubble_user_moved,
 };
 use super::rate_limit::toggle_rate_limiter_allows;
 use super::window::{
@@ -282,6 +282,15 @@ pub(super) fn post_resize_action(resize_is_noop: bool, edge: Option<String>) -> 
     }
 }
 
+/// Serializes concurrent `bubble_resize` invokes. The renderer fires
+/// them fire-and-forget from every layout pass, so several land at
+/// once on different runtime threads; without this lock each one
+/// snapshots the same pre-resize geometry, re-applies the same size
+/// and position, and logs the same re-anchor (three identical lines
+/// in one second, 2026-12-08). The body has no `.await`, so a plain
+/// mutex held for the call is safe and brief.
+static BUBBLE_RESIZE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Resize bubble to (width, height) physical pixels; clamped to pill MIN/MAX.
 /// Not main-window-gated (ResizeObserver auto-fit). f64 at FFI → saturating u32.
 #[tauri::command]
@@ -290,6 +299,7 @@ pub async fn bubble_resize(
     height: f64,
     app: tauri::AppHandle,
 ) -> Result<(), LausuError> {
+    let _resize_guard = crate::state::lock(&BUBBLE_RESIZE_LOCK);
     let window = app
         .get_webview_window("bubble")
         .ok_or(LausuError::Host("bubble window not found".into()))?;
@@ -326,10 +336,16 @@ pub async fn bubble_resize(
             // their position.
             match reanchor_bubble_after_resize(&app, &window, &edge) {
                 Ok((before, after)) => {
-                    if anchor_moved(before, after) {
+                    // Log once per distinct landing (C-LOG-8): the
+                    // serialized resize above already makes a repeat
+                    // landing a size no-op, and this dedupe covers a
+                    // landing repeated after a size oscillation.
+                    if anchor_moved(before, after)
+                        && note_bubble_reanchor(after, &edge, capped_w, capped_h)
+                    {
                         let (px, py) = after;
                         log::info!(
-                            "[BUBBLE] re-anchored at ({px},{py}) edge={edge} after resize {capped_w}x{capped_h}"
+                            "[BUBBLE] Bubble moved to ({px},{py}) on the {edge} edge after resizing to {capped_w}x{capped_h}"
                         );
                     }
                 }

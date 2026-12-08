@@ -46,9 +46,12 @@ def device_request_rejection(updates: dict, config: object | None = None) -> str
     if not isinstance(backend, str) or not backend:
         backend = None
     try:
-        from voice_typer.server import gpu_capability
+        from voice_typer.server import device_caps, gpu_capability
 
-        snapshot = gpu_capability.snapshot(active_backend=backend)
+        snapshot = gpu_capability.snapshot(
+            active_backend=backend,
+            quiet=not device_caps.local_dictation_active(config),
+        )
     except Exception:
         log.debug("[CUDA] capability probe failed during device guard", exc_info=True)
         return REJECT_STACK_NOT_READY
@@ -76,12 +79,13 @@ class CudaHandlersMixin(HandlerBase):
     def _handle_get_gpu_capability(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``get_gpu_capability`` IPC command (read-only)."""
         try:
-            from voice_typer.server import gpu_capability
+            from voice_typer.server import device_caps, gpu_capability
 
             backend = getattr(self.app.config, "asr_backend", None)
             snapshot = gpu_capability.snapshot(
                 active_backend=backend if isinstance(backend, str) else None,
                 refresh=True,
+                quiet=not device_caps.local_dictation_active(self.app.config),
             )
             resp["type"] = "gpu_capability"
             resp["data"] = snapshot

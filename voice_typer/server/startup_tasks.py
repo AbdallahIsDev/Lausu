@@ -161,6 +161,12 @@ def reconcile_configured_device(app: AppProtocol) -> bool:
         return False
     if not isinstance(current, str):
         return False
+    if not device_caps.local_dictation_active(app.config):
+        # A plugin or cloud model owns dictation: the local device
+        # serves nothing, so do not probe it, overwrite the saved
+        # device, or warn about it. One debug line is the only trace.
+        log.debug("[DEVICE] Device check skipped while a plugin or cloud model is active")
+        return False
     if device_caps.gpu_available():
         # A persisted CPU value with a GPU present is either an explicit
         # choice or a stale fallback from a GPU-less window. Never flip
@@ -169,8 +175,8 @@ def reconcile_configured_device(app: AppProtocol) -> bool:
         # looks exactly like broken GPU detection.
         if current.lower() == "cpu":
             log.warning(
-                "[DEVICE] Configured device is CPU although a CUDA GPU is available; "
-                "switch device to cuda to use the GPU"
+                "[DEVICE] CPU is selected, but a GPU is available. "
+                "Use the CPU/GPU switch in the sidebar to use the GPU."
             )
         return False
     if current.lower() == "cpu":
@@ -185,9 +191,9 @@ def reconcile_configured_device(app: AppProtocol) -> bool:
         except Exception:
             saved = False
     if not saved:
-        log.error("[DEVICE] No GPU detected but persisting the CPU fallback FAILED")
+        log.error("[DEVICE] No GPU was found, and saving the CPU setting failed")
         return False
-    log.warning("[DEVICE] No GPU detected, device %r overwritten to CPU and persisted", current)
+    log.warning("[DEVICE] No GPU was found. The device was set to CPU and saved (was %s).", current)
     _publish_mic_reconciled(app, {"device": "cpu"})
     return True
 

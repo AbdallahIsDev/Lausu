@@ -207,11 +207,18 @@ def _prewarm_connect_probes_early() -> None:
     handshake answer from cache. Never raises.
     """
     try:
+        from voice_typer.server.config import Config
         from voice_typer.server.startup_launch_checks import (
             prewarm_connect_probes,
         )
 
-        prewarm_connect_probes()
+        # Pass the saved config so a plugin/cloud owner skips the GPU
+        # probe entirely; a load failure falls back to probing (None).
+        try:
+            prewarm_config = Config.load()
+        except Exception:
+            prewarm_config = None
+        prewarm_connect_probes(prewarm_config)
     except Exception:
         log.debug("[STARTUP] early probe pre-warm failed", exc_info=True)
 

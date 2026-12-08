@@ -717,7 +717,7 @@ fn send_pack_outdated_frame(
     match ws_tx.try_send(Message::Text(frame.to_string().into())) {
         Ok(_) => {
             log::info!(
-                "[WORKER-INIT] pack-outdated relay sent (version={}, min_proto_version={}, id={})",
+                "[WORKER-INIT] Pack-outdated notice sent to the app (version={}, min_proto_version={}, id={})",
                 version,
                 min_proto_version,
                 id
@@ -725,8 +725,10 @@ fn send_pack_outdated_frame(
             Some(id)
         }
         Err(e) => {
-            log::warn!(
-                "[WORKER-INIT] pack-outdated relay try_send failed (id={}): {}",
+            // Expected while the link is down and the bounded retry is
+            // still running; the loop's final line reports a real miss.
+            log::debug!(
+                "[WORKER-INIT] Sending the pack-outdated notice failed (id={}): {}",
                 id,
                 e
             );
@@ -752,19 +754,21 @@ pub(crate) fn relay_pack_outdated_to_sidecar(
     if send_pack_outdated_frame(&state, version, min_proto_version).is_some() {
         return;
     }
-    log::info!("[WORKER-INIT] sidecar link down, retrying pack-outdated relay");
+    log::info!("[WORKER-INIT] App not connected yet. Retrying the pack-outdated notice");
     let version = version.to_string();
+    let budget_ms = relay_retry_budget_ms(is_dev_mode());
     tauri::async_runtime::spawn(async move {
-        for _ in 0..RELAY_RETRY_ATTEMPTS {
-            tokio::time::sleep(std::time::Duration::from_millis(RELAY_RETRY_INTERVAL_MS)).await;
-            if state.shutting_down.load(Ordering::SeqCst) {
-                return;
-            }
-            if send_pack_outdated_frame(&state, &version, min_proto_version).is_some() {
-                return;
-            }
+        let send_state = state.clone();
+        let outcome = relay_with_bounded_retry(
+            budget_ms,
+            RELAY_RETRY_INTERVAL_MS,
+            move || send_pack_outdated_frame(&send_state, &version, min_proto_version).is_some(),
+            move || state.shutting_down.load(Ordering::SeqCst),
+        )
+        .await;
+        if outcome == RelayRetryOutcome::Expired {
+            log::warn!("[WORKER-INIT] Could not send the pack-outdated notice to the app");
         }
-        log::warn!("[WORKER-INIT] pack-outdated relay undelivered after retries");
     });
 }
 
@@ -795,7 +799,7 @@ fn send_worker_started_frame(
     match ws_tx.try_send(Message::Text(frame.to_string().into())) {
         Ok(_) => {
             log::info!(
-                "[WORKER-INIT] worker_started relay sent (pid={}, port={}, id={})",
+                "[WORKER-INIT] Worker address sent to the app (pid={}, port={}, id={})",
                 pid,
                 port,
                 id
@@ -803,8 +807,10 @@ fn send_worker_started_frame(
             Some(id)
         }
         Err(e) => {
-            log::warn!(
-                "[WORKER-INIT] worker_started relay try_send failed (id={}): {}",
+            // Expected while the link is down and the bounded retry is
+            // still running; the loop's final line reports a real miss.
+            log::debug!(
+                "[WORKER-INIT] Sending the worker address failed (id={}): {}",
                 id,
                 e
             );
@@ -814,20 +820,80 @@ fn send_worker_started_frame(
 }
 
 // Cold-start race cover: worker and sidecar spawn in parallel, so the
-// link may be down when the worker bind lands. Bounded so a dead link
-// can never retry forever (respawn policy is Step 5 territory).
-const RELAY_RETRY_ATTEMPTS: u32 = 20;
+// link may be down when the worker bind lands. The retry runs against
+// a deadline (never forever): the sidecar's own startup budget, the
+// longest a healthy cold boot may take to reach its WS bind. The old
+// fixed 20 x 500 ms window (10 s) lost the race on 2026-12-08, when
+// the worker bound at +2 s but the backend needed 13.2 s to its first
+// log, so the relay gave up about a second before the link came up.
 const RELAY_RETRY_INTERVAL_MS: u64 = 500;
 
+/// Retry deadline for a host-to-sidecar relay, in ms: the sidecar
+/// handshake budget for this launch mode (30 s release, 180 s dev).
+pub(super) fn relay_retry_budget_ms(dev_mode: bool) -> u64 {
+    if dev_mode {
+        DEV_SERVER_STARTED_TIMEOUT_MS
+    } else {
+        SERVER_STARTED_TIMEOUT_MS
+    }
+}
+
+/// Whether a retry loop has used up its deadline (pure; fake clocks
+/// in tests drive it directly).
+pub(super) fn relay_retry_expired(elapsed: std::time::Duration, budget_ms: u64) -> bool {
+    elapsed >= std::time::Duration::from_millis(budget_ms)
+}
+
+/// How a bounded relay retry loop ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum RelayRetryOutcome {
+    /// The frame was queued.
+    Delivered,
+    /// Host shutdown stopped the loop; not a delivery failure.
+    ShuttingDown,
+    /// The deadline passed with the link still down.
+    Expired,
+}
+
+/// Retry `try_send` every `interval_ms` until it queues the frame,
+/// shutdown is requested, or `budget_ms` elapses. Bounded by
+/// construction: a dead link can never retry forever. Production
+/// passes [`RELAY_RETRY_INTERVAL_MS`]; tests pass a few milliseconds.
+pub(super) async fn relay_with_bounded_retry<F, S>(
+    budget_ms: u64,
+    interval_ms: u64,
+    mut try_send: F,
+    mut is_shutting_down: S,
+) -> RelayRetryOutcome
+where
+    F: FnMut() -> bool,
+    S: FnMut() -> bool,
+{
+    let started = tokio::time::Instant::now();
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(interval_ms)).await;
+        if is_shutting_down() {
+            return RelayRetryOutcome::ShuttingDown;
+        }
+        if try_send() {
+            return RelayRetryOutcome::Delivered;
+        }
+        if relay_retry_expired(started.elapsed(), budget_ms) {
+            return RelayRetryOutcome::Expired;
+        }
+    }
+}
+
 /// Relay the worker bind to the sidecar. Skips (warn) when the pid is
-/// unknown rather than sending a garbage pid; retries briefly when the
-/// sidecar link is not up yet.
+/// unknown rather than sending a garbage pid; retries under the
+/// bounded deadline (see [`relay_retry_budget_ms`]) when the sidecar
+/// link is not up yet.
 pub(crate) fn relay_worker_started_to_sidecar(app: &tauri::AppHandle, pid: Option<u32>, port: u16) {
     let pid = match pid {
         Some(pid) => pid,
         None => {
             log::warn!(
-                "[WORKER-INIT] worker pid unknown, skipping worker_started relay (port={})",
+                "[WORKER-INIT] Worker process id unknown. Skipping the worker address (port={})",
                 port
             );
             return;
@@ -847,23 +913,25 @@ pub(crate) fn relay_worker_started_to_sidecar(app: &tauri::AppHandle, pid: Optio
         return;
     }
     log::info!(
-        "[WORKER-INIT] sidecar link down, retrying worker_started relay (port={})",
+        "[WORKER-INIT] App not connected yet. Retrying the worker address (port={})",
         port
     );
+    let budget_ms = relay_retry_budget_ms(is_dev_mode());
     tauri::async_runtime::spawn(async move {
-        for _ in 0..RELAY_RETRY_ATTEMPTS {
-            tokio::time::sleep(std::time::Duration::from_millis(RELAY_RETRY_INTERVAL_MS)).await;
-            if state.shutting_down.load(Ordering::SeqCst) {
-                return;
-            }
-            if send_worker_started_frame(&state, pid, &version, port).is_some() {
-                return;
-            }
+        let send_state = state.clone();
+        let outcome = relay_with_bounded_retry(
+            budget_ms,
+            RELAY_RETRY_INTERVAL_MS,
+            move || send_worker_started_frame(&send_state, pid, &version, port).is_some(),
+            move || state.shutting_down.load(Ordering::SeqCst),
+        )
+        .await;
+        if outcome == RelayRetryOutcome::Expired {
+            log::warn!(
+                "[WORKER-INIT] Could not send the worker address to the app (port={})",
+                port
+            );
         }
-        log::warn!(
-            "[WORKER-INIT] worker_started relay undelivered after retries (port={})",
-            port
-        );
     });
 }
 
