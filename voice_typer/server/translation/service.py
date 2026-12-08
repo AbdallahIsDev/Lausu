@@ -756,7 +756,7 @@ class TranslationService:
         metrics: _TranslationMetrics,
         group_label: str,
         context: tuple[str, str] | None = None,
-        validate: Callable[[str], None] | None = None,
+        validate: Callable[[str, Counter[str]], None] | None = None,
     ) -> str:
         """Split a rejected group at sentence boundaries and translate again."""
         if depth >= _MAX_TRUNCATION_RETRIES:
@@ -764,6 +764,21 @@ class TranslationService:
         metrics.retries += 1
         next_budget = max(_MIN_RETRY_INPUT_TOKENS, max_tokens // 2)
         sub_groups = group_chunks(group, next_budget)
+        # A deterministic (temperature 0) model answers an identical prompt
+        # identically, so resending the same group at a smaller nominal
+        # budget is pure waste (2026-12-08 log: three identical 643/448-token
+        # requests). Halve locally until the split actually changes the
+        # input; if it never can, fail now instead of paying for echoes.
+        while len(sub_groups) == 1 and sub_groups[0] == group and next_budget > 32:
+            reduced = max(32, next_budget // 2)
+            if reduced >= next_budget:
+                break
+            next_budget = reduced
+            sub_groups = group_chunks(group, next_budget)
+        if len(sub_groups) == 1 and sub_groups[0] == group:
+            raise TranslationError(
+                f"{reason} after {depth + 1} retries (input budget {next_budget} tokens, unsplittable group)"
+            )
         log.warning(
             "[TRANSLATE] %s for %d chars; splitting into %d groups (retry %d/%d, input budget %d tokens)",
             reason,
@@ -801,7 +816,7 @@ class TranslationService:
         metrics: _TranslationMetrics | None = None,
         group_label: str = "1",
         context: tuple[str, str] | None = None,
-        validate: Callable[[str], None] | None = None,
+        validate: Callable[[str, Counter[str]], None] | None = None,
     ) -> str:
         """Translate one group; retry with smaller groups on a bad model answer.
 
@@ -876,7 +891,11 @@ class TranslationService:
                 validate,
             )
         if validate is not None:
-            validate(translated)
+            # Per-group expectation: a split subgroup's prompt lists only its
+            # own markers, so its answer can only be judged against those.
+            # Judging it against the whole chunk's markers failed every
+            # correctly-split retry (2026-12-08 protected-span trace).
+            validate(translated, Counter(marker for marker, _ in group_spans))
         return restore_spans(translated, group_spans)
 
     def _translate_groups(
@@ -1067,11 +1086,14 @@ class TranslationService:
         if not target or not text.strip():
             return text
         protected, spans = protect_spans(text)
-        expected_markers = Counter(marker for marker, _ in spans)
         expected_digits = _normal_digits(text)
 
-        def _validate(raw_answer: str) -> None:
-            if _marker_counts(raw_answer) != expected_markers:
+        def _validate(raw_answer: str, group_markers: Counter[str]) -> None:
+            # ``group_markers`` is this (sub)group's own marker set; the
+            # whole-chunk set is only the expectation at depth 0. Comparing
+            # a split subgroup against the whole chunk rejected answers
+            # that preserved every marker they were actually given.
+            if _marker_counts(raw_answer) != group_markers:
                 raise TranslationError("protected span guard failed")
 
         metrics = _TranslationMetrics()

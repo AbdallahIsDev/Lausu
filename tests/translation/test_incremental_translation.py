@@ -354,6 +354,73 @@ def test_chunk_failure_makes_finalize_fall_back():
     engine.cancel()
 
 
+def _wait_until(predicate, timeout: float = 3.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return predicate()
+
+
+def test_failed_chunk_is_retried_once_smaller_and_prefix_is_reused():
+    # Three ~20-token sentences: the 45-token floor suppresses the first
+    # two sightings' packs, so all three stable sentences emit as ONE chunk.
+    s1 = "Alpha " + ("word " * 20) + ". "
+    s2 = "Beta " + ("word " * 20) + ". "
+    s3 = "Gamma " + ("word " * 20) + ". "
+    whole = s1 + s2 + s3
+    calls: list[str] = []
+    lock = threading.Lock()
+
+    def flaky(text: str, cancel_event: threading.Event) -> str:
+        with lock:
+            calls.append(text)
+        if text == whole:
+            raise RuntimeError("whole chunk rejected by the model")
+        return "T:" + text
+
+    engine, _fn, clock = _engine(flaky, min_chunk_tokens=45, max_chunk_tokens=512)
+    final = whole + "Tail still growing"
+    _settle(engine, clock, final, final, final, final)
+    assert _wait_until(lambda: engine.counters().chunks >= 3)
+    result = engine.finalize(final)
+    assert result is not None
+    assert result.prefix_source == whole
+    assert "Gamma" in result.prefix_translation
+    # Exactly one smaller retry: whole chunk, then its three pieces, no more.
+    assert calls[0] == whole
+    assert sorted(calls[1:]) == sorted([s1, s2, s3])
+    assert engine.counters().fail_reason == "unknown"
+    engine.cancel()
+
+
+def test_later_chunks_continue_after_the_first_region_fails():
+    calls: list[str] = []
+    lock = threading.Lock()
+
+    def fail_early(text: str, cancel_event: threading.Event) -> str:
+        with lock:
+            calls.append(text)
+        if text.startswith(("One", "Two", "Three")):
+            raise RuntimeError("early region rejected")
+        return "T:" + text
+
+    engine, _fn, clock = _engine(fail_early, max_chunk_tokens=12)
+    final = "One one one. Two two two. Three three three. Four four four. Five five five. Tail"
+    # One more sentence clears stability per sighting; eight sightings let
+    # the Four/Five region emit after the early failures.
+    _settle(engine, clock, *([final] * 8))
+    assert _wait_until(lambda: any(call.startswith("Four") for call in calls))
+    assert engine._failed is False  # speculation itself survived the failure
+    result = engine.finalize(final)
+    # The failed region is first, so nothing can be spliced: normal tail.
+    assert result is None
+    assert engine.counters().fail_reason == "unknown"
+    assert engine.counters().chunks >= 1
+    engine.cancel()
+
+
 def test_cancel_leaves_no_thread_and_blocks_further_work():
     engine, fn, clock = _engine()
     _settle(

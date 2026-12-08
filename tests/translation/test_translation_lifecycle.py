@@ -169,7 +169,10 @@ class TestSkippedKindRecovery:
         gate.set()
         join_loaders(5.0)
 
-    def test_failed_load_is_not_retried_by_the_next_wait(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_failed_load_gets_one_attempt_per_wait_call(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # One startup attempt per stop call, never a permanent brick: the
+        # old _last_attempt_key gate made every later stop fail instantly
+        # (2026-12-08 18:49 load-wait failure after the 17:57 load).
         attempts: list[int] = []
 
         def _fail(*_args: object, **_kwargs: object) -> None:
@@ -181,7 +184,17 @@ class TestSkippedKindRecovery:
 
         assert lifecycle.ensure_translation_loaded(config, timeout_s=1.0) is False
         assert lifecycle.ensure_translation_loaded(config, timeout_s=1.0) is False
-        assert len(attempts) == 1
+        assert len(attempts) == 2
+
+    def test_idle_unload_allows_the_next_stop_to_load_again(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        specs = _fake_spawn(monkeypatch)
+        config = _config()
+
+        assert lifecycle.ensure_translation_loaded(config, timeout_s=1.0) is True
+        assert len(specs) == 1
+        lifecycle._unload()
+        assert lifecycle.ensure_translation_loaded(config, timeout_s=1.0) is True
+        assert len(specs) == 2
 
 
 class TestGpuAutomatic:

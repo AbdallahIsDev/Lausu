@@ -237,12 +237,15 @@ def test_single_call_hitting_output_cap_retries_in_smaller_groups(
 
     result = svc.translate_text(source, _config(), "en", "ar")
 
-    assert len(calls) == 1 + len(groups)
+    # Two preflight groups are sent first; the truncated one is retried as
+    # two REAL subgroups. The old ladder resent the identical group at the
+    # 1088 budget (still one group) and the fake's next answer masked it;
+    # identical resends are now eliminated, so the split actually happens.
+    assert len(calls) == 4
     assert result.startswith("PARTIAL") is False, "truncated output must not be delivered"
-    # The response fake assigns answers by request order, which is no longer
-    # deterministic once groups share slots. Order preservation is pinned by
-    # test_groups_run_in_parallel_but_never_above_slot_count.
-    assert sorted(result.split()) == sorted(f"PART{i + 1}" for i in range(len(groups)))
+    assert result.split() and all(part.startswith("PART") for part in result.split())
+    user_contents = [payload["messages"][1]["content"] for payload in payloads]
+    assert len(set(user_contents)) == len(user_contents), "no identical prompt may be resent"
     assert all(payload["max_tokens"] == chunking.MAX_OUTPUT_TOKENS for payload in payloads)
 
 
@@ -511,6 +514,49 @@ def test_runtime_down_uses_one_startup_attempt_for_multi_group_stop(
     )
     assert len(attempts) == 1
     assert len(notices) == 1
+
+
+def test_split_retry_never_resends_identical_prompt_and_guard_is_per_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-12-08: identical 643-token resends, then a whole-chunk guard
+    killing a correctly-split subgroup. Both must stay gone."""
+    service = _bare_service()
+    prompts: list[str] = []
+
+    def fake_complete(prompt: str, cancel_event: object = None, metrics: object = None, group: str = "1") -> str:
+        prompts.append(prompt)
+        markers = prompt.split("Preserve these exact tokens in the output: ")[-1].split()
+        if len(markers) >= 20:
+            return DEGENERATE  # implausible: echoes the marker instruction
+        return "Translated " + " ".join(markers) + " done."
+
+    monkeypatch.setattr(service, "_complete", fake_complete)
+    source = " ".join(f"جملة عربية طويلة فيها الرقم {i} وتفاصيل كثيرة جدا." for i in range(30))
+
+    result = service.translate_chunk(source, "en")
+
+    assert len(set(prompts)) == len(prompts), "identical prompts must never be resent"
+    assert svc._normal_digits(result) == svc._normal_digits(source)
+    assert "⟦VT" not in result
+    assert result.count("Translated") >= 2
+
+
+def test_unsplittable_implausible_group_fails_without_resending(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _bare_service()
+    prompts: list[str] = []
+
+    def fake_complete(prompt: str, cancel_event: object = None, metrics: object = None, group: str = "1") -> str:
+        prompts.append(prompt)
+        return "Here are the elements with bracketed markers preserved exactly as written."
+
+    monkeypatch.setattr(service, "_complete", fake_complete)
+
+    with pytest.raises(svc.TranslationError, match="implausible"):
+        service.translate_chunk("جملة عربية قصيرة فيها الرقم 7 هنا.", "en")
+    assert prompts and len(prompts) == 1
 
 
 def test_stop_refuses_requests_started_during_the_stop_window(

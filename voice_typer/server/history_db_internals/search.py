@@ -405,7 +405,7 @@ def get_transcription_text(
         conn = db._get_read_conn()
         with contextlib.closing(conn.cursor()) as cursor:
             cursor.execute(
-                "SELECT text, text_is_encrypted, original_text FROM transcriptions WHERE id = ?",
+                "SELECT text, text_is_encrypted, original_text, translation_status FROM transcriptions WHERE id = ?",
                 (transcription_id,),
             )
             row = cursor.fetchone()
@@ -418,7 +418,7 @@ def get_transcription_text(
             # Same row flag protects both texts (ADR-0030). An empty original
             # stays empty — never fabricate a duplicate of the final text.
             original = _decrypt_full_text(original) if original else ""
-        result = {"id": transcription_id, "text": text}
+        result = {"id": transcription_id, "text": text, "translation_status": row[3] or ""}
         if original:
             result["original_text"] = original
         return result

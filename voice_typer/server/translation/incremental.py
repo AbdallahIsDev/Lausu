@@ -126,9 +126,10 @@ class _Job:
         "started_at",
         "remaining_s",
         "dropped",
+        "split_retry",
     )
 
-    def __init__(self, source: str, ordinal: int = 0, tokens: int = 0) -> None:
+    def __init__(self, source: str, ordinal: int = 0, tokens: int = 0, *, split_retry: bool = False) -> None:
         self.source = source
         self.done = threading.Event()
         self.translation: str | None = None
@@ -139,6 +140,9 @@ class _Job:
         self.started_at = 0.0
         self.remaining_s = 0.0
         self.dropped = False
+        # True for the one smaller-split retry of a failed chunk; a failed
+        # retry is never split again (bounded speculation).
+        self.split_retry = split_retry
 
 
 @dataclass
@@ -321,7 +325,13 @@ class IncrementalTranslationEngine:
         self._queued = 0
         self._queue: queue.Queue[_Job | None] = queue.Queue()
         self._thread: threading.Thread | None = None
+        # ``_failed`` stops speculation outright (runtime down only): every
+        # later chunk would just pay the same dead startup again.
         self._failed = False
+        # ``_speculation_failed`` remembers any chunk failure for the stop
+        # summary without poisoning the good prefix: later chunks keep
+        # speculating and the failed region stays in the normal tail.
+        self._speculation_failed = False
         self._cancelled = False
         self._snapshot = ""
         self._counters = _Counters()
@@ -368,15 +378,23 @@ class IncrementalTranslationEngine:
                     job.failed = True
                     job.done.set()
                     continue
-                # Any real failure ends speculation for this dictation: the
-                # stop path keeps its own retry budget and notice behaviour.
-                # The fixed reason is written once, in the INFO summary at stop.
+                # A bad model answer poisons only its own region, not the
+                # whole dictation: speculation continues with later chunks
+                # and the failed region stays in the normal stop tail. A
+                # dead runtime (load_wait) is the exception — retrying it
+                # per chunk would repay the startup wait every time.
+                # The fixed reason is written once, in the INFO summary.
                 log.debug("[TRANSLATE] incremental chunk failed; falling back", exc_info=True)
                 with self._lock:
-                    self._failed = True
-                    self._counters.fail_reason = reason
-                    self._counters.fail_chunk = job.ordinal
+                    self._speculation_failed = True
+                    if reason == "load_wait":
+                        self._failed = True
+                    if self._counters.fail_reason == "none":
+                        self._counters.fail_reason = reason
+                        self._counters.fail_chunk = job.ordinal
                 job.failed = True
+                if reason != "load_wait":
+                    self._enqueue_split_retry(job)
                 job.done.set()
                 continue
             if translation:
@@ -390,6 +408,40 @@ class IncrementalTranslationEngine:
                     self._counters.finish_times.append(self._clock())
             job.translation = translation or None
             job.done.set()
+
+    def _enqueue_split_retry(self, job: _Job) -> None:
+        """Retry a failed chunk once, as smaller whole-sentence pieces.
+
+        Bounded both ways: a split-retry job is never split again, and an
+        unsplittable chunk (one sentence, or a first sentence over the half
+        budget) is left in the normal stop tail instead of being cut
+        mid-sentence here.
+        """
+        if job.split_retry or not job.source:
+            return
+        subs = pack_units(split_units(job.source), max(1, job.tokens // 2))
+        if len(subs) < 2 or "".join(subs) != job.source:
+            return
+        pending: list[_Job] = []
+        with self._lock:
+            if self._cancelled:
+                return
+            for sub in subs:
+                key = self._key_for(sub)
+                if key in self._cache or key in self._requested:
+                    continue
+                self._requested.add(key)
+                tokens = estimate_tokens(sub)
+                self._tokens[key] = tokens
+                self._counters.pre_stop_tokens += tokens
+                self._counters.queued_tokens += tokens
+                self._counters.queued += 1
+                self._queued += 1
+                child = _Job(sub, job.ordinal, tokens, split_retry=True)
+                self._jobs[sub] = child
+                pending.append(child)
+        for child in pending:
+            self._queue.put(child)
 
     def cancel(self) -> None:
         """Abandon all work. Safe to call twice, and after finalize."""
@@ -613,9 +665,12 @@ class IncrementalTranslationEngine:
         ``None`` means "use the normal path unchanged" — the engine had
         nothing to reuse, or anything at all looked inconsistent.
         """
-        if self._cancelled or self._failed:
-            self._counters.fallback = "failed" if self._failed else "cancelled"
+        if self._cancelled:
+            self._counters.fallback = "cancelled"
             return None
+        # A failed chunk (or a dead runtime mid-dictation) no longer voids
+        # the cache: the exact-match prefix below is still safe to reuse,
+        # and everything from the first miss onward is the normal tail.
         protected, spans = self._protected(final_text)
         chunks = pack_units(
             split_units(protected),
@@ -636,11 +691,11 @@ class IncrementalTranslationEngine:
         self._counters.stop_wait_s = waited
         self._account_discarded(protected)
         if not self._cache:
-            self._counters.fallback = "no-cache"
+            self._counters.fallback = "failed" if self._speculation_failed else "no-cache"
             return None
         matched, translations = self._reusable_prefix(protected)
         if not matched:
-            self._counters.fallback = "no-prefix"
+            self._counters.fallback = "failed" if self._speculation_failed else "no-prefix"
             return None
         prefix_source = "".join(matched)
         if not protected.startswith(prefix_source):
@@ -665,10 +720,10 @@ class IncrementalTranslationEngine:
         """
         if self._cancelled:
             return "cancelled"
-        if self._failed:
-            return "failed"
         if self._counters.chunks:
             return ""
+        if self._speculation_failed or self._failed:
+            return "failed"
         return "single_sentence" if len(split_units(final_text)) <= 1 else "no_stable_sentences"
 
     def tail_join_separator(self, prefix_source: str, tail_source: str) -> str:

@@ -81,6 +81,7 @@ _INSERT_COLUMNS = (
     "download_seconds",
     "method",
     "original_text",
+    "translation_status",
 )
 _INSERT_SQL_COLUMNS = "(" + ", ".join(_INSERT_COLUMNS) + ")"
 _INSERT_SQL_ROW_PLACEHOLDERS = "(" + ", ".join("?" for _ in _INSERT_COLUMNS) + ")"
@@ -107,6 +108,7 @@ def _insert_params(it: Any) -> tuple[Any, ...]:
         it.download_seconds,
         it.method,
         it.original_text,
+        getattr(it, "translation_status", "") or "",
     )
 
 

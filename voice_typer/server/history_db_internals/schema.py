@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 #: Dedupes the one-time [HISTORY] initialized INFO line across writer +
 _announced_db_paths: set[str] = set()
 
-_CURRENT_SCHEMA_VERSION = 7
+_CURRENT_SCHEMA_VERSION = 8
 
 _MIGRATION_V2 = """
     ALTER TABLE transcriptions ADD COLUMN favorite INTEGER DEFAULT 0;
@@ -130,6 +130,12 @@ _MIGRATION_V7 = """
     ALTER TABLE transcriptions ADD COLUMN original_text TEXT;
 """
 
+# Stage B outcome per row: '' = legacy/unknown, 'translated', 'failed', or
+# 'not-applicable'. Plain ALTER like v7; existing rows backfill to ''.
+_MIGRATION_V8 = """
+    ALTER TABLE transcriptions ADD COLUMN translation_status TEXT DEFAULT '';
+"""
+
 _MIGRATIONS = {
     2: _MIGRATION_V2,
     3: _MIGRATION_V3,
@@ -137,6 +143,7 @@ _MIGRATIONS = {
     5: _MIGRATION_V5,
     6: _MIGRATION_V6,
     7: _MIGRATION_V7,
+    8: _MIGRATION_V8,
 }
 
 #: Min SQLite for FTS5 trigram (V5 CJK). Older libsqlite3 → skip migration
@@ -334,7 +341,8 @@ def init_schema(
             favorite INTEGER DEFAULT 0,
             language TEXT DEFAULT '',
             text_is_encrypted BOOLEAN DEFAULT 0,
-            original_text TEXT
+            original_text TEXT,
+            translation_status TEXT DEFAULT ''
         )
     """)
 

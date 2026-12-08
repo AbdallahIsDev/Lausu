@@ -133,3 +133,13 @@ class HistoryMixin(ServiceMixinBase):
     def get_transcription_text(self, transcription_id: int) -> dict:
         """Return the FULL text of a single transcription row."""
         return self._app.history_db.get_transcription_text(transcription_id, raise_on_error=True)
+
+    def retry_translation(self, rec_id: int) -> bool:
+        """Queue one bounded self-heal translation retry for a history row.
+
+        Returns False when a retry for that row is already pending. The
+        retry never runs while recording and never re-pastes.
+        """
+        from voice_typer.server.translation.self_heal import schedule_retry
+
+        return schedule_retry(self._app, int(rec_id))

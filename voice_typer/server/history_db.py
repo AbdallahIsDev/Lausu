@@ -152,6 +152,8 @@ from voice_typer.server.history_db_internals.schema import (  # noqa: E402,F401,
     _MIGRATION_V4,
     _MIGRATION_V5,
     _MIGRATION_V6,
+    _MIGRATION_V7,
+    _MIGRATION_V8,
     _MIGRATIONS,
 )
 
@@ -295,6 +297,7 @@ class HistoryDB(HistoryDBInternals):
         download_seconds: float | None = None,
         method: str | None = None,
         original_text: str | None = None,
+        translation_status: str | None = None,
     ) -> int:
         """Add a transcription (fire-and-forget): enqueue + placeholder row_id.
 
@@ -323,7 +326,19 @@ class HistoryDB(HistoryDBInternals):
             download_seconds=download_seconds,
             method=method,
             original_text=original_text,
+            translation_status=translation_status,
         )
+
+    @_wrap_write(False, "update translation", "update_transcription_translation")
+    def update_transcription_translation(
+        self, transcription_id: int, *, text: str | None = None, status: str = "", raise_on_error: bool = False
+    ) -> bool:
+        """Rewrite one row's final text and/or Stage B status (self-heal).
+
+        ``text=None`` keeps the stored text. Encrypted rows stay encrypted
+        under the same DEK; the update refuses when the DEK is unavailable.
+        """
+        return crud_writes.submit_update_translation(self, transcription_id, text, status)
 
     @_wrap_write(False, "delete transcription", "delete")
     def delete(self, transcription_id: int, *, raise_on_error: bool = False) -> bool:

@@ -71,7 +71,8 @@ class TestSchemaV6Migration:
 
         conn = sqlite3.connect(str(db_path))
         try:
-            assert _version(conn) == _CURRENT_SCHEMA_VERSION == 7
+            assert _version(conn) == _CURRENT_SCHEMA_VERSION == 8
+            assert "translation_status" in _columns(conn)
             assert set(NEW_COLUMNS) <= _columns(conn)
             assert ORIGINAL_TEXT_COLUMN in _columns(conn)
             triggers = {

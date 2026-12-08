@@ -252,19 +252,37 @@ def finish_for_dictation(app: Any, final_text: str) -> IncrementalResult | None:
         _clear(app)
 
 
+def _engine_failed(engine: Any) -> bool:
+    """Whether speculation died on a chunk failure (its reason wins at stop)."""
+    counters = getattr(engine, "counters", None)
+    try:
+        value = counters() if callable(counters) else None
+    except Exception:
+        return False
+    if value is not None and getattr(value, "fail_reason", "none") not in (None, "none"):
+        return True
+    return bool(getattr(engine, "_speculation_failed", False) or getattr(engine, "_failed", False))
+
+
 def cancel_for_dictation(app: Any, reason: str = "cancelled") -> None:
     """Abandon speculative work (user cancel, shutdown, setting changed)."""
     engine = getattr(app, ENGINE_ATTR, None)
     if engine is None:
         log_inert_stop(app, reason)
         return
+    # One accurate stop line: when the engine already died on a chunk, a
+    # later "runtime_not_ready" drop reason must not overwrite it (the
+    # 2026-12-08 18:49 inert line blamed the runtime for a protected-span
+    # failure). Early config decisions keep their own accurate reason.
+    early = {"setting_off", "translation_off", "same_language", "cloud_one_shot", "config_changed", "cancelled"}
+    effective = "failed" if reason not in early and _engine_failed(engine) else reason
     try:
         engine.cancel()
         engine.log_summary()
     except Exception:
         log.debug("[TRANSLATE] incremental cancel failed", exc_info=True)
     finally:
-        log_inert_stop(app, reason)
+        log_inert_stop(app, effective)
         _clear(app)
 
 

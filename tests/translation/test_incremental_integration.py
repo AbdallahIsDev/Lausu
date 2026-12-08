@@ -658,6 +658,76 @@ def test_tail_and_whole_rerun_share_one_captured_service(fake_lifecycle, fake_se
     assert seen == [("outcome", sentinel), ("text", sentinel)]
 
 
+def _wait_engine_idle(engine, timeout: float = 3.0) -> bool:
+    import time as _time
+
+    deadline = _time.monotonic() + timeout
+    while _time.monotonic() < deadline:
+        if engine._jobs and all(job.done.is_set() for job in engine._jobs.values()):
+            return True
+        _time.sleep(0.01)
+    return False
+
+
+def test_load_wait_failure_after_engine_failure_logs_failed_not_runtime(
+    fake_lifecycle, fake_service, monkeypatch, caplog
+):
+    """2026-12-08 18:49: one accurate stop line — the engine failure wins
+    over the stop-time runtime_not_ready drop reason."""
+    from voice_typer.server.translation import lifecycle as lifecycle_mod
+
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+    monkeypatch.setattr(lifecycle_mod, "ensure_translation_loaded", lambda *_a, **_k: False)
+    class BoomService:
+        def translate_chunk(self, text, target, *, cancel_event=None):
+            raise RuntimeError("protected span guard failed")
+
+    from voice_typer.server.translation import service as service_mod
+
+    monkeypatch.setattr(service_mod, "get_service", lambda _config: BoomService())
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    engine.observe(LONG + "Tail")
+    engine.observe(LONG + "Tail")
+    assert _wait_engine_idle(engine)
+    final = LONG + "Tail"
+    with caplog.at_level(logging.INFO):
+        out = Step(app)._translate(final)
+    assert out == final
+    assert [r.message for r in caplog.records if "incremental inert:" in r.message] == [
+        "[TRANSLATE] incremental inert: reason=failed"
+    ]
+    assert len(fake_service.notified) == 1
+
+
+def test_stop_after_engine_failure_loads_once_and_translates_normally(
+    fake_lifecycle, fake_service, monkeypatch, caplog
+):
+    monkeypatch.setattr(sess, "_provider_kind", lambda _app: "plugin")
+
+    class BoomService:
+        def translate_chunk(self, text, target, *, cancel_event=None):
+            raise RuntimeError("protected span guard failed")
+
+    from voice_typer.server.translation import service as service_mod
+
+    monkeypatch.setattr(service_mod, "get_service", lambda _config: BoomService())
+    app = _app(_config())
+    engine = sess.start_for_dictation(app)
+    assert engine is not None
+    engine.observe(LONG + "Tail")
+    engine.observe(LONG + "Tail")
+    assert _wait_engine_idle(engine)
+    final = LONG + "Tail"
+    with caplog.at_level(logging.INFO):
+        out = Step(app)._translate(final)
+    # Runtime ensured at stop, engine failure falls back to the normal
+    # whole-text path (fake), never to the untranslated original.
+    assert out == "T:" + final.strip()
+    assert fake_service.calls == [final]
+
+
 def test_non_incremental_path_keeps_its_single_notice(
     fake_lifecycle, fake_service, monkeypatch
 ):

@@ -62,7 +62,11 @@ def _load(config: Any) -> bool:
 
 
 def _unload() -> None:
+    global _last_attempt_key
     _service.stop_cached_service()
+    # An unload (idle clock) must not brick later stops: the next stop gets
+    # its own single startup attempt instead of inheriting this one's key.
+    _last_attempt_key = None
 
 
 def _join_loading(timeout_s: float) -> bool:
@@ -111,7 +115,15 @@ def register() -> None:
 
 
 def ensure_translation_loaded(config: Any, timeout_s: float = TRANSLATION_LOAD_WAIT_S) -> bool:
-    """Shared wait first; a skipped kind loads once on demand (no retry)."""
+    """Shared wait first; a skipped kind loads once on demand (one attempt).
+
+    Exactly one startup attempt per call: join an in-flight load if there
+    is one, otherwise start the single-flight background load and wait the
+    bounded budget for it. A previous call's attempt never gates this one:
+    gating on ``_last_attempt_key`` made translation unrecoverable after
+    any successful load followed by an idle unload (the key stayed set
+    while the runtime was gone, so every later stop failed instantly).
+    """
     if not is_applicable(config):
         return False
     register()
@@ -122,11 +134,9 @@ def ensure_translation_loaded(config: Any, timeout_s: float = TRANSLATION_LOAD_W
         return False
     if model_lifecycle.ensure_loaded(KIND, config, timeout_s):
         return True
-    if _last_attempt_key == _service._service_key(config):
-        # An in-flight load was attempted and did not make the kind ready.
-        return False
-    if not model_lifecycle.load_in_background(KIND, config):
-        return False
+    # One startup attempt for THIS call. load_in_background returns False
+    # when a load is already in flight; then the wait below joins it.
+    model_lifecycle.load_in_background(KIND, config)
     return bool(model_lifecycle.ensure_loaded(KIND, config, timeout_s))
 
 

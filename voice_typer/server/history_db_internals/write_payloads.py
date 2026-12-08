@@ -36,6 +36,7 @@ class _BatchableInsert:
         "download_seconds",
         "method",
         "original_text",
+        "translation_status",
         "future",
     )
 
@@ -60,6 +61,7 @@ class _BatchableInsert:
         download_seconds: float | None = None,
         method: str | None = None,
         original_text: str | None = None,
+        translation_status: str = "",
         future: concurrent.futures.Future | None = None,
     ) -> None:
         self.text = text
@@ -80,4 +82,5 @@ class _BatchableInsert:
         self.download_seconds = download_seconds
         self.method = method
         self.original_text = original_text
+        self.translation_status = translation_status
         self.future = future

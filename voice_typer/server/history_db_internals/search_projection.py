@@ -41,6 +41,7 @@ _LIST_COLUMNS_SQL = """id,
     media_duration_seconds,
     processing_seconds,
     download_seconds,
+    translation_status,
     method"""
 
 _LIST_COLUMNS_T_SQL = """t.id,
@@ -65,6 +66,7 @@ _LIST_COLUMNS_T_SQL = """t.id,
     t.media_duration_seconds,
     t.processing_seconds,
     t.download_seconds,
+    t.translation_status,
     t.method"""
 
 
@@ -94,6 +96,8 @@ def project_text_row(row: sqlite3.Row | tuple, *, preview_length: int | None = N
     # dictation, even if a partially-migrated DB left ``kind`` NULL.
     if not d.get("kind"):
         d["kind"] = "dictation"
+    if not d.get("translation_status"):
+        d["translation_status"] = ""
     return d
 
 

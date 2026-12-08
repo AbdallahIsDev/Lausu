@@ -33,8 +33,14 @@ def add_transcription(
     download_seconds: float | None = None,
     method: str | None = None,
     original_text: str | None = None,
+    translation_status: str | None = None,
 ) -> int:
-    """Add a transcription to the write queue (fire-and-forget)."""
+    """Add a transcription to the write queue (fire-and-forget).
+
+    ``translation_status=None`` derives from the ADR-0030 original: a row
+    carrying a distinct original was translated; anything else stays
+    legacy/unknown ('') until the caller states an outcome explicitly.
+    """
     # ``history_db`` module namespace.
     from voice_typer.server import history_db as _hd
 
@@ -75,6 +81,11 @@ def add_transcription(
             download_seconds=download_seconds,
             method=method,
             original_text=original_text,
+            translation_status=(
+                translation_status
+                if translation_status is not None
+                else ("translated" if original_text and original_text != text else "")
+            ),
             future=None,  # fire-and-forget
         )
         # PERF-5: bounded queue (maxsize=_WRITE_QUEUE_MAXSIZE). Use
@@ -154,6 +165,7 @@ def restore_row(
     download_seconds: float | None = None,
     method: str | None = None,
     original_text: str | None = None,
+    translation_status: str = "",
 ) -> int:
     """Re-insert a previously-deleted transcription record."""
     from voice_typer.server import _text_crypto
@@ -165,8 +177,8 @@ def restore_row(
                 (text, duration, model, device, word_count, char_count, language, favorite,
                  kind, source_type, source_title, source_url, file_name, thumbnail_url,
                  media_duration_seconds, processing_seconds, download_seconds, method,
-                 original_text)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 original_text, translation_status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 text,
@@ -188,6 +200,7 @@ def restore_row(
                 download_seconds,
                 method,
                 original_text,
+                translation_status or "",
             ),
         )
         new_id = cursor.lastrowid
@@ -311,6 +324,71 @@ def toggle_favorite_row(db: HistoryDB, conn: sqlite3.Connection, transcription_i
         return cursor.rowcount > 0
 
 
+TRANSLATION_STATUSES = ("", "translated", "failed", "not-applicable")
+
+
+def update_translation_row(
+    db: HistoryDB, conn: sqlite3.Connection, transcription_id: int, text: str | None, status: str
+) -> bool:
+    """Rewrite one row's final text and/or Stage B status (self-heal path).
+
+    ``text=None`` keeps the stored text. An encrypted row is only ever
+    rewritten with ciphertext under the same DEK; without the DEK the
+    update is refused instead of writing plaintext over ciphertext.
+    """
+    if status not in TRANSLATION_STATUSES:
+        log.warning("[HISTORY] update_translation refused unknown status for id=%d", transcription_id)
+        return False
+    with contextlib.closing(conn.cursor()) as cursor:
+        cursor.execute(
+            "SELECT text_is_encrypted FROM transcriptions WHERE id = ?", (transcription_id,)
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return False
+        if text is None:
+            cursor.execute(
+                "UPDATE transcriptions SET translation_status = ? WHERE id = ?",
+                (status, transcription_id),
+            )
+        else:
+            from voice_typer.server.text_metrics import count_words
+
+            stored = text
+            if row[0]:
+                from voice_typer.server import _text_crypto
+
+                dek = _text_crypto.get_dek_cached()
+                if dek is None:
+                    log.error(
+                        "[HISTORY] update_translation refused for encrypted id=%d (DEK unavailable)",
+                        transcription_id,
+                    )
+                    return False
+                stored = _text_crypto.encrypt_text(text, dek)
+            cursor.execute(
+                "UPDATE transcriptions SET text = ?, word_count = ?, char_count = ?, "
+                "translation_status = ? WHERE id = ?",
+                (stored, count_words(text), len(text), status, transcription_id),
+            )
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def submit_update_translation(
+    db: HistoryDB, transcription_id: int, text: str | None, status: str
+) -> bool:
+    """Submit a translation rewrite; invalidate the today-stats cache."""
+    result = db._submit_write(
+        lambda conn: update_translation_row(db, conn, transcription_id, text, status), wait=True
+    )
+    if result is None:
+        return False
+    if result:
+        db._invalidate_today_stats_cache()
+    return bool(result)
+
+
 def submit_delete(db: HistoryDB, transcription_id: int) -> bool:
     """Submit a delete request; invalidate caches on success."""
     result = db._submit_write(lambda conn: delete_row(db, conn, transcription_id), wait=True)
@@ -412,6 +490,7 @@ def submit_restore(db: HistoryDB, record: dict) -> int:
             download_seconds=_opt("download_seconds", float),
             method=_opt("method", str),
             original_text=_opt("original_text", str),
+            translation_status=str(record.get("translation_status") or ""),
         ),
         wait=True,
     )

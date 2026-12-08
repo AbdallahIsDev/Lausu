@@ -81,17 +81,21 @@ def test_chunk_retry_count_is_exposed(monkeypatch: pytest.MonkeyPatch, service: 
 
     monkeypatch.setattr(svc.TranslationService, "_complete", _complete)
 
+    # Splittable source: the echo on the whole chunk retries as real
+    # subgroups (an identical resend would deterministically echo again).
     service.translate_chunk(
-        "source sentence",
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu. " * 4,
         "en",
         context_source="alpha beta gamma delta epsilon zeta",
     )
 
-    assert calls == 2
+    assert calls == 3  # whole chunk echoes, two subgroups answer cleanly
     assert service.last_chunk_retries == 1
 
 
 def test_failed_chunk_retry_count_is_exposed(monkeypatch: pytest.MonkeyPatch, service: Any) -> None:
+    calls = 0
+
     def _complete(
         _self: Any,
         _prompt: str,
@@ -100,6 +104,8 @@ def test_failed_chunk_retry_count_is_exposed(monkeypatch: pytest.MonkeyPatch, se
         metrics: Any,
         group: str,
     ) -> Any:
+        nonlocal calls
+        calls += 1
         metrics.prompt_tokens = 10
         metrics.generated_tokens = 2
         return "copied epsilon zeta"
@@ -113,7 +119,10 @@ def test_failed_chunk_retry_count_is_exposed(monkeypatch: pytest.MonkeyPatch, se
             context_source="alpha beta gamma delta epsilon zeta",
         )
 
-    assert service.last_chunk_retries == 3
+    # One real retry decision, zero identical resends: the tiny chunk
+    # cannot split, so it fails instead of echoing three more times.
+    assert calls == 1
+    assert service.last_chunk_retries == 1
 
 
 def test_translate_chunk_without_context_keeps_the_existing_prompt(
