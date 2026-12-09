@@ -1885,6 +1885,17 @@ Rationale: Under `TAURI_SIDECAR=1` the IPC heartbeat watchdog is skipped because
 Applies to: All agents, all modes, all sub-agents.
 ```
 
+## Category: Suspend/Resume
+
+```
+C-SUSPEND-1
+Rule: Do NOT assume timers, intervals, or monotonic-clock ages survive a suspend. Tokio intervals must set `MissedTickBehavior::Delay` (the default Burst fires one queued tick per missed period back-to-back on wake); `Instant`/`time.monotonic()` ages include sleep time, so stall/death checks treat a gap far past the timeout as a suspend boundary and rebase once instead of firing on the first post-wake tick; JS interval ticks after wake must detect the `Date.now()` jump and grace the respawning backend instead of flapping the error screen.
+Rationale: One 4.5h sleep produced a false renderer-stall ERROR (16285s stale), a ~1600-heartbeat flood that tripped the sidecar rate cap and pinned the miss counter at #1/3 forever, a spurious Python self-quit path, and a seconds-long error-screen flap (2026-12-09).
+Applies to: All agents, all modes, all sub-agents.
+```
+
+---
+
 ## Category: Dictation Start Origin
 
 ```
