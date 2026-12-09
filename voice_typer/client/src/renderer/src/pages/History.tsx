@@ -23,8 +23,9 @@ import { useLatestRef } from "@/hooks/useLatestRef";
 import { useMountRerace } from "@/hooks/useMountRerace";
 import { useNavigation } from "@/hooks/useNavigation";
 import { usePython } from "@/hooks/usePython";
-import { getLocale, t } from "@/i18n/i18n";
+import { t } from "@/i18n/i18n";
 import { PAGE_SHELL_CLASS } from "@/lib/utils";
+import { useHomeExplorations } from "@/pages/home-explorations/store";
 import { useGlobalSearch } from "@/stores/useGlobalSearch";
 import {
 	HISTORY_PAGE_SIZE,
@@ -42,6 +43,9 @@ import {
 	type HistorySortOrder,
 	sortRecords,
 } from "./history/utils/historySort";
+import { HistoryExplorationHeading } from "./history-explorations/HistoryExplorationHeading";
+import { HistoryExplorationToolbar } from "./history-explorations/HistoryExplorationToolbar";
+import { buildHistoryTodaySubtitle } from "./history-explorations/subtitle";
 
 const HISTORY_DISPLAY_CAP = 200;
 
@@ -65,6 +69,7 @@ export default function HistoryPage() {
 		setFilter,
 		hydrateFromCache,
 	} = useHistoryCache();
+	const { historyLayout, subtitleUnit } = useHomeExplorations();
 	// True all-time row count for the display-cap footer: the same
 	// `get_history_count` IPC the Analytics page's useDashboardData
 	// consumes. The footer interpolates it into the existing
@@ -227,87 +232,110 @@ export default function HistoryPage() {
 	return (
 		<>
 			<div className={PAGE_SHELL_CLASS}>
-				<PageHeading
-					title={t("history.title")}
-					description={
-						stats
-							? t("history.transcriptionsToday", {
-									count: String(stats.count),
-									chars:
-										stats.chars > 0
-											? t("history.charsSuffix", {
-													count: stats.chars.toLocaleString(getLocale()),
-												})
-											: "",
-								})
-							: t("history.noTranscriptionsToday")
-					}
-				>
-					{/* Freshness + manual refresh ride the heading's own row,
+				{historyLayout === "default" ? (
+					<PageHeading
+						title={t("history.title")}
+						description={buildHistoryTodaySubtitle(stats, subtitleUnit)}
+					>
+						{/* Freshness + manual refresh ride the heading's own row,
 					    top right — the slot the Analytics page already uses
 					    for the same control. They used to open the list
 					    section, which cost a whole row between the controls
 					    and the card to restate a heading the controls had
 					    already made obvious. */}
-					<LastUpdatedIndicator
+						<LastUpdatedIndicator
+							agoLabel={agoLabel}
+							onRefresh={handleManualRefresh}
+							refreshing={refreshing}
+						/>
+					</PageHeading>
+				) : (
+					<HistoryExplorationHeading
+						layout={historyLayout}
+						title={t("history.title")}
+						description={buildHistoryTodaySubtitle(stats, subtitleUnit)}
 						agoLabel={agoLabel}
 						onRefresh={handleManualRefresh}
 						refreshing={refreshing}
+						actions={{
+							favoritesOnly,
+							onToggleFavorites: toggleFavorites,
+							sortOrder,
+							onSortChange: (v) => setSortOrder(v),
+							onClearAll: handleClearAll,
+							onExport: doExport,
+							exportDisabled: records.length === 0,
+						}}
 					/>
-				</PageHeading>
+				)}
 
 				{/* Controls and the list are ONE block: the page root's
 				    gap-4 separates the heading from this block, and the
 				    4px here separates the controls from the card. */}
 				<div className="flex w-full flex-col gap-4">
-					<div className="flex w-full flex-wrap items-center justify-between gap-2">
-						<div className="flex flex-wrap items-center gap-2">
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={toggleFavorites}
-								aria-pressed={favoritesOnly}
-								aria-label={t("history.favorites")}
-								className={`gap-2 ${
-									favoritesOnly
-										? "bg-warning/15 text-warning border-warning/30 hover:bg-warning/25"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-							>
-								<HugeiconsIcon
-									icon={StarIcon}
-									strokeWidth={2}
-									fill={favoritesOnly ? "currentColor" : "none"}
-									className={`h-4 w-4 ${favoritesOnly ? "text-warning" : ""}`}
+					{historyLayout === "default" ? (
+						<div className="flex w-full flex-wrap items-center justify-between gap-2">
+							<div className="flex flex-wrap items-center gap-2">
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={toggleFavorites}
+									aria-pressed={favoritesOnly}
+									aria-label={t("history.favorites")}
+									className={`gap-2 ${
+										favoritesOnly
+											? "bg-warning/15 text-warning border-warning/30 hover:bg-warning/25"
+											: "text-muted-foreground hover:text-foreground"
+									}`}
+								>
+									<HugeiconsIcon
+										icon={StarIcon}
+										strokeWidth={2}
+										fill={favoritesOnly ? "currentColor" : "none"}
+										className={`h-4 w-4 ${favoritesOnly ? "text-warning" : ""}`}
+									/>
+									{t("history.favorites")}
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={handleClearAll}
+									aria-label={t("history.clearAllAria")}
+									className="gap-2 text-muted-foreground hover:border-destructive hover:bg-destructive hover:text-destructive-foreground dark:hover:bg-destructive"
+								>
+									<HugeiconsIcon
+										icon={Delete01Icon}
+										strokeWidth={2}
+										className="h-4 w-4"
+									/>
+									{t("history.clearAll")}
+								</Button>
+								<SortSelect
+									value={sortOrder}
+									onValueChange={(v) => setSortOrder(v as HistorySortOrder)}
 								/>
-								{t("history.favorites")}
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={handleClearAll}
-								aria-label={t("history.clearAllAria")}
-								className="gap-2 text-muted-foreground hover:border-destructive hover:bg-destructive hover:text-destructive-foreground dark:hover:bg-destructive"
-							>
-								<HugeiconsIcon
-									icon={Delete01Icon}
-									strokeWidth={2}
-									className="h-4 w-4"
+							</div>
+							<div>
+								<ExportFormatMenu
+									onExport={doExport}
+									disabled={records.length === 0}
 								/>
-								{t("history.clearAll")}
-							</Button>
-							<SortSelect
-								value={sortOrder}
-								onValueChange={(v) => setSortOrder(v as HistorySortOrder)}
-							/>
+							</div>
 						</div>
-						<div>
-							<ExportFormatMenu
-								onExport={doExport}
-								disabled={records.length === 0}
-							/>
-						</div>
-					</div>
+					) : (
+						<HistoryExplorationToolbar
+							layout={historyLayout}
+							actions={{
+								favoritesOnly,
+								onToggleFavorites: toggleFavorites,
+								sortOrder,
+								onSortChange: (v) => setSortOrder(v),
+								onClearAll: handleClearAll,
+								onExport: doExport,
+								exportDisabled: records.length === 0,
+							}}
+						/>
+					)}
 
 					{/* Measured wrap covers the list only: heading, toolbar,
 					    errors and empty states stay outside (bespoke UI). */}

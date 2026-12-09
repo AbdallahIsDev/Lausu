@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
+	resetHistoryExplorations,
 	resetHomeExplorations,
 	setHomeExplorations,
 	useHomeExplorations,
@@ -157,6 +158,64 @@ export function DebugPanel() {
 							},
 						]}
 					/>
+					<div className="px-3 pt-2 pb-1">
+						<span className="text-[11px] font-medium text-muted-foreground">
+							History explorations
+						</span>
+					</div>
+					<ChoiceRow
+						label="Header layout"
+						current={prefs.historyLayout}
+						onSelect={(v) =>
+							setHomeExplorations({
+								historyLayout: v as typeof prefs.historyLayout,
+							})
+						}
+						choices={[
+							{
+								value: "default",
+								label: "Default",
+								testId: "debug-history-layout-default",
+							},
+							{ value: "h1", label: "H1", testId: "debug-history-layout-h1" },
+							{ value: "h2", label: "H2", testId: "debug-history-layout-h2" },
+							{ value: "h3", label: "H3", testId: "debug-history-layout-h3" },
+							{ value: "h4", label: "H4", testId: "debug-history-layout-h4" },
+							{ value: "h5", label: "H5", testId: "debug-history-layout-h5" },
+						]}
+					/>
+					<ChoiceRow
+						label="Subtitle unit"
+						current={prefs.subtitleUnit}
+						onSelect={(v) =>
+							setHomeExplorations({
+								subtitleUnit: v as typeof prefs.subtitleUnit,
+							})
+						}
+						choices={[
+							{
+								value: "chars",
+								label: "Characters",
+								testId: "debug-history-subtitle-chars",
+							},
+							{
+								value: "words",
+								label: "Words",
+								testId: "debug-history-subtitle-words",
+							},
+						]}
+					/>
+					<div className="px-3 py-2">
+						<Button
+							size="sm"
+							variant="outline"
+							data-testid="debug-history-reset"
+							onClick={() => resetHistoryExplorations()}
+							className="h-7 w-full text-[11px]"
+						>
+							Reset history explorations
+						</Button>
+					</div>
 					<div className="px-3 py-2">
 						<Button
 							size="sm"

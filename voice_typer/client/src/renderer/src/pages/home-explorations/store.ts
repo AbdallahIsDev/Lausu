@@ -9,6 +9,8 @@ export type AssistantPreviewState =
 	| "listening"
 	| "processing"
 	| "speaking";
+export type HistoryLayoutPreview = "default" | "h1" | "h2" | "h3" | "h4" | "h5";
+export type HistorySubtitleUnit = "chars" | "words";
 
 export interface HomeExplorations {
 	showAssistant: boolean;
@@ -16,6 +18,8 @@ export interface HomeExplorations {
 	platform: PlatformPreview;
 	assistantPreview: AssistantPreviewState;
 	panelVisible: boolean;
+	historyLayout: HistoryLayoutPreview;
+	subtitleUnit: HistorySubtitleUnit;
 }
 
 export const EXPLORATION_DEFAULTS: HomeExplorations = {
@@ -24,6 +28,8 @@ export const EXPLORATION_DEFAULTS: HomeExplorations = {
 	platform: "actual",
 	assistantPreview: "idle",
 	panelVisible: false,
+	historyLayout: "default",
+	subtitleUnit: "chars",
 };
 
 /** Flips when live assistant ships. */
@@ -66,6 +72,14 @@ export function cycleAssistantPreview(): void {
 export function resetHomeExplorations(): void {
 	state = { ...EXPLORATION_DEFAULTS };
 	emit();
+}
+
+/** History section only: restores header layout + subtitle unit to defaults. */
+export function resetHistoryExplorations(): void {
+	setHomeExplorations({
+		historyLayout: EXPLORATION_DEFAULTS.historyLayout,
+		subtitleUnit: EXPLORATION_DEFAULTS.subtitleUnit,
+	});
 }
 
 export function useHomeExplorations(): HomeExplorations {
