@@ -405,6 +405,14 @@ describe("DebugPanel", () => {
 		setHomeExplorations({ panelVisible: true });
 		render(<DebugPanel />);
 		expect(screen.getByTestId("debug-panel")).toBeTruthy();
+		// The panel never outgrows the window: capped height with an
+		// internal scroll region for the controls below the header.
+		expect(screen.getByTestId("debug-panel").className).toContain(
+			"max-h-[calc(100dvh-2rem)]",
+		);
+		expect(screen.getByTestId("debug-panel-scroll").className).toContain(
+			"overflow-y-auto",
+		);
 		expect(screen.queryByTestId("debug-hero-v2")).toBeNull();
 		expect(screen.queryByTestId("debug-cards-joined")).toBeNull();
 

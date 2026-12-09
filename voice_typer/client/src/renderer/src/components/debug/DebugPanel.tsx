@@ -61,9 +61,9 @@ export function DebugPanel() {
 		<section
 			data-testid="debug-panel"
 			aria-label="Home explorations (dev)"
-			className="fixed end-4 bottom-4 z-40 w-60 rounded-lg border border-border/8 bg-surface text-foreground shadow-lg"
+			className="fixed end-4 bottom-4 z-40 flex max-h-[calc(100dvh-2rem)] w-60 flex-col rounded-lg border border-border/8 bg-surface text-foreground shadow-lg"
 		>
-			<div className="flex items-center justify-between gap-2 px-3 py-2">
+			<div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
 				<span className="text-xs font-medium">Home explorations</span>
 				<Button
 					size="sm"
@@ -78,7 +78,10 @@ export function DebugPanel() {
 				</Button>
 			</div>
 			{open && (
-				<div className="divide-y divide-border/8 border-t border-border/8">
+				<div
+					data-testid="debug-panel-scroll"
+					className="min-h-0 flex-1 divide-y divide-border/8 overflow-y-auto overscroll-contain border-t border-border/8"
+				>
 					<div className="flex items-center justify-between gap-2 px-3 py-2">
 						<span className="text-[11px] font-medium text-muted-foreground">
 							Show assistant column (preview)
