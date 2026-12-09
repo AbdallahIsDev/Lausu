@@ -86,6 +86,46 @@ _SUSPICIOUS_OUTPUT_PHRASES = (
 _MARKERS_ONLY_RE = re.compile(r"^(?:\s|\d|[.,:;]|⟦VT\d+⟧)+$")
 
 
+# A suspicious phrase is an echo signature only in the lead: the observed
+# degenerate answer opens with the phrase and then lists markers. The same
+# words later in a long answer are ordinary translated content.
+_ECHO_LEAD_CHARS = 240
+# Alphabetic characters (markers excluded) after the lead phrase's sentence
+# that still count as "no real translation followed the echo".
+_ECHO_RESIDUAL_ALPHA = 160
+
+
+def _implausibility_kind(result: str) -> str | None:
+    """Fixed-vocabulary rejection branch for one model answer, or ``None``.
+
+    ``kind`` values stay under 20 chars and carry no answer text, so the log
+    line survives the SEC-003 redactor (a bare 20+ char word would print
+    as ``***``).
+    """
+    stripped = result.strip()
+    if not stripped:
+        return "empty"
+    if _MARKERS_ONLY_RE.match(stripped):
+        return "markers"
+    lowered = stripped.lower()
+    lead = lowered[:_ECHO_LEAD_CHARS]
+    for phrase in _SUSPICIOUS_OUTPUT_PHRASES:
+        index = lead.find(phrase)
+        if index < 0:
+            continue
+        tail = _CHUNK_CONTEXT_MARKER_RE.sub("", stripped[index + len(phrase) :])
+        # Prose after the echo sentence: a repeated phrase is still an echo
+        # loop; a long real translation after one incidental opening phrase
+        # (or a phrase occurring only past the lead) is legitimate content.
+        sentence_end = next((tail.find(mark) for mark in ".!?\n" if tail.find(mark) >= 0), -1)
+        residual = tail[sentence_end + 1 :] if sentence_end >= 0 else ""
+        residual_alpha = sum(char.isalpha() for char in residual)
+        repeated = phrase in lowered[index + len(phrase) :]
+        if repeated or residual_alpha < _ECHO_RESIDUAL_ALPHA:
+            return "phrase"
+    return None
+
+
 def _plausible_translation(result: str) -> bool:
     """Cheap sanity check before a model answer becomes a delivered dictation.
 
@@ -94,11 +134,7 @@ def _plausible_translation(result: str) -> bool:
     observed in history row 587 has a distinct signature: the model echoes the
     marker-preservation instruction or returns only the protected numbers.
     """
-    stripped = result.strip()
-    if not stripped or _MARKERS_ONLY_RE.match(stripped):
-        return False
-    lowered = stripped.lower()
-    return not any(phrase in lowered for phrase in _SUSPICIOUS_OUTPUT_PHRASES)
+    return _implausibility_kind(result) is None
 
 
 def _nonnegative_token_count(value: object) -> int | None:
@@ -862,7 +898,8 @@ class TranslationService:
             raise TranslationCancelledError("translation cancelled after a group answered")
         if not translated:
             raise TranslationError("translation chunk response was empty")
-        if not _plausible_translation(translated):
+        kind = _implausibility_kind(translated)
+        if kind is not None:
             return self._retry_smaller(
                 group,
                 spans,
@@ -870,7 +907,7 @@ class TranslationService:
                 cancel_event,
                 max_tokens,
                 depth,
-                "implausible model output",
+                f"implausible model output kind={kind}",
                 metrics,
                 group_label,
                 context,

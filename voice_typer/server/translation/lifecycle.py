@@ -89,6 +89,37 @@ def _record_use() -> None:
     touch(KIND)
 
 
+def _is_busy() -> bool:
+    """Busy for idle-unload purposes: a POST/start, or a live dictation.
+
+    The service lock alone is free between chunk POSTs, so a long dictation
+    whose chunks are minutes apart (512-token floor + stability window)
+    could pass the idle deadline mid-recording and pay a reload at the
+    next chunk or at stop. The shared idle loop defers a busy kind by one
+    minute and retries, so answering busy while dictation is live keeps
+    the runtime resident; the canonical live probe is the translation
+    package's own recording check (``self_heal._is_recording``).
+    """
+    if _service.service_is_busy():
+        return True
+    try:
+        from voice_typer.server.model_lifecycle import registry
+
+        app = registry.current_app()
+    except Exception:
+        log.debug("[TRANSLATE] live-dictation probe failed; deferring idle unload", exc_info=True)
+        return True
+    if app is None:
+        return False
+    try:
+        from voice_typer.server.translation.self_heal import _is_recording
+
+        return bool(_is_recording(app))
+    except Exception:
+        log.debug("[TRANSLATE] live-dictation probe failed; deferring idle unload", exc_info=True)
+        return True
+
+
 def _policy() -> Any:
     from voice_typer.server.model_lifecycle import CallablePolicy
 
@@ -98,7 +129,7 @@ def _policy() -> Any:
         estimate_private_bytes=_PRIVATE_BYTES,
         applicable_fn=is_applicable,
         is_loaded_fn=_is_loaded,
-        is_busy_fn=_service.service_is_busy,
+        is_busy_fn=_is_busy,
         load_fn=_load,
         unload_fn=_unload,
         wait_fn=_wait,

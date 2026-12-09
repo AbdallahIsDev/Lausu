@@ -329,8 +329,10 @@ class IncrementalTranslationEngine:
         # later chunk would just pay the same dead startup again.
         self._failed = False
         # ``_speculation_failed`` remembers any chunk failure for the stop
-        # summary without poisoning the good prefix: later chunks keep
-        # speculating and the failed region stays in the normal tail.
+        # summary without poisoning the good prefix. Speculation continues
+        # only until a region's final failure (its split retry failed too,
+        # or it was unsplittable); then ``_failed`` stops every later
+        # request and the failed region stays in the normal tail.
         self._speculation_failed = False
         self._cancelled = False
         self._snapshot = ""
@@ -378,11 +380,11 @@ class IncrementalTranslationEngine:
                     job.failed = True
                     job.done.set()
                     continue
-                # A bad model answer poisons only its own region, not the
-                # whole dictation: speculation continues with later chunks
-                # and the failed region stays in the normal stop tail. A
-                # dead runtime (load_wait) is the exception — retrying it
-                # per chunk would repay the startup wait every time.
+                # A bad model answer gets one smaller-split retry for its
+                # region; if that also fails the failure is final and all
+                # speculation stops (below). A dead runtime (load_wait) is
+                # final immediately — retrying it per chunk would repay the
+                # startup wait every time.
                 # The fixed reason is written once, in the INFO summary.
                 log.debug("[TRANSLATE] incremental chunk failed; falling back", exc_info=True)
                 with self._lock:
@@ -393,8 +395,19 @@ class IncrementalTranslationEngine:
                         self._counters.fail_reason = reason
                         self._counters.fail_chunk = job.ordinal
                 job.failed = True
-                if reason != "load_wait":
-                    self._enqueue_split_retry(job)
+                # One smaller-split retry per region. Its failure (or an
+                # unsplittable chunk with no retry at all) is FINAL: stop
+                # all further speculation. Queued jobs are then dropped by
+                # the worker without a request and observe() emits nothing
+                # new; the good cached prefix stays reusable and the stop
+                # tail translates the rest normally. load_wait is final
+                # immediately, as before.
+                retry_enqueued = (
+                    self._enqueue_split_retry(job) if reason != "load_wait" and not job.split_retry else False
+                )
+                if reason == "load_wait" or job.split_retry or not retry_enqueued:
+                    with self._lock:
+                        self._failed = True
                 job.done.set()
                 continue
             if translation:
@@ -409,23 +422,24 @@ class IncrementalTranslationEngine:
             job.translation = translation or None
             job.done.set()
 
-    def _enqueue_split_retry(self, job: _Job) -> None:
+    def _enqueue_split_retry(self, job: _Job) -> bool:
         """Retry a failed chunk once, as smaller whole-sentence pieces.
 
         Bounded both ways: a split-retry job is never split again, and an
         unsplittable chunk (one sentence, or a first sentence over the half
         budget) is left in the normal stop tail instead of being cut
-        mid-sentence here.
+        mid-sentence here. Returns whether any retry was actually queued,
+        so the caller can tell a final failure from a pending retry.
         """
         if job.split_retry or not job.source:
-            return
+            return False
         subs = pack_units(split_units(job.source), max(1, job.tokens // 2))
         if len(subs) < 2 or "".join(subs) != job.source:
-            return
+            return False
         pending: list[_Job] = []
         with self._lock:
             if self._cancelled:
-                return
+                return False
             for sub in subs:
                 key = self._key_for(sub)
                 if key in self._cache or key in self._requested:
@@ -442,6 +456,7 @@ class IncrementalTranslationEngine:
                 pending.append(child)
         for child in pending:
             self._queue.put(child)
+        return bool(pending)
 
     def cancel(self) -> None:
         """Abandon all work. Safe to call twice, and after finalize."""

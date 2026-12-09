@@ -395,7 +395,15 @@ def test_failed_chunk_is_retried_once_smaller_and_prefix_is_reused():
     engine.cancel()
 
 
-def test_later_chunks_continue_after_the_first_region_fails():
+def test_speculation_stops_after_the_first_region_final_failure():
+    """Replaces test_later_chunks_continue_after_the_first_region_fails.
+
+    Old behavior kept speculating after a chunk failure and spent requests
+    on later chunks whose translations could never be spliced behind the
+    failed region. New justified behavior: a region's final failure (here
+    an unsplittable single-sentence chunk, so no split retry exists) stops
+    ALL further speculation; the failed region stays in the normal tail.
+    """
     calls: list[str] = []
     lock = threading.Lock()
 
@@ -408,16 +416,53 @@ def test_later_chunks_continue_after_the_first_region_fails():
 
     engine, _fn, clock = _engine(fail_early, max_chunk_tokens=12)
     final = "One one one. Two two two. Three three three. Four four four. Five five five. Tail"
-    # One more sentence clears stability per sighting; eight sightings let
-    # the Four/Five region emit after the early failures.
     _settle(engine, clock, *([final] * 8))
-    assert _wait_until(lambda: any(call.startswith("Four") for call in calls))
-    assert engine._failed is False  # speculation itself survived the failure
+    assert _wait_until(lambda: engine._failed is True)
+    calls_at_stop = list(calls)
     result = engine.finalize(final)
     # The failed region is first, so nothing can be spliced: normal tail.
     assert result is None
     assert engine.counters().fail_reason == "unknown"
-    assert engine.counters().chunks >= 1
+    # Zero requests after the final failure was reached.
+    assert calls == calls_at_stop
+    engine.cancel()
+
+
+def test_zero_requests_after_final_failure_and_prefix_stays_reusable():
+    calls: list[str] = []
+    lock = threading.Lock()
+
+    def fail_middle(text: str, cancel_event: threading.Event) -> str:
+        with lock:
+            calls.append(text)
+        if text.startswith("Bad"):
+            raise RuntimeError("middle region rejected")
+        return "T:" + text
+
+    good = "Good " + ("word " * 20) + ". "
+    bad = "Bad " + ("word " * 20) + ". "
+    later = "Later " + ("word " * 20) + ". "
+    # Exactly one sentence per chunk, so the failure is paced after Good.
+    one_each = inc.estimate_tokens(good)
+    engine, _fn, clock = _engine(fail_middle, max_chunk_tokens=one_each)
+    first_text = good + bad + "Tail still"
+    _settle(engine, clock, *([first_text] * 4))
+    # Good succeeds, then Bad (unsplittable: one sentence) fails final.
+    assert _wait_until(lambda: engine._failed is True)
+    calls_at_stop = list(calls)
+    assert calls_at_stop == [good, bad]
+    final = good + bad + later + "Tail still growing"
+    # Further sightings emit nothing once speculation has stopped.
+    _settle(engine, clock, *([final] * 4))
+    time.sleep(0.05)
+    result = engine.finalize(final)
+    assert calls == calls_at_stop
+    assert not any(call.startswith("Later") for call in calls)
+    # The good prefix before the failed region is still reusable; the
+    # failed region and everything after it form the normal tail.
+    assert result is not None
+    assert result.prefix_source == good
+    assert result.tail_source.startswith(bad)
     engine.cancel()
 
 

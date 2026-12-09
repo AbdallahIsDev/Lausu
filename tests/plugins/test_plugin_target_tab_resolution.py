@@ -189,6 +189,12 @@ class TestStartResolvesTheTargetTab:
         monkeypatch.setattr(session, "_duck", lambda: None)
         monkeypatch.setattr(session, "_meter", None)
         monkeypatch.setattr(session, "_publish_state", lambda state: None)
+        # Translation prep is not under test here: stub it so a MagicMock
+        # app config cannot log a (caught) traceback into caplog.
+        monkeypatch.setattr(
+            "voice_typer.server.translation.incremental_session.start_for_dictation",
+            lambda app: None,
+        )
         caplog.set_level(logging.DEBUG)
 
         session.start()

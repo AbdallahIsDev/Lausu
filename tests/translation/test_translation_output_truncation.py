@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 import time
@@ -225,28 +226,70 @@ def test_boolean_http_usage_is_not_a_token_count(
 def test_single_call_hitting_output_cap_retries_in_smaller_groups(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The 832-word case: one input group, output cap hit, retry must translate all of it."""
-    source = " ".join(["هذه جملة عربية طويلة algunos words مع تفاصيل كثيرة." for _ in range(80)])
-    protected, spans = protect_spans(source)
-    groups = chunking.group_chunks(protected, svc.SAFE_INPUT_TOKENS // 2)
-    assert len(groups) > 1
+    """The 832-word case: one input group, output cap hit, retry must translate all of it.
 
-    responses = [_answer("PARTIAL AND CUT OFF HERE", truncated=True)]
-    responses.extend(_answer(f"PART{i + 1}") for i in range(len(groups)))
-    calls, payloads = _patch(monkeypatch, tmp_path, responses)
+    The fake answers from REQUEST content, never call order: a long segment
+    is truncated, a short one answers with a label hashed from its exact
+    segment. The result must then be exactly those labels, once each, in
+    source order — a missing, duplicated or reordered part fails here.
+    """
+    # Distinct alphabetic tokens per sentence, so every segment is unique
+    # and its place in the source is recoverable from its content alone.
+    def _token(index: int) -> str:
+        chars = ""
+        value = index
+        while True:
+            chars = chr(ord("a") + value % 26) + chars
+            value //= 26
+            if not value:
+                return "tok" + chars
+
+    tokens = [_token(i) for i in range(80)]
+    source = " ".join(f"هذه جملة عربية طويلة {token} مع تفاصيل كثيرة." for token in tokens)
+
+    lock = threading.Lock()
+    segments: list[str] = []
+
+    def _segment_of(payload: dict[str, Any]) -> str:
+        content = payload["messages"][1]["content"]
+        text = content.split(":\n\n", 1)[-1]
+        return text.split("\n\nPreserve these exact tokens in the output: ")[0].strip()
+
+    def _label(segment: str) -> str:
+        return "PART-" + hashlib.sha256(segment.encode("utf-8")).hexdigest()[:10]
+
+    def _urlopen(request: Any, timeout: float) -> _Response:
+        payload = json.loads(request.data.decode("utf-8"))
+        segment = _segment_of(payload)
+        with lock:
+            segments.append(segment)
+        if len(segment) > 1000:
+            return _Response(_answer("PARTIAL AND CUT OFF HERE", truncated=True))
+        return _Response(_answer(_label(segment)))
+
+    monkeypatch.setattr(svc, "work_dir", lambda: tmp_path)
+    monkeypatch.setattr(svc, "resolve_runtime_path", lambda _cfg: tmp_path / "llama-server.exe")
+    monkeypatch.setattr(svc, "resolve_model_path", lambda _cfg: tmp_path / "model.gguf")
+    monkeypatch.setattr(svc.RuntimeServer, "start", lambda *_a, **_k: _Runtime())
+    monkeypatch.setattr(svc, "urlopen", _urlopen)
 
     result = svc.translate_text(source, _config(), "en", "ar")
 
-    # Two preflight groups are sent first; the truncated one is retried as
-    # two REAL subgroups. The old ladder resent the identical group at the
-    # 1088 budget (still one group) and the fake's next answer masked it;
-    # identical resends are now eliminated, so the split actually happens.
-    assert len(calls) == 4
-    assert result.startswith("PARTIAL") is False, "truncated output must not be delivered"
-    assert result.split() and all(part.startswith("PART") for part in result.split())
-    user_contents = [payload["messages"][1]["content"] for payload in payloads]
-    assert len(set(user_contents)) == len(user_contents), "no identical prompt may be resent"
-    assert all(payload["max_tokens"] == chunking.MAX_OUTPUT_TOKENS for payload in payloads)
+    assert "PARTIAL" not in result, "truncated output must not be delivered"
+    answered = [segment for segment in segments if len(segment) <= 1000]
+    assert answered, "the retry must actually answer smaller groups"
+    assert len(set(segments)) == len(segments), "no identical prompt may be resent"
+
+    def _start_index(segment: str) -> int:
+        token_set = set(tokens)
+        first = next(word for word in segment.split() if word in token_set)
+        return tokens.index(first)
+
+    expected = [_label(segment) for segment in sorted(answered, key=_start_index)]
+    # Exact set AND order: every answered segment contributes its label
+    # once, in source order, and nothing else is delivered.
+    assert result.split() == expected
+    assert len(result.split()) == len(set(result.split()))
 
 
 def test_truncated_group_retries_its_own_subgroups(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -557,6 +600,90 @@ def test_unsplittable_implausible_group_fails_without_resending(
     with pytest.raises(svc.TranslationError, match="implausible"):
         service.translate_chunk("جملة عربية قصيرة فيها الرقم 7 هنا.", "en")
     assert prompts and len(prompts) == 1
+
+
+def test_implausibility_kind_names_each_branch() -> None:
+    """Fixed vocabulary, no answer text: empty / markers / phrase."""
+    assert svc._implausibility_kind("") == "empty"
+    assert svc._implausibility_kind("   ") == "empty"
+    assert svc._implausibility_kind("⟦VT0⟧ 12 0.0 ⟦VT1⟧") == "markers"
+    assert svc._implausibility_kind(DEGENERATE) == "phrase"
+    assert svc._implausibility_kind("Here are the elements with bracketed markers preserved.") == "phrase"
+    assert svc._plausible_translation(DEGENERATE) is False
+    assert svc._plausible_translation("A short correct translation.") is True
+
+
+_LONG_PROSE = (
+    "The recorder keeps audio in a ring buffer and drains it steadily while the speaker talks. "
+    "Each sentence is checked before it is handed to the next stage of the pipeline. "
+    "Numbers and links stay exactly as spoken so the meaning never drifts in transit. "
+    "When the speaker pauses, the finished part is already prepared and waiting. "
+    "The design favors plain sentences that a listener can follow without effort. "
+) * 8
+
+
+def test_long_answer_with_incidental_phrase_is_accepted() -> None:
+    """A ~450-token answer is not an echo because one phrase occurs in it.
+
+    The 2026-12-08 answer (448 generated tokens, rejected three times)
+    could only fail the phrase branch: empty and markers-only cannot
+    describe a 448-token prose answer, and same-length Dec-09 answers
+    (518/455 tokens) were accepted. The phrase past the lead, and even a
+    genuine opening phrase followed by real prose, are content now.
+    """
+    mid = _LONG_PROSE[:400] + "Here are the elements of the design that matter most. " + _LONG_PROSE[400:]
+    assert svc._implausibility_kind(mid) is None
+    assert svc._plausible_translation(mid) is True
+    opening = "Here are the elements of the design that matter most. " + _LONG_PROSE
+    assert svc._implausibility_kind(opening) is None
+
+
+def test_long_answer_through_translate_chunk_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Arabic source, long English answer with markers intact: delivered."""
+    service = _bare_service()
+    served: list[str] = []
+
+    def fake_complete(prompt: str, cancel_event: object = None, metrics: object = None, group: str = "1") -> str:
+        markers = prompt.split("Preserve these exact tokens in the output: ")[-1].split()
+        answer = (
+            _LONG_PROSE[:400]
+            + "Here are the elements of the design that matter most for steady operation. "
+            + _LONG_PROSE[400:]
+            + " ".join(markers)
+        )
+        served.append(answer)
+        return answer
+
+    monkeypatch.setattr(service, "_complete", fake_complete)
+    source = " ".join(f"جملة عربية طويلة فيها الرقم {i} وتفاصيل كثيرة جدا." for i in range(30))
+
+    result = service.translate_chunk(source, "en")
+
+    assert len(served) == 1
+    assert "Here are the elements of the design" in result
+    assert "⟦VT" not in result
+    assert svc._normal_digits(result) == svc._normal_digits(source)
+
+
+def test_implausible_warning_kind_survives_redaction(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """kind=phrase must reach lausu.log through the real SEC-003 redactor."""
+    from voice_typer.server.security.secret_redaction import redact_secret
+
+    source = "هذه جملة عربية طويلة فيها 12 و0.0 وتفاصيل كثيرة جدا. " * 20
+    responses = [_answer(DEGENERATE)]
+    protected, _spans = protect_spans(source)
+    groups = chunking.group_chunks(protected, svc.SAFE_INPUT_TOKENS // 2)
+    responses.extend(_answer(f"TRANSLATED_{i + 1}.") for i in range(len(groups)))
+    _patch(monkeypatch, tmp_path, responses)
+    caplog.set_level("WARNING", logger=svc.log.name)
+
+    svc.translate_text(source, _config(), "en", "ar")
+
+    line = next(line for line in caplog.text.splitlines() if "implausible model output" in line)
+    assert "kind=phrase" in line
+    assert "kind=phrase" in redact_secret(line)
 
 
 def test_stop_refuses_requests_started_during_the_stop_window(

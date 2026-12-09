@@ -256,6 +256,59 @@ class TestStageBSharedWait:
         assert len(notices) == 1
 
 
+class TestIdleUnloadDuringDictation:
+    def test_no_unload_while_dictation_live_then_normal_unload_when_idle(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Injected clock: the shared idle loop must defer while live.
+
+        The old busy probe read only the service start lock, which is free
+        between chunk POSTs minutes apart, so the deadline could fire
+        mid-dictation. The loop's own defer path (reschedule +60s) is the
+        observable proof; when the dictation ends the same deadline unloads.
+        """
+        from voice_typer.server.model_lifecycle import idle, registry
+
+        previous_app = registry.current_app()
+        idle._reset_for_tests()
+        fake_now = [1000.0]
+        monkeypatch.setattr(idle, "_monotonic", lambda: fake_now[0])
+        unloads: list[int] = []
+        monkeypatch.setattr(svc, "stop_cached_service", lambda: unloads.append(1))
+        live = [True]
+        app = SimpleNamespace(_busyness=SimpleNamespace(is_busy=lambda: live[0]))
+        registry.bind_app(app)
+        try:
+            lifecycle.register()
+            policy = registry.get(lifecycle.KIND)
+            assert policy is not None
+            assert policy.is_busy() is True
+
+            idle.apply_idle_setting(1)
+            idle.touch(lifecycle.KIND)
+            assert idle._deadlines[lifecycle.KIND] == 1060.0
+
+            fake_now[0] = 1061.0  # deadline passes mid-dictation
+            idle._wake.set()
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and idle._deadlines.get(lifecycle.KIND, 0) <= 1061.0:
+                time.sleep(0.01)
+            assert unloads == []
+            assert idle._deadlines[lifecycle.KIND] == 1121.0  # deferred one minute
+
+            live[0] = False
+            assert policy.is_busy() is False
+            fake_now[0] = 1122.0  # deferred deadline passes while idle
+            idle._wake.set()
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and not unloads:
+                time.sleep(0.01)
+            assert unloads == [1]
+        finally:
+            registry.bind_app(previous_app)
+            idle._reset_for_tests()
+
+
 class TestUseRecording:
     def test_successful_post_touches_the_shared_idle_clock(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _fake_spawn(monkeypatch)
