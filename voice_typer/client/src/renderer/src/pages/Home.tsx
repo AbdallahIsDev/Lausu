@@ -70,6 +70,8 @@ import {
 	persistStats,
 } from "./home/lib/cache";
 import { SAMPLE_HOME_RECENT, SAMPLE_TODAY_STATS } from "./home/lib/sample";
+import { ExplorationLayout } from "./home-explorations/ExplorationLayout";
+import { useHomeExplorations } from "./home-explorations/store";
 
 export default function Home() {
 	// Subscribe to the store directly instead of receiving
@@ -99,6 +101,9 @@ export default function Home() {
 	// once at connect, kept fresh by every config_changed push and by
 	// Settings saves (mergeConfig), so revisiting Home paints the real
 	// hotkey first frame — no per-visit get_config, no chip flash.
+	// DEV exploration state (in-memory; Default = shipped Home below).
+	const explorations = useHomeExplorations();
+	const joinedCards = explorations.cards === "joined";
 	const storeHotkey = useAppStore((s) => s.config?.hotkey);
 	const hotkey = formatHotkey(storeHotkey ?? HOTKEY_DEFAULT);
 	// The live MM:SS recording timer renders in the title bar
@@ -509,35 +514,8 @@ export default function Home() {
 	// `lastError`, hydrated atomically by `applyStatusWithReason` in
 	// useConnection.ts) — see `homeStatusKey` in ./home/lib/status.ts.
 
-	return (
-		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center gap-4 px-16 py-4">
-			{downloadPct !== null && (
-				<div
-					className="h-0.5 w-32 rounded-full bg-surface-subtle"
-					role="progressbar"
-					aria-valuemin={0}
-					aria-valuemax={100}
-					aria-valuenow={Math.round(downloadPct)}
-					aria-label={t("home.downloadingModel")}
-				>
-					<div
-						style={{ width: `${downloadPct}%` }}
-						className="h-0.5 rounded-full bg-warning"
-					/>
-				</div>
-			)}
-
-			{forceCancel.showForceCancel && recordingState === "transcribing" && (
-				<button
-					type="button"
-					onClick={forceCancel.handleForceCancel}
-					className="rounded-lg text-xs text-warning hover:text-warning/80 hover:underline transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-					aria-label={t("home.forceCancelHint")}
-				>
-					{t("home.forceCancelHint")}
-				</button>
-			)}
-
+	const heroDefaultNode = (
+		<>
 			<MicToggleButton
 				isRecording={isRecording}
 				disabled={micDisabled}
@@ -548,15 +526,15 @@ export default function Home() {
 			/>
 
 			{/* Single dynamic status line under the mic button, see the
-                                `hint` computation above for the state → content mapping.
-                                This is Home's ONE status live region: the title-bar pill is a
-                                plain <div> (no implicit `status` role) and the recording
-                                timer is role="timer" with explicit aria-live="off", so a
-                                state change announces exactly once here, no double
-                                announcements. Coarse transitions ("Recording started." /
-                                "Ready." / …) are additionally covered by App.tsx's sr-only
-                                region (app-level, visible on every page). Errors switch to
-                                `role="alert"` so they're announced as alerts. */}
+	                                `hint` computation above for the state → content mapping.
+	                                This is Home's ONE status live region: the title-bar pill is a
+	                                plain <div> (no implicit `status` role) and the recording
+	                                timer is role="timer" with explicit aria-live="off", so a
+	                                state change announces exactly once here, no double
+	                                announcements. Coarse transitions ("Recording started." /
+	                                "Ready." / …) are additionally covered by App.tsx's sr-only
+	                                region (app-level, visible on every page). Errors switch to
+	                                `role="alert"` so they're announced as alerts. */}
 			<output
 				aria-live="polite"
 				role={hint?.variant === "error" ? "alert" : undefined}
@@ -586,7 +564,10 @@ export default function Home() {
 					</>
 				)}
 			</output>
-
+		</>
+	);
+	const statsNode = (
+		<>
 			{/* Measured wrap: the stats header + cards render from the sample
 				while stats is null. Share stays mounted (disabled) via
 				C-CACHE-6 since it must never unmount with the data. */}
@@ -628,6 +609,9 @@ export default function Home() {
 								<StatCards stats={d} />
 							</>
 						);
+						if (joinedCards) {
+							return <div className="flex flex-col gap-0">{statsContent}</div>;
+						}
 						return (
 							<div
 								data-testid="home-stats-grouped-joined"
@@ -639,27 +623,10 @@ export default function Home() {
 					}}
 				</MeasuredSkeleton>
 			)}
-
-			{/* Capture target portaled to <body> off-screen: no ancestor
-			    stacking context can ever paint it on screen. */}
-			{createPortal(
-				<div
-					ref={imageRef}
-					aria-hidden
-					style={{
-						position: "fixed",
-						top: 0,
-						left: -10000,
-						pointerEvents: "none",
-					}}
-				>
-					{shareImageStats && (
-						<StatsShareImage stats={shareImageStats} palette={themePalette} />
-					)}
-				</div>,
-				document.body,
-			)}
-
+		</>
+	);
+	const recentNode = (
+		<>
 			{/* Measured wrap: null only while the first load is in flight with
 				nothing cached, so a loaded-but-empty list still shows its
 				empty state instead of a skeleton. */}
@@ -683,6 +650,9 @@ export default function Home() {
 							onFetchFullRecord={handleFetchFullRecord}
 						/>
 					);
+					if (joinedCards) {
+						return <div className="flex flex-col">{activityList}</div>;
+					}
 					return (
 						<div
 							data-testid="home-recent-grouped-joined"
@@ -693,6 +663,79 @@ export default function Home() {
 					);
 				}}
 			</Skeleton>
+		</>
+	);
+
+	return (
+		<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col items-center justify-center gap-4 px-16 py-4">
+			{downloadPct !== null && (
+				<div
+					className="h-0.5 w-32 rounded-full bg-surface-subtle"
+					role="progressbar"
+					aria-valuemin={0}
+					aria-valuemax={100}
+					aria-valuenow={Math.round(downloadPct)}
+					aria-label={t("home.downloadingModel")}
+				>
+					<div
+						style={{ width: `${downloadPct}%` }}
+						className="h-0.5 rounded-full bg-warning"
+					/>
+				</div>
+			)}
+
+			{forceCancel.showForceCancel && recordingState === "transcribing" && (
+				<button
+					type="button"
+					onClick={forceCancel.handleForceCancel}
+					className="rounded-lg text-xs text-warning hover:text-warning/80 hover:underline transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+					aria-label={t("home.forceCancelHint")}
+				>
+					{t("home.forceCancelHint")}
+				</button>
+			)}
+
+			<ExplorationLayout
+				heroDefault={heroDefaultNode}
+				statsNode={statsNode}
+				recentNode={recentNode}
+				dictation={{
+					isRecording,
+					disabled: micDisabled,
+					onClick: handleToggle,
+					label: isRecording
+						? t("home.stopDictation")
+						: t("home.startDictation"),
+					disabledReason: micDisabledReason ?? undefined,
+					error: recordingState === "error" && !!lastError,
+				}}
+				hotkey={hotkey}
+				hint={hint}
+				noModelSelected={noModelSelected}
+				onOpenModels={() => navigate("models")}
+				pressText={t("home.press")}
+				orClickText={t("home.pressOrClick")}
+			/>
+
+			{/* Capture target portaled to <body> off-screen: no ancestor
+			    stacking context can ever paint it on screen. */}
+			{createPortal(
+				<div
+					ref={imageRef}
+					aria-hidden
+					style={{
+						position: "fixed",
+						top: 0,
+						left: -10000,
+						pointerEvents: "none",
+					}}
+				>
+					{shareImageStats && (
+						<StatsShareImage stats={shareImageStats} palette={themePalette} />
+					)}
+				</div>,
+				document.body,
+			)}
 		</div>
 	);
 }

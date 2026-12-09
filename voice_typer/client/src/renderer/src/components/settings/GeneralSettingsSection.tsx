@@ -33,6 +33,10 @@ import {
 	MODEL_IDLE_UNLOAD_OPTIONS,
 	normalizeModelIdleUnloadMinutes,
 } from "@/lib/utils/modelIdleUnload";
+import {
+	setHomeExplorations,
+	useHomeExplorations,
+} from "@/pages/home-explorations/store";
 
 import type { SettingsSectionSharedProps } from "./types";
 
@@ -68,6 +72,7 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 	// F-3: subscribe to locale changes so this section repaints in the
 	// new language without a full page reload.
 	const t = useT();
+	const explorations = useHomeExplorations();
 	return (
 		<Skeleton
 			data={config}
@@ -87,12 +92,18 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 				const MODEL_IDLE_UNLOAD_LABEL = t("settings.modelIdleUnload");
 				const MODEL_IDLE_UNLOAD_INFO = t("settings.modelIdleUnloadDescription");
 				const generalSectionTitle = t("settings.general");
+				const EXPLORATION_PANEL_LABEL = "Exploration panel";
+				const EXPLORATION_PANEL_INFO =
+					"DEV only: show the in-memory Home exploration panel.";
 				const generalItems = [
 					{ label: LAUNCH_AT_LOGIN_LABEL, info: LAUNCH_AT_LOGIN_INFO },
 					{ label: APP_LANGUAGE_LABEL, info: APP_LANGUAGE_INFO },
 					{ label: NOTIFICATIONS_LABEL, info: NOTIFICATIONS_INFO },
 					{ label: FAST_STARTUP_LABEL, info: FAST_STARTUP_INFO },
 					{ label: MODEL_IDLE_UNLOAD_LABEL, info: MODEL_IDLE_UNLOAD_INFO },
+					...(import.meta.env.DEV
+						? [{ label: EXPLORATION_PANEL_LABEL, info: EXPLORATION_PANEL_INFO }]
+						: []),
 				];
 				const generalVisible = generalItems.some((item) =>
 					isVisible(item.label, item.info, generalSectionTitle),
@@ -230,6 +241,25 @@ export const GeneralSettingsSection = memo(function GeneralSettingsSection({
 								</Select>
 							</SettingRow>
 						)}
+						{import.meta.env.DEV &&
+							isVisible(
+								EXPLORATION_PANEL_LABEL,
+								EXPLORATION_PANEL_INFO,
+								generalSectionTitle,
+							) && (
+								<SettingRow
+									label={EXPLORATION_PANEL_LABEL}
+									info={EXPLORATION_PANEL_INFO}
+								>
+									<Switch
+										checked={explorations.panelVisible}
+										onCheckedChange={(checked) =>
+											setHomeExplorations({ panelVisible: checked })
+										}
+										aria-label={EXPLORATION_PANEL_LABEL}
+									/>
+								</SettingRow>
+							)}
 					</SettingsSection>
 				);
 			}}

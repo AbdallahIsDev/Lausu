@@ -127,6 +127,11 @@ interface TitleBarProps {
 	 *  rail width: collapsed `w-12`, expanded `w-55`. App owns the
 	 *  state; defaults expanded for existing call sites. */
 	sidebarCollapsed?: boolean;
+	/** DEV-only macOS chrome preview (home explorations): decorative
+	 *  traffic-light dots + sidebar/back/forward left, help far right,
+	 *  real window controls hidden. Default false = shipped behavior;
+	 *  real IS_MAC/IS_LINUX/IS_WIN detection is untouched. */
+	macPreview?: boolean;
 }
 
 /** Stable ids for the toolbar cluster's shared tooltip entries. */
@@ -154,6 +159,7 @@ function TitleBarInner({
 	minimalChrome = false,
 	sidebarVisible = true,
 	sidebarCollapsed = false,
+	macPreview = false,
 }: TitleBarProps) {
 	const t = useT();
 	// When the window is unfocused (user clicked another app), the
@@ -326,8 +332,33 @@ function TitleBarInner({
                             Appearance. Rendered BEFORE the toolbar group so the app
                             buttons start after them. The bar is pinned dir="ltr", so
                             this is the physical left edge in every locale. */}
-			{IS_LINUX && linuxButtons.side === "left" && renderLinuxCluster("left")}
-			{IS_MAC && <div className="h-9 w-18 shrink-0" aria-hidden="true" />}
+			{IS_LINUX &&
+				!macPreview &&
+				linuxButtons.side === "left" &&
+				renderLinuxCluster("left")}
+			{IS_MAC && !macPreview && (
+				<div className="h-9 w-18 shrink-0" aria-hidden="true" />
+			)}
+			{macPreview && import.meta.env.DEV && (
+				<div
+					aria-hidden="true"
+					data-testid="mac-preview-dots"
+					className="flex shrink-0 items-center gap-2 ps-4 pe-1"
+				>
+					<span
+						className="h-3 w-3 rounded-full"
+						style={{ background: "#ff5f57" }}
+					/>
+					<span
+						className="h-3 w-3 rounded-full"
+						style={{ background: "#febc2e" }}
+					/>
+					<span
+						className="h-3 w-3 rounded-full"
+						style={{ background: "#28c840" }}
+					/>
+				</div>
+			)}
 			{/* Toolbar button group, sidebar/back/forward/help wrapped in
                             a p-1 (4px) padded flex container so no button takes the
                             full 36px bar height; the 4px padding gives breathing room
@@ -344,11 +375,8 @@ function TitleBarInner({
 					entries={toolbarEntries}
 					className="flex items-center gap-1 p-1"
 				>
-					{(bind) => (
-						<>
-							{/* Back/Forward navigation. LEFT of the sidebar toggle:
-							    navigation reads before the layout control (owner
-							    decision 2026-11-18). */}
+					{(bind) => {
+						const backButton = (
 							<NavChevronButton
 								tooltipLabel={t("titleBar.back")}
 								shortcutKeys={SHORTCUTS.navBack.keys}
@@ -358,6 +386,8 @@ function TitleBarInner({
 								path="M10 12L6 8L10 4"
 								clusterBind={bind(TOOLBAR_IDS.back)}
 							/>
+						);
+						const forwardButton = (
 							<NavChevronButton
 								tooltipLabel={t("titleBar.forward")}
 								shortcutKeys={SHORTCUTS.navForward.keys}
@@ -367,49 +397,60 @@ function TitleBarInner({
 								path="M6 4L10 8L6 12"
 								clusterBind={bind(TOOLBAR_IDS.forward)}
 							/>
-
-							{/* Sidebar-owned controls hide with the sidebar
-							    (onboarding, status screens): toggling would
-							    collapse a sidebar that isn't visible and
-							    desync the persisted rail state. */}
-							{sidebarVisible && (
-								<ToolbarButton
-									onClick={onToggleSidebar}
-									ariaLabel={t("a11y.toggleSidebarWithShortcut", {
-										shortcut: SHORTCUTS.toggleSidebar.keys,
-									})}
-									ariaKeyshortcuts={SHORTCUTS.toggleSidebar.ariaKeyshortcuts}
-									{...bind(TOOLBAR_IDS.sidebar)}
+						);
+						const sidebarButton = sidebarVisible ? (
+							<ToolbarButton
+								onClick={onToggleSidebar}
+								ariaLabel={t("a11y.toggleSidebarWithShortcut", {
+									shortcut: SHORTCUTS.toggleSidebar.keys,
+								})}
+								ariaKeyshortcuts={SHORTCUTS.toggleSidebar.ariaKeyshortcuts}
+								{...bind(TOOLBAR_IDS.sidebar)}
+							>
+								<HugeiconsIcon
+									icon={PanelLeftIcon}
+									strokeWidth={2}
+									className="h-4 w-4"
+								/>
+							</ToolbarButton>
+						) : null;
+						const helpButton = sidebarVisible ? (
+							<ToolbarButton
+								onClick={onOpenHelp}
+								ariaLabel={t("help.openHelp")}
+								ariaKeyshortcuts={SHORTCUTS.openHelp.ariaKeyshortcuts}
+								{...bind(TOOLBAR_IDS.help)}
+							>
+								<span
+									aria-hidden
+									className="text-xs-plus font-medium leading-none"
 								>
-									<HugeiconsIcon
-										icon={PanelLeftIcon}
-										strokeWidth={2}
-										className="h-4 w-4"
-									/>
-								</ToolbarButton>
-							)}
-
-							{/* discoverable "?" help button. Mirrors the "?" keyboard
-							    shortcut (handled in App.tsx) so mouse users and AT
-							    users can also open the keyboard-shortcut overlay.
-							    Sidebar-owned: hidden on sidebar-less screens. */}
-							{sidebarVisible && (
-								<ToolbarButton
-									onClick={onOpenHelp}
-									ariaLabel={t("help.openHelp")}
-									ariaKeyshortcuts={SHORTCUTS.openHelp.ariaKeyshortcuts}
-									{...bind(TOOLBAR_IDS.help)}
-								>
-									<span
-										aria-hidden
-										className="text-xs-plus font-medium leading-none"
-									>
-										?
-									</span>
-								</ToolbarButton>
-							)}
-						</>
-					)}
+									?
+								</span>
+							</ToolbarButton>
+						) : null;
+						// Default order: back/forward LEFT of the sidebar toggle
+						// (owner decision 2026-11-18), help last. macOS preview
+						// (dev only): sidebar first, then back/forward; help
+						// moves to the far right (rendered beside the theme).
+						if (macPreview) {
+							return (
+								<>
+									{sidebarButton}
+									{backButton}
+									{forwardButton}
+								</>
+							);
+						}
+						return (
+							<>
+								{backButton}
+								{forwardButton}
+								{sidebarButton}
+								{helpButton}
+							</>
+						);
+					}}
 				</ToolbarClusterTooltip>
 			)}
 
@@ -482,6 +523,29 @@ function TitleBarInner({
 				)}
 			</ToolbarClusterTooltip>
 
+			{/* macOS preview only: help "?" far right, after the theme
+			    (dev exploration; shipped help stays in the left cluster). */}
+			{macPreview &&
+				import.meta.env.DEV &&
+				sidebarVisible &&
+				!minimalChrome && (
+					<div className="flex items-center p-1">
+						<ToolbarButton
+							onClick={onOpenHelp}
+							ariaLabel={t("help.openHelp")}
+							ariaKeyshortcuts={SHORTCUTS.openHelp.ariaKeyshortcuts}
+							title={t("help.openHelp")}
+						>
+							<span
+								aria-hidden
+								className="text-xs-plus font-medium leading-none"
+							>
+								?
+							</span>
+						</ToolbarButton>
+					</div>
+				)}
+
 			{/* Window controls, Windows/Linux only. macOS uses the native
                             traffic lights (titleBarStyle: 'hiddenInset' in the main
                             window), so rendering Windows-style buttons there would
@@ -492,7 +556,7 @@ function TitleBarInner({
                             the linux_window_buttons setting + system snapshot); the
                             LEFT-side variant renders before the toolbar group (see
                             the mirror block at the top of the bar). */}
-			{IS_WIN && (
+			{IS_WIN && !macPreview && (
 				<div
 					className={cn(
 						// ms-1 separates the cluster from the theme switch —
@@ -528,7 +592,10 @@ function TitleBarInner({
 					</TitleBarButton>
 				</div>
 			)}
-			{IS_LINUX && linuxButtons.side === "right" && renderLinuxCluster("right")}
+			{IS_LINUX &&
+				!macPreview &&
+				linuxButtons.side === "right" &&
+				renderLinuxCluster("right")}
 		</div>
 	);
 }

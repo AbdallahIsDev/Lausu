@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { A11yLiveRegions } from "@/components/common/A11yLiveRegions";
 import ConsentGateDialog from "@/components/consent/ConsentGateDialog";
 import { ErrorBoundary } from "@/components/feedback/ErrorBoundary";
@@ -55,9 +55,21 @@ import { useTrayFallbackToast } from "@/hooks/useTrayFallbackToast";
 import { useWindowMaximized } from "@/hooks/useWindowMaximized";
 import { getLocale, isRtlLocale, setLocale, useT } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
+import { useHomeExplorations } from "@/pages/home-explorations/store";
 import { PageSwitch } from "@/router/PageSwitch";
 import { prefetchRouteChunks } from "@/router/prefetch";
 import { useAppStore } from "@/stores/appStore";
+
+// DEV-only exploration panel: the lazy branch exists only when
+// import.meta.env.DEV is true at build time (production drops it).
+const DevDebugPanel = import.meta.env.DEV
+	? lazy(() =>
+			import("@/components/debug/DebugPanel").then((m) => ({
+				default: m.DebugPanel,
+			})),
+		)
+	: null;
+
 import type { WindowBridge } from "@/types/ipc";
 
 export default function App() {
@@ -179,6 +191,8 @@ export default function App() {
 		t,
 	});
 
+	const explorations = useHomeExplorations();
+
 	const bridge =
 		typeof window !== "undefined"
 			? (window.window_ as WindowBridge)
@@ -289,6 +303,7 @@ export default function App() {
 					// behind it), sidebar-owned controls still hide via
 					// sidebarVisible above.
 					minimalChrome={connectionStatus !== "connected"}
+					macPreview={import.meta.env.DEV && explorations.platform === "macos"}
 				/>
 				{/* Pinned LTR so the sidebar keeps its physical left edge in
 					    every locale; only the main column mirrors with the UI. */}
@@ -341,6 +356,11 @@ export default function App() {
 					</div>
 				</div>
 				<Toaster />
+				{import.meta.env.DEV && DevDebugPanel && (
+					<Suspense fallback={null}>
+						<DevDebugPanel />
+					</Suspense>
+				)}
 				<ConsentGateDialog />
 				<HelpOverlay
 					open={showHelpOverlay}
