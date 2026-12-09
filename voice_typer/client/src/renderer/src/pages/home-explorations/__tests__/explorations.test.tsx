@@ -15,6 +15,8 @@ import { formatHotkey } from "@/components/hotkey/hotkey-utils";
 import { AssistantOrb } from "@/pages/home/components/AssistantOrb";
 import { ClickableKeycap } from "@/pages/home/components/ClickableKeycap";
 import {
+	HERO_COLUMN_GAP,
+	ORB_TEXT_GAP,
 	TwinOrbHero,
 	type TwinOrbHeroProps,
 } from "@/pages/home/components/TwinOrbHero";
@@ -224,11 +226,14 @@ function MicProbe({ onClick }: { onClick: () => void }) {
 describe("TwinOrbHero", () => {
 	it("flag off + preview off: assistant column absent, dictation alone", () => {
 		render(<TwinOrbHero {...makeHeroProps()} />);
-		expect(screen.getByTestId("home-dictation-column")).toBeTruthy();
+		const dictation = screen.getByTestId("home-dictation-column");
+		expect(dictation).toBeTruthy();
 		expect(screen.queryByTestId("home-assistant-column")).toBeNull();
 		expect(screen.getByTestId("mic-toggle-button")).toBeTruthy();
-		expect(screen.getByText("Press")).toBeTruthy();
-		expect(screen.getByText("Caps Lock")).toBeTruthy();
+		expect(within(dictation).getByText("Press")).toBeTruthy();
+		expect(within(dictation).getByText("Caps Lock")).toBeTruthy();
+		// en value for home.toDictate trails the keycaps.
+		expect(within(dictation).getByText("to dictate")).toBeTruthy();
 		expect(document.body.textContent).not.toContain("or click");
 	});
 
@@ -237,7 +242,13 @@ describe("TwinOrbHero", () => {
 		render(<TwinOrbHero {...makeHeroProps()} />);
 		const assistant = screen.getByTestId("home-assistant-column");
 		expect(assistant).toBeTruthy();
-		expect(within(assistant).getByText("to talk to assistant")).toBeTruthy();
+		// en value for home.forAssist trails the assistant keycaps; the
+		// hint line is exactly Press + keycaps + trailing text, so the
+		// old literal cannot be present.
+		expect(within(assistant).getByText("for assist")).toBeTruthy();
+		expect(
+			within(assistant).getByTestId("home-assistant-hint").textContent,
+		).toBe("PressAltSpacefor assist");
 		const caps = keycapsIn(assistant).map((el) => el.textContent);
 		expect(caps).toEqual(["Alt", "Space"]);
 		expect(screen.getByTestId("assistant-orb")).toBeTruthy();
@@ -272,12 +283,13 @@ describe("TwinOrbHero", () => {
 		expect(caps).toEqual(["Ctrl", "Shift", "V"]);
 	});
 
-	it("hotkey-unset keeps the formatted label and no trailing hint text", () => {
+	it("hotkey-unset keeps the formatted label and the to-dictate trailing text", () => {
 		render(<TwinOrbHero {...makeHeroProps({ hotkey: formatHotkey("") })} />);
 		const caps = keycapsIn(screen.getByTestId("home-dictation-column")).map(
 			(el) => el.textContent,
 		);
 		expect(caps).toEqual([formatHotkey("")]);
+		expect(screen.getByText("to dictate")).toBeTruthy();
 		expect(document.body.textContent).not.toContain("or click");
 	});
 
@@ -295,7 +307,40 @@ describe("TwinOrbHero", () => {
 			/>,
 		);
 		expect(screen.getByText("Press")).toBeTruthy();
+		expect(screen.getByText("to dictate")).toBeTruthy();
 		expect(document.body.textContent).not.toContain("or click");
+	});
+
+	it("trailing hint text follows the keycaps in both columns", () => {
+		setHomeExplorations({ showAssistant: true });
+		render(<TwinOrbHero {...makeHeroProps()} />);
+		for (const [columnId, trailing] of [
+			["home-dictation-column", "to dictate"],
+			["home-assistant-column", "for assist"],
+		] as const) {
+			const column = screen.getByTestId(columnId);
+			const cap = keycapsIn(column)[0] as HTMLElement;
+			const trailingEl = within(column).getByText(trailing);
+			expect(
+				cap.compareDocumentPosition(trailingEl) &
+					Node.DOCUMENT_POSITION_FOLLOWING,
+			).toBeTruthy();
+			expect(trailingEl.className).toContain("whitespace-nowrap");
+		}
+	});
+
+	it("layout: columns size to content (no flex-1), row gap 24px, column gap 8px", () => {
+		setHomeExplorations({ showAssistant: true });
+		render(<TwinOrbHero {...makeHeroProps()} />);
+		expect(ORB_TEXT_GAP).toBe(8);
+		expect(HERO_COLUMN_GAP).toBe(24);
+		const hero = screen.getByTestId("home-twin-orb-hero");
+		expect(hero.style.gap).toBe("24px");
+		for (const id of ["home-dictation-column", "home-assistant-column"]) {
+			const column = screen.getByTestId(id);
+			expect(column.className).not.toContain("flex-1");
+			expect(column.style.gap).toBe("8px");
+		}
 	});
 
 	it.each([

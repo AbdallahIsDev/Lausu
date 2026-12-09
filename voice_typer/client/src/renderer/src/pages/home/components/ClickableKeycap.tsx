@@ -152,7 +152,7 @@ export function ClickableKeycaps({
 		)
 		.filter((parts) => parts.length > 0);
 	return (
-		<span className="inline-flex items-center gap-1">
+		<span className="inline-flex shrink-0 items-center gap-1">
 			{alternatives.map((parts, altIndex) => (
 				<span key={parts.join("+")} className="inline-flex items-center gap-1">
 					{altIndex > 0 && (

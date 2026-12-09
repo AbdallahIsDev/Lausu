@@ -215,9 +215,10 @@ describe("Home renders the single dynamic status line below the mic button", () 
 
 		await renderHome();
 
-		// en.json value for home.press; no trailing or-click text.
+		// en.json values for home.press / home.toDictate; no or-click text.
 		expect(screen.getByText("Press")).toBeTruthy();
 		expect(screen.queryByText("or click to dictate")).toBeNull();
+		expect(screen.getByText("to dictate")).toBeTruthy();
 		// No separate preparing/status line is rendered alongside.
 		expect(screen.queryByText("Preparing offline engine…")).toBeNull();
 	});

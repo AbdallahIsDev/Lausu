@@ -62,9 +62,11 @@ describe("Home page", () => {
 		render(<TooltipProvider>{<Home />}</TooltipProvider>);
 
 		// The dynamic status line shows the default hotkey hint for the
-		// idle state (config still loading, no error, no preparing state).
+		// idle state (config still loading, no error, no preparing state):
+		// "Press" + keycaps + the en value for home.toDictate.
 		expect(screen.getByText("Press")).toBeTruthy();
 		expect(screen.queryByText("or click to dictate")).toBeNull();
+		expect(screen.getByText("to dictate")).toBeTruthy();
 		// The hotkey chip renders the default hotkey from the shared
 		// store fallback (HOTKEY_DEFAULT), never a stale placeholder.
 		expect(screen.getByText("Caps Lock")).toBeTruthy();

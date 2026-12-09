@@ -1,5 +1,6 @@
 // Twin-orb hero (V2 promoted to default): dictation orb + live hint on
 // the left, optional assistant orb + preview hint on the right.
+import { useT } from "@/i18n/hooks";
 import { MicToggleButton } from "@/pages/home/components/MicToggleButton";
 import {
 	ASSISTANT_HOTKEY_LABEL,
@@ -17,6 +18,11 @@ import { ClickableKeycaps } from "./ClickableKeycap";
  * in step with that size class for the assistant orb.
  */
 export const DICTATION_ORB_PX = 80;
+
+// Measured gap-2 (8px) between an orb and its hint line.
+export const ORB_TEXT_GAP = 8;
+// Spec: gap between hero columns is 3x the orb-text gap (24px).
+export const HERO_COLUMN_GAP = 3 * ORB_TEXT_GAP;
 
 export interface DictationBundle {
 	isRecording: boolean;
@@ -50,20 +56,23 @@ export function TwinOrbHero({
 	onOpenModels,
 	pressText,
 }: TwinOrbHeroProps) {
+	const t = useT();
 	const explorations = useHomeExplorations();
 	const showAssistant = ASSISTANT_UI_ENABLED || explorations.showAssistant;
 	const hintBase =
-		"flex items-center justify-center gap-2 text-xs-plus animate-fade-in";
+		"flex flex-wrap items-center justify-center gap-2 text-xs-plus animate-fade-in";
 
 	return (
 		<div
 			data-testid="home-twin-orb-hero"
-			className="flex w-full items-start justify-center gap-[48px]"
+			className="flex w-full items-start justify-center"
+			style={{ gap: HERO_COLUMN_GAP }}
 			data-show-assistant={showAssistant || undefined}
 		>
 			<div
 				data-testid="home-dictation-column"
-				className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center"
+				className="flex min-w-0 flex-col items-center text-center"
+				style={{ gap: ORB_TEXT_GAP }}
 			>
 				<MicToggleButton
 					isRecording={dictation.isRecording}
@@ -100,20 +109,22 @@ export function TwinOrbHero({
 						aria-live="polite"
 						className={`${hintBase} text-muted-foreground`}
 					>
-						<span>{pressText}</span>
+						<span className="whitespace-nowrap">{pressText}</span>
 						<ClickableKeycaps
 							keys={hotkey}
 							onActivate={dictation.onClick}
 							disabled={dictation.disabled}
 							ariaLabel={dictation.label}
 						/>
+						<span className="whitespace-nowrap">{t("home.toDictate")}</span>
 					</output>
 				)}
 			</div>
 			{showAssistant && (
 				<div
 					data-testid="home-assistant-column"
-					className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center"
+					className="flex min-w-0 flex-col items-center text-center"
+					style={{ gap: ORB_TEXT_GAP }}
 				>
 					<AssistantOrb
 						state={explorations.assistantPreview}
@@ -124,13 +135,13 @@ export function TwinOrbHero({
 						className={`${hintBase} text-muted-foreground`}
 						data-testid="home-assistant-hint"
 					>
-						<span>{pressText}</span>
+						<span className="whitespace-nowrap">{pressText}</span>
 						<ClickableKeycaps
 							keys={ASSISTANT_HOTKEY_LABEL}
 							onActivate={cycleAssistantPreview}
 							ariaLabel="Talk to assistant (preview)"
 						/>
-						<span>to talk to assistant</span>
+						<span className="whitespace-nowrap">{t("home.forAssist")}</span>
 					</div>
 				</div>
 			)}
