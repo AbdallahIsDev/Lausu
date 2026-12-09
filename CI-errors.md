@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-09T19:50:17Z
+> Generated: 2026-12-09T19:51:28Z
 > Data branch commit: `83d359c`
 
 ## Currently failing
@@ -492,14 +492,14 @@
 - Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
 - Event: push · Branch: main
 - Commit: `857a5b2` — fix(plugin): show start feedback before translation prep and bill press context honestly
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: bench · Leg: ubuntu-22.04
+- Step: Upload bench-current.json
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 24. CI error collector — failure
@@ -644,15 +644,15 @@
 - Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
 - Event: push · Branch: main
 - Commit: `857a5b2` — fix(plugin): show start feedback before translation prep and bill press context honestly
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: bench · Leg: ubuntu-22.04
+- Step: Upload bench-current.json
 - Category: other
 - Fixed by: [48308743450](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743450) (success)
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 2. CI error collector — failure
