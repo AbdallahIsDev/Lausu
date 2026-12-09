@@ -297,7 +297,9 @@ function TitleBarInner({
 	const renderLinuxCluster = (side: "left" | "right") => (
 		<div
 			className={cn(
-				"flex items-center gap-2",
+				// Wrapper carries no-drag too: padding/gaps around the
+				// buttons are part of the control, not empty drag area.
+				"no-drag flex items-center gap-2",
 				// Right side: ms-1 separates from the theme switch and pe-2
 				// keeps the close button off the window's right edge.
 				// Left side: mirrored insets (the bar is pinned dir="ltr",
@@ -319,6 +321,7 @@ function TitleBarInner({
 	);
 
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: the bar is a drag container, not a control; onDoubleClick only swallows dblclick bubbling from interactive descendants so it cannot maximize, empty area untouched.
 		<div
 			// PHYSICAL-SIDE PINNING: the bar is forced LTR so the window
 			// chrome keeps its platform-conventional geometry regardless
@@ -334,6 +337,21 @@ function TitleBarInner({
 			// OUT of mirroring, so they stay fixed like the caption glyphs.
 			dir="ltr"
 			{...(isTauri() ? { "data-tauri-drag-region": "" } : {})}
+			// Double-click on a control must never reach the native
+			// drag-region maximize (the "?" button reported exactly
+			// that). Interactive targets swallow the dblclick here;
+			// empty bar area keeps the native maximize untouched.
+			onDoubleClick={(e) => {
+				const target = e.target instanceof Element ? e.target : null;
+				if (
+					target?.closest(
+						'button, a, input, textarea, select, [role="button"], [data-no-dblclick-max], .no-drag',
+					)
+				) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
+			}}
 			className={cn(
 				"drag-region relative flex w-full shrink-0 items-center select-none h-9 transition-opacity duration-150",
 				// Sidebar-less screens (status screens, onboarding): a
@@ -422,7 +440,9 @@ function TitleBarInner({
 				// keeps it off the window's leading edge.
 				<ToolbarClusterTooltip
 					entries={toolbarEntries}
-					className="flex items-center gap-1 p-1"
+					// no-drag on the cluster container itself: its padding
+					// and gaps around the buttons must not act as drag area.
+					className="no-drag flex items-center gap-1 p-1"
 				>
 					{(bind) => {
 						const backButton = (
@@ -472,7 +492,10 @@ function TitleBarInner({
 							>
 								<span
 									aria-hidden
-									className="text-xs-plus font-medium leading-none"
+									// The span is the hit target for the "?" glyph:
+									// it needs its own no-drag, button-level
+									// exclusion alone was not enough.
+									className="no-drag text-xs-plus font-medium leading-none"
 								>
 									?
 								</span>
@@ -558,7 +581,7 @@ function TitleBarInner({
                             current→next theme info (no visible text). */}
 			<ToolbarClusterTooltip
 				entries={[{ id: TOOLBAR_IDS.theme, label: themeTooltip }]}
-				className="flex items-center p-1"
+				className="no-drag flex items-center p-1"
 			>
 				{(bind) => (
 					<ThemeSwitch
@@ -580,7 +603,7 @@ function TitleBarInner({
 			{((macPreview && import.meta.env.DEV) || (IS_MAC && !macPreview)) &&
 				sidebarVisible &&
 				!minimalChrome && (
-					<div className="flex items-center p-1">
+					<div className="no-drag flex items-center p-1">
 						<ToolbarButton
 							onClick={onOpenHelp}
 							ariaLabel={t("help.openHelp")}
@@ -589,7 +612,7 @@ function TitleBarInner({
 						>
 							<span
 								aria-hidden
-								className="text-xs-plus font-medium leading-none"
+								className="no-drag text-xs-plus font-medium leading-none"
 							>
 								?
 							</span>
@@ -614,7 +637,7 @@ function TitleBarInner({
 						// 4px here + the theme wrapper's 4px padding = an
 						// 8px icon-to-icon gap. Windows square buttons are
 						// edge-to-edge (no gap).
-						"ms-1 flex items-center",
+						"no-drag ms-1 flex items-center",
 					)}
 				>
 					<TitleBarButton

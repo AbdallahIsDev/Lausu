@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@hugeicons/react", () => ({
@@ -1095,5 +1102,96 @@ describe("TitleBar, simulated traffic lights (macPreview only)", () => {
 		);
 		expect(screen.getByTestId("mac-preview-dots")).toBeTruthy();
 		expect(screen.queryByLabelText("Help Overlay")).toBeTruthy();
+	});
+});
+
+// ── Double-click must never maximize from a control ─────────────────
+// Owner report: double-clicking the "?" help button toggled the window
+// size. The cluster wrappers (padding/gaps around buttons) carried no
+// no-drag, and the "?" glyph span (the actual hit target) had none
+// either, so those hits fell through to the drag region. The bar root
+// now swallows dblclick on interactive targets; empty bar area keeps
+// the native drag-region maximize (an OS behavior, not a bridge call,
+// so toggleMaximize must simply never fire from the dblclick path).
+describe("TitleBar, double-click on controls never toggles maximize", () => {
+	afterEach(() => {
+		cleanup();
+		(window as unknown as { window_?: unknown }).window_ = undefined;
+	});
+
+	function renderBar(onOpenHelp = vi.fn()) {
+		const bridge = makeBridge();
+		(window as unknown as { window_?: WindowBridge }).window_ = bridge;
+		const utils = renderWithProviders(
+			<TitleBar
+				onToggleSidebar={() => {}}
+				onGoBack={() => {}}
+				onGoForward={() => {}}
+				canGoBack
+				canGoForward
+				isMaximized={false}
+				onOpenHelp={onOpenHelp}
+				themeMode="light"
+				onThemeChange={() => {}}
+			/>,
+		);
+		return { bridge, onOpenHelp, ...utils };
+	}
+
+	it("dblclick on the help button is swallowed and never calls toggleMaximize; a plain click still opens help", () => {
+		const { bridge, onOpenHelp } = renderBar();
+		const helpBtn = screen.getByLabelText("Help Overlay");
+		// fireEvent returns false when defaultPrevented.
+		expect(fireEvent.doubleClick(helpBtn)).toBe(false);
+		expect(bridge.toggleMaximize).not.toHaveBeenCalled();
+		// The glyph span is the hit target: same protection there.
+		const glyph = helpBtn.querySelector("span");
+		expect(glyph?.className).toContain("no-drag");
+		expect(fireEvent.doubleClick(glyph as HTMLElement)).toBe(false);
+		expect(bridge.toggleMaximize).not.toHaveBeenCalled();
+		// Click semantics unchanged: one click opens the overlay.
+		helpBtn.click();
+		expect(onOpenHelp).toHaveBeenCalledTimes(1);
+	});
+
+	it("dblclick on sidebar toggle, theme, back/forward and caption buttons is swallowed", () => {
+		const { bridge } = renderBar();
+		for (const label of [
+			"Toggle sidebar (Ctrl+B)",
+			"Current theme: Light. Click to switch to Dark.",
+			"Go back",
+			"Go forward",
+			"Minimize",
+			"Close",
+		]) {
+			expect(fireEvent.doubleClick(screen.getByLabelText(label))).toBe(false);
+		}
+		expect(bridge.toggleMaximize).not.toHaveBeenCalled();
+	});
+
+	it("dblclick on empty bar area is NOT swallowed (native maximize path preserved)", () => {
+		const { bridge, container } = renderBar();
+		const bar = container.querySelector(".drag-region");
+		expect(bar).toBeTruthy();
+		expect(fireEvent.doubleClick(bar as HTMLElement)).toBe(true);
+		// Not bridge-driven: the OS drag-region behavior handles it.
+		expect(bridge.toggleMaximize).not.toHaveBeenCalled();
+	});
+
+	it("every control wrapper carries no-drag (cluster, theme cluster, caption cluster)", () => {
+		const { container } = renderBar();
+		const toolbar = container.querySelector('[role="toolbar"]');
+		expect(toolbar?.className).toContain("no-drag");
+		const themeBtn = screen.getByLabelText(
+			"Current theme: Light. Click to switch to Dark.",
+		);
+		expect(themeBtn.parentElement?.className).toContain("no-drag");
+		const closeBtn = screen.getByLabelText("Close");
+		expect(closeBtn.parentElement?.className).toContain("no-drag");
+		// Dblclick landing on the wrapper padding is swallowed too.
+		expect(fireEvent.doubleClick(toolbar as HTMLElement)).toBe(false);
+		expect(fireEvent.doubleClick(themeBtn.parentElement as HTMLElement)).toBe(
+			false,
+		);
 	});
 });
