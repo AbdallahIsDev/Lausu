@@ -135,6 +135,10 @@ describe("BG-51: Favorites toggle exposes aria-pressed + stable accessible name"
 			return Promise.resolve({});
 		});
 
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 
@@ -160,6 +164,10 @@ describe("BG-51: Favorites toggle exposes aria-pressed + stable accessible name"
 			return Promise.resolve({});
 		});
 
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 
@@ -376,6 +384,10 @@ describe("BG-53: Clear All under active filter is unambiguous", () => {
 			return Promise.resolve({});
 		});
 
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 
@@ -427,6 +439,10 @@ describe("BG-53: Clear All under active filter is unambiguous", () => {
 			return Promise.resolve({});
 		});
 
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 
@@ -466,6 +482,10 @@ describe("BG-53: Clear All under active filter is unambiguous", () => {
 			return Promise.resolve({});
 		});
 
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 
@@ -515,6 +535,10 @@ describe("History load-error EmptyState uses the error variant", () => {
 		// renders the load-error EmptyState (variant="error").
 		mockCall.mockRejectedValue(new Error("backend unreachable"));
 
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 
@@ -555,6 +579,10 @@ describe("History revisit skips the list refetch on a fresh snapshot", () => {
 
 	it("second mount first-paints cached rows with no get_history/get_today_stats", async () => {
 		stubDefault();
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		const first = render(<HistoryPage />);
 		await waitFor(() => {
@@ -586,6 +614,10 @@ describe("History revisit skips the list refetch on a fresh snapshot", () => {
 				if (type === "get_history_count") return Promise.resolve({ count: 1 });
 				return Promise.resolve({});
 			});
+			const { setHomeExplorations } = await import(
+				"@/pages/home-explorations/store"
+			);
+			setHomeExplorations({ historyLayout: "default" });
 			const { default: HistoryPage } = await import("@/pages/History");
 			const { unmount } = render(<HistoryPage />);
 			await act(async () => {
@@ -614,6 +646,10 @@ describe("History revisit skips the list refetch on a fresh snapshot", () => {
 
 	it("stale snapshot revalidates on revisit", async () => {
 		stubDefault();
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		const first = render(<HistoryPage />);
 		await waitFor(() => {
@@ -646,6 +682,10 @@ describe("History favorites star fill", () => {
 			if (type === "get_today_stats") return Promise.resolve(zeroStats);
 			return Promise.resolve({});
 		});
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -679,6 +719,10 @@ describe("History new-row highlight handoff", () => {
 			if (type === "get_today_stats") return Promise.resolve(zeroStats);
 			return Promise.resolve({});
 		});
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		const { container } = render(<HistoryPage />);
 
@@ -711,6 +755,10 @@ describe("History translate-again row action", () => {
 
 	it("shows for a failed row and calls retry_translation once with the row id", async () => {
 		stubRecord(sampleRecord({ translation_status: "failed" }));
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -730,6 +778,10 @@ describe("History translate-again row action", () => {
 
 	it("shows for a legacy empty-status row", async () => {
 		stubRecord(sampleRecord({ translation_status: "" }));
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -740,6 +792,10 @@ describe("History translate-again row action", () => {
 
 	it("hides for a translated row", async () => {
 		stubRecord(sampleRecord({ translation_status: "translated" }));
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -750,6 +806,10 @@ describe("History translate-again row action", () => {
 
 	it("hides for a not-applicable row", async () => {
 		stubRecord(sampleRecord({ translation_status: "not-applicable" }));
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -803,6 +863,10 @@ describe("History translate-again row action", () => {
 			if (type === "retry_translation") return pending;
 			return Promise.resolve({});
 		});
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -870,6 +934,10 @@ describe("History translate-again row action", () => {
 				return Promise.reject(new Error("backend down"));
 			return Promise.resolve({});
 		});
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -891,6 +959,10 @@ describe("History translate-again row action", () => {
 
 	it("keeps the pending state across unmount/remount (module-level set)", async () => {
 		stubRecord(sampleRecord({ translation_status: "failed" }));
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		const first = render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
@@ -927,6 +999,10 @@ describe("History translate-again row action", () => {
 			if (type === "get_today_stats") return Promise.resolve(zeroStats);
 			return Promise.resolve({});
 		});
+		const { setHomeExplorations } = await import(
+			"@/pages/home-explorations/store"
+		);
+		setHomeExplorations({ historyLayout: "default" });
 		const { default: HistoryPage } = await import("@/pages/History");
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());

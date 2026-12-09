@@ -379,6 +379,9 @@ describe("Sidebar inner nav direction follows the active locale", () => {
 		expect(expandedButton?.firstElementChild).toBe(icon);
 		expect(expandedButton?.classList.contains("justify-start")).toBe(true);
 		expect(expandedButton?.classList.contains("px-2")).toBe(true);
+		// Owner call: sidebar nav buttons use the lg size (h-9), icon
+		// anchor preserved by the px-2 override above.
+		expect(expandedButton?.getAttribute("data-size")).toBe("lg");
 		expect(label.getAttribute("dir")).toBe("ltr");
 
 		rerender(

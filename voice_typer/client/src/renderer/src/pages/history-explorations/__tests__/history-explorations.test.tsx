@@ -207,9 +207,9 @@ afterEach(() => {
 });
 
 describe("exploration store (history fields)", () => {
-	it("defaults to default layout; resetHistoryExplorations restores only history fields", async () => {
+	it("defaults to h5 layout; resetHistoryExplorations restores only history fields", async () => {
 		const { store } = await loadModules();
-		expect(store.getHomeExplorations().historyLayout).toBe("default");
+		expect(store.getHomeExplorations().historyLayout).toBe("h5");
 		expect(store.getHomeExplorations()).not.toHaveProperty("subtitleUnit");
 
 		store.setHomeExplorations({
@@ -217,13 +217,13 @@ describe("exploration store (history fields)", () => {
 			historyLayout: "h3",
 		});
 		store.resetHistoryExplorations();
-		expect(store.getHomeExplorations().historyLayout).toBe("default");
+		expect(store.getHomeExplorations().historyLayout).toBe("h5");
 		// Non-history fields untouched by the history-only reset.
 		expect(store.getHomeExplorations().showAssistant).toBe(true);
 
-		store.setHomeExplorations({ historyLayout: "h5" });
+		store.setHomeExplorations({ historyLayout: "h3" });
 		store.resetHomeExplorations();
-		expect(store.getHomeExplorations().historyLayout).toBe("default");
+		expect(store.getHomeExplorations().historyLayout).toBe("h5");
 		expect(store.getHomeExplorations().showAssistant).toBe(false);
 	});
 });
@@ -265,7 +265,8 @@ describe("subtitle builder", () => {
 describe("History page layouts", () => {
 	it("default: today's structure — reload in heading, favorites/clear/sort left, export right", async () => {
 		installMock();
-		const { HistoryPage } = await loadModules();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "default" });
 		renderPage(HistoryPage);
 		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
 
@@ -422,6 +423,7 @@ describe("History page layouts", () => {
 	it("switching default <-> h3 keeps heading reload + list row nodes mounted (spin state survives)", async () => {
 		installMock();
 		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "default" });
 		renderPage(HistoryPage);
 		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
 
@@ -722,7 +724,7 @@ describe("DebugPanel history section", () => {
 		expect(store.getHomeExplorations().historyLayout).toBe("h3");
 
 		fireEvent.click(screen.getByTestId("debug-history-reset"));
-		expect(store.getHomeExplorations().historyLayout).toBe("default");
+		expect(store.getHomeExplorations().historyLayout).toBe("h5");
 		expect(store.getHomeExplorations().showAssistant).toBe(true);
 	});
 });

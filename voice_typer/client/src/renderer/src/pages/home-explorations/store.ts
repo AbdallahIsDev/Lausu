@@ -23,7 +23,7 @@ export const EXPLORATION_DEFAULTS: HomeExplorations = {
 	platform: "actual",
 	assistantPreview: "idle",
 	panelVisible: false,
-	historyLayout: "default",
+	historyLayout: "h5",
 };
 
 /** Flips when live assistant ships. */

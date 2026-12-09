@@ -286,6 +286,7 @@ function NavLeaf({
 		>
 			<Button
 				variant="ghost"
+				size="lg"
 				data-nav-item="true"
 				aria-keyshortcuts={NAV_KEYSHORTCUTS[item.id]}
 				tabIndex={tabIndex}
