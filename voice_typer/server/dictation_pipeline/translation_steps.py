@@ -119,9 +119,12 @@ def _translate_once(
             return text, "fallback"
         result = fake(text, config, target, spoken, app=app)
         return result, _derive_outcome(text, result, target, spoken, svc_mod)
+    outcome: tuple[str, str]
     if service is not None:
-        return outcome_fn(text, config, target, spoken, app=app, service=service)
-    return outcome_fn(text, config, target, spoken, app=app)
+        outcome = outcome_fn(text, config, target, spoken, app=app, service=service)
+    else:
+        outcome = outcome_fn(text, config, target, spoken, app=app)
+    return outcome
 
 
 class _TranslationStepMixin:
