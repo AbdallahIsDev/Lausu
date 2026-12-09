@@ -25,6 +25,13 @@ _pending: dict[int, threading.Event] = {}
 
 AUTO_RETRY_LIMIT = 5
 
+# Idle delay before the auto pass runs: scheduled during late startup
+# (startup_tasks.load_microphones) or after a manual retry, then waited
+# out off-thread. 45 s lets startup finish and the first user dictations
+# settle before a background pass may start the ~1.8 GB translator
+# runtime, and stays inside the 30-60 s band.
+AUTO_RETRY_DELAY_S = 45.0
+
 _auto_lock = threading.Lock()
 _auto_attempted: set[int] = set()
 _auto_running = False
@@ -94,7 +101,10 @@ def retry_row(app: Any, row_id: int, *, cancel_event: threading.Event | None = N
         return "unavailable"
     if not full or not str(full.get("text") or ""):
         return "missing"
-    if full.get("translation_status") == "translated":
+    if full.get("translation_status") in ("translated", "not-applicable"):
+        # Already settled rows are never rewritten by a retry: a
+        # not-applicable verdict (off / same language at insert time)
+        # is a final outcome, not a failure to heal.
         return "not-applicable"
     source = str(full.get("original_text") or full.get("text") or "")
     if not source.strip():
@@ -211,6 +221,39 @@ def _mark_attempted(row_id: int) -> None:
         _auto_attempted.add(row_id)
 
 
+def _auto_memory_allows(config: Any) -> bool:
+    """Memory guard for the AUTO pass only (a manual retry is user-asked).
+
+    An already-loaded runtime costs nothing to reuse, so it always
+    allows. Otherwise the shared lifecycle guard decides: the load is
+    refused unless free RAM covers the translator's ~1.8 GB private
+    estimate plus headroom (``model_lifecycle.memory.memory_fits`` on
+    the registered ``translation`` policy). Any read failure fails
+    closed. A refusal skips THIS trigger only: no row is marked
+    attempted, so a later trigger may still heal once RAM frees up.
+    """
+    from voice_typer.server.translation import lifecycle
+
+    is_loaded = getattr(lifecycle, "_is_loaded", None)
+    if callable(is_loaded):
+        try:
+            if is_loaded(config) is True:
+                return True
+        except Exception:
+            log.debug("[TRANSLATE] self-heal loaded probe failed", exc_info=True)
+    try:
+        lifecycle.register()
+        from voice_typer.server import model_lifecycle
+
+        policy = model_lifecycle.get(lifecycle.KIND)
+        if policy is None:
+            return False
+        return bool(model_lifecycle.memory_fits(policy))
+    except Exception:
+        log.debug("[TRANSLATE] self-heal memory guard failed", exc_info=True)
+        return False
+
+
 def run_auto_retry(app: Any, cancel_event: threading.Event | None = None) -> list[tuple[int, str]]:
     """One bounded auto pass, synchronously. Returns ``(row_id, outcome)`` pairs.
 
@@ -240,6 +283,9 @@ def run_auto_retry(app: Any, cancel_event: threading.Event | None = None) -> lis
     if not todo:
         return []
     if cancel_event is not None and cancel_event.is_set():
+        return []
+    if not _auto_memory_allows(config):
+        log.info("[TRANSLATE] self-heal auto skipped outcome=low_memory")
         return []
     if not lifecycle.ensure_translation_loaded(config, timeout_s=lifecycle.TRANSLATION_LOAD_WAIT_S):
         log.info("[TRANSLATE] self-heal auto failed outcome=runtime_down rows=%d", len(todo))
@@ -271,6 +317,11 @@ def run_auto_retry(app: Any, cancel_event: threading.Event | None = None) -> lis
     return results
 
 
+def _auto_delay_elapsed(cancel_event: threading.Event) -> bool:
+    """Wait out the idle delay; False when cancelled during the wait."""
+    return not cancel_event.wait(timeout=AUTO_RETRY_DELAY_S)
+
+
 def schedule_auto_retry(app: Any) -> bool:
     """Queue one bounded auto pass on a daemon thread. False if one is running."""
     global _auto_running, _auto_cancel
@@ -289,6 +340,11 @@ def schedule_auto_retry(app: Any) -> bool:
     def _run() -> None:
         global _auto_running, _auto_cancel
         try:
+            # Idle delay (AUTO_RETRY_DELAY_S): the pass never competes
+            # with startup or an immediately following manual retry.
+            # A cancel during the wait ends the pass before it starts.
+            if not _auto_delay_elapsed(cancel_event):
+                return
             run_auto_retry(app, cancel_event=cancel_event)
         except Exception:
             log.debug("[TRANSLATE] self-heal auto worker failed", exc_info=True)

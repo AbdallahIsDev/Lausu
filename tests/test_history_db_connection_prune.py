@@ -107,6 +107,36 @@ def test_prune_worker_closes_dead_thread_connections(db, monkeypatch):
         dead_conn.execute("SELECT 1")
 
 
+def test_prune_pass_logs_one_aggregate_line(db, caplog):
+    """One prune pass pruning N connections logs exactly one DEBUG line."""
+
+    release = threading.Event()
+
+    def spawn_dead_connection():
+        db._get_read_conn()
+        release.wait(timeout=5.0)
+
+    threads = [threading.Thread(target=spawn_dead_connection) for _ in range(3)]
+    for t in threads:
+        t.start()
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        with db._connections_lock:
+            if len(db._all_read_connections) >= 3:
+                break
+        time.sleep(0.01)
+    release.set()
+    for t in threads:
+        t.join()
+    with db._connections_lock:
+        assert len(db._all_read_connections) >= 3
+    with caplog.at_level("DEBUG", logger="voice_typer.server.history_db_internals.reader"), db._connections_lock:
+        db._prune_dead_read_connections_locked()
+    lines = [r for r in caplog.records if "dead-thread" in r.getMessage()]
+    assert len(lines) == 1
+    assert "pruned 3 dead-thread read connections" in lines[0].getMessage()
+
+
 def test_prune_worker_survives_transient_error(db, monkeypatch):
     """DJ-19: the prune worker keeps running even if a prune tick raises."""
     from voice_typer.server import history_db

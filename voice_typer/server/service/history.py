@@ -145,7 +145,14 @@ class HistoryMixin(ServiceMixinBase):
         """
         from voice_typer.server.translation.self_heal import schedule_auto_retry, schedule_retry
 
-        scheduled = schedule_retry(self._app, int(rec_id))
+        # Strict id: a bool is a toggle, not a number, and a float would
+        # truncate onto a neighbour row. Anything outside the signed
+        # 64-bit id space (or <= 0) is refused before any queueing.
+        if isinstance(rec_id, bool) or not isinstance(rec_id, int):
+            return False
+        if rec_id <= 0 or rec_id > 2**63 - 1:
+            return False
+        scheduled = schedule_retry(self._app, rec_id)
         try:
             schedule_auto_retry(self._app)
         except Exception:

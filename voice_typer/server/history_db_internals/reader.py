@@ -79,18 +79,21 @@ def _prune_dead_read_connections_locked(db: HistoryDB) -> None:
     # The current thread is always alive (we're running on it).
     alive_idents.add(threading.get_ident())
     kept: list[tuple[int, sqlite3.Connection]] = []
+    pruned = 0
     for ident, conn in db._all_read_connections:
         if ident in alive_idents:
             kept.append((ident, conn))
         else:
             with contextlib.suppress(sqlite3.Error):
                 conn.close()
-            # Drop a debug log so operators can see the pruning
-            log.debug(
-                "[HISTORY_DB] Pruned dead-thread read connection (thread_ident=%s); released ~2 MB page cache.",
-                ident,
-            )
+            pruned += 1
     db._all_read_connections = kept
+    if pruned:
+        # One aggregate line per prune pass, not one per connection.
+        log.debug(
+            "[HISTORY_DB] pruned %d dead-thread read connections (released ~2 MB page cache each).",
+            pruned,
+        )
 
 
 def _get_conn(db: HistoryDB) -> sqlite3.Connection:

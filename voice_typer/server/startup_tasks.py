@@ -164,9 +164,14 @@ def reconcile_configured_device(app: AppProtocol) -> bool:
     if not device_caps.local_dictation_active(app.config):
         # A plugin or cloud model owns dictation: the local device
         # serves nothing, so do not probe it, overwrite the saved
-        # device, or warn about it. One debug line is the only trace.
-        log.debug("[DEVICE] Device check skipped while a plugin or cloud model is active")
+        # device, or warn about it. One debug line per owner-kind
+        # change is the only trace (shared with get_config).
+        device_caps.note_device_check_skipped(
+            app.config,
+            "[DEVICE] Device check skipped while a plugin or cloud model is active",
+        )
         return False
+    device_caps.reset_device_check_skipped()
     if device_caps.gpu_available():
         # A persisted CPU value with a GPU present is either an explicit
         # choice or a stale fallback from a GPU-less window. Never flip

@@ -376,7 +376,23 @@ class HistoryHandlersMixin(HandlerBase):
         """Handle the ``retry_translation`` IPC command (self-heal queue)."""
 
         def body(d: dict) -> dict:
-            scheduled = self.service.retry_translation(int(d["id"]))
+            raw = d["id"]
+            # Schema already refused bool/float; a numeric string is the
+            # only other accepted shape. Garbage strings get a validation
+            # envelope, never an int() exception or a truncated row id.
+            if isinstance(raw, str):
+                text = raw.strip()
+                if not text.lstrip("-").isdigit():
+                    return self._error_response(
+                        resp,
+                        f"'id' must be an integer, got {text!r}",
+                        code="client.invalid_field",
+                        field="id",
+                    )
+                row_id = int(text)
+            else:
+                row_id = int(raw)
+            scheduled = self.service.retry_translation(row_id)
             return {"type": "ack", "data": {"scheduled": scheduled}}
 
         return self._wrap(
@@ -385,7 +401,7 @@ class HistoryHandlersMixin(HandlerBase):
             data=data,
             resp=resp,
             body=body,
-            schema={"id": {"type": (int, str), "required": True}},
+            schema={"id": {"type": (int, str), "required": True, "reject_bool": True}},
             pre_coerce=False,
         )
 

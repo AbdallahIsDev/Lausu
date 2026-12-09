@@ -15,7 +15,11 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from voice_typer.server.dictation_pipeline.translation_steps import translate_for_dictation_step
+from voice_typer.server.dictation_pipeline.translation_steps import (
+    clear_last_stop_status,
+    last_stop_status,
+    translate_for_dictation_step,
+)
 
 
 @dataclass(frozen=True)
@@ -26,6 +30,15 @@ class DeliveryCounts:
     output_chars: int
     paste_chars: int
     translated: bool
+    # True only when the history insert was enqueued successfully. The
+    # session's status stamp fallback must never touch a row when the
+    # insert failed (any newer matching row would be somebody else's).
+    history_stored: bool = False
+    # The status carried by the INSERT itself. When set, the session's
+    # post-hoc stamp fallback must not run at all: a foreign identical
+    # row inserted afterwards would otherwise look like the sole
+    # candidate and take the stamp.
+    translation_status: str | None = None
 
 
 def deliver_transcription(
@@ -50,6 +63,8 @@ def deliver_transcription(
     # history, crash recovery and events; the raw ASR text is kept only in
     # ``original_text`` for review / future evaluation.
     original_text: str | None = None
+    translation_status: str | None = None
+    clear_last_stop_status()
     try:
         config = getattr(app, "config", None)
         if config is not None and bool(getattr(config, "translation_enabled", False)):
@@ -59,6 +74,16 @@ def deliver_transcription(
                 text = translated
     except Exception:
         log.exception("[PLUGIN] translation failed; delivering original text")
+    # The stop outcome recorded by the translation step rides the INSERT
+    # itself, so the row is stamped atomically: no post-hoc newest-match
+    # guess can ever land on a concurrent or identical row.
+    recorded = last_stop_status()
+    if recorded in ("translated", "failed", "not-applicable"):
+        translation_status = recorded
+    else:
+        _cfg = getattr(app, "config", None)
+        if _cfg is not None and not bool(getattr(_cfg, "translation_enabled", False)):
+            translation_status = "not-applicable"
     t_translate = time.perf_counter()
     paste_text = text
     try:
@@ -96,6 +121,7 @@ def deliver_transcription(
     except Exception:
         log.exception("[PLUGIN] paste failed; text stays in clipboard")
     t_paste = time.perf_counter()
+    history_stored = False
     try:
         row_id = app.history_db.add_transcription(
             text,
@@ -108,7 +134,9 @@ def deliver_transcription(
             # No plugin-side timing signal reaches this helper today, so
             # processing_seconds stays NULL rather than being fabricated.
             original_text=original_text,
+            translation_status=translation_status,
         )
+        history_stored = bool(isinstance(row_id, int) and not isinstance(row_id, bool) and row_id > 0)
         if row_id <= 0:
             log.error("[PLUGIN] history add returned %s", row_id)
         app._last_transcription = text
@@ -132,4 +160,6 @@ def deliver_transcription(
         output_chars=len(text),
         paste_chars=len(paste_text),
         translated=original_text is not None,
+        history_stored=history_stored,
+        translation_status=translation_status,
     )

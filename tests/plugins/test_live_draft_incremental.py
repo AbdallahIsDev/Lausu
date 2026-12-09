@@ -595,9 +595,21 @@ def test_plugin_off_delivery_matches_legacy_success_and_failure(
     def success(_text: str, *_a: Any, **_k: Any) -> str:
         return "TRANS"
 
+    def _comparable(run: tuple) -> tuple:
+        # DeliveryCounts gained history/status metadata for the session
+        # stamp; the legacy-equivalence claim covers the user-visible
+        # counts and side effects, not that bookkeeping.
+        counts, copies, rows, messages = run
+        return (
+            (counts.asr_chars, counts.output_chars, counts.paste_chars, counts.translated),
+            copies,
+            rows,
+            messages,
+        )
+
     legacy_ok = run_once(success, True)
     current_ok = run_once(success, False)
-    assert legacy_ok == current_ok
+    assert _comparable(legacy_ok) == _comparable(current_ok)
     assert current_ok[2] == ["TRANS"] and current_ok[0].translated is True
 
     def fail(_text: str, *_a: Any, **_k: Any) -> str:
@@ -605,7 +617,7 @@ def test_plugin_off_delivery_matches_legacy_success_and_failure(
 
     legacy_bad = run_once(fail, True)
     current_bad = run_once(fail, False)
-    assert legacy_bad == current_bad
+    assert _comparable(legacy_bad) == _comparable(current_bad)
     assert current_bad[2] == ["source"] and current_bad[0].translated is False
     assert "translation failed" in current_bad[3][0]
 

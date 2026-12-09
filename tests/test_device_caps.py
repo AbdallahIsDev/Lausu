@@ -410,6 +410,48 @@ class TestGetConfigDeviceGate:
         assert probed == []
         assert data["gpu_capability"] is None
 
+    def test_skip_line_once_per_owner_kind(self, monkeypatch, caplog) -> None:
+        """20 get_config calls under one owner = 1 skip line; flip = +1."""
+        from voice_typer.server.config import Config
+
+        _plugin_owner(monkeypatch)
+        monkeypatch.setattr(device_caps, "gpu_available", lambda **_kw: True)
+        import voice_typer.server.gpu_capability as _gc
+
+        monkeypatch.setattr(_gc, "snapshot", lambda **_kw: {"hardware_present": True})
+        device_caps.reset_cache()
+        plugin_svc = self._service(Config(active_plugin="chatgpt_stt", developer_mode=True))
+        cloud_svc = self._service(Config(asr_backend="cloud", cloud_provider="openai", model_size=""))
+        local_svc = self._service(Config())
+        with caplog.at_level("DEBUG", logger="voice_typer.server.device_caps"):
+            for _ in range(20):
+                plugin_svc.get_config()
+            lines = [r for r in caplog.records if "GPU state not checked" in r.getMessage()]
+            assert len(lines) == 1
+            cloud_svc.get_config()
+            lines = [r for r in caplog.records if "GPU state not checked" in r.getMessage()]
+            assert len(lines) == 2, "owner-kind flip must log once more"
+            local_svc.get_config()
+            plugin_svc.get_config()
+            lines = [r for r in caplog.records if "GPU state not checked" in r.getMessage()]
+            assert len(lines) == 3, "local-active reset must re-arm the skip line"
+
+    def test_reconcile_skip_line_dedupes(self, monkeypatch, caplog) -> None:
+        _plugin_owner(monkeypatch)
+        device_caps.reset_cache()
+        app, _saves = _make_app("cuda")
+        app.config.active_plugin = "chatgpt_stt"
+        app.config.developer_mode = True
+        app.config.asr_backend = "whisper"
+        app.config.asr_provider = ""
+        app.config.cloud_provider = ""
+        app.config.model_size = "parakeet-ultra"
+        with caplog.at_level("DEBUG", logger="voice_typer.server.device_caps"):
+            for _ in range(5):
+                assert startup_tasks.reconcile_configured_device(app) is False
+        lines = [r for r in caplog.records if "Device check skipped" in r.getMessage()]
+        assert len(lines) == 1
+
     def test_local_owner_still_probes(self, monkeypatch) -> None:
         from voice_typer.server.config import Config
 

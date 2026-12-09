@@ -70,7 +70,14 @@ class ConfigMutationMixin(ServiceMixinBase):
             log.debug("[SERVICE] get_config: local-dictation check failed", exc_info=True)
             local_active = True
         if not local_active:
-            log.debug("[DEVICE] GPU state not checked while a plugin or cloud model is active")
+            # Once per owner-kind change, not per get_config call.
+            try:
+                device_caps.note_device_check_skipped(
+                    self._app.config,
+                    "[DEVICE] GPU state not checked while a plugin or cloud model is active",
+                )
+            except Exception:  # the note must never break get_config
+                log.debug("[SERVICE] get_config: device-skip note failed", exc_info=True)
             try:
                 from voice_typer.server import device_caps
 
@@ -83,6 +90,7 @@ class ConfigMutationMixin(ServiceMixinBase):
             try:
                 from voice_typer.server import device_caps
 
+                device_caps.reset_device_check_skipped()
                 sanitized["gpu_available"] = device_caps.gpu_available()
             except Exception:  # snapshot must never break get_config
                 log.debug("[SERVICE] get_config: gpu_available probe failed", exc_info=True)

@@ -1586,11 +1586,12 @@ class PluginSession:
             kwargs["target_snapshot"] = target_snapshot
         if method is not None and _accepts_kwarg(deliver_transcription, "method"):
             kwargs["method"] = method
-        # The history insert lives in deliver_transcription, which derives
-        # only '' for these outcomes. Stamp the stop outcome it recorded
-        # (failed / not-applicable) onto the row it just inserted; the
-        # dictation is single-flight, so the newest matching row above the
-        # pre-delivery snapshot is this cycle's row. Any doubt -> no stamp.
+        # deliver_transcription stamps the stop outcome on its own INSERT
+        # now. This post-hoc stamp is only a fallback for a delivery impl
+        # that left the row at '': it fires solely when the insert is known
+        # stored and exactly ONE candidate matches above the pre-delivery
+        # snapshot. Any doubt (failed insert, stale/unknown snapshot,
+        # zero or several candidates) -> no stamp.
         from voice_typer.server.dictation_pipeline.translation_steps import clear_last_stop_status, last_stop_status
 
         clear_last_stop_status()
@@ -1598,13 +1599,16 @@ class PluginSession:
         pre_id = self._row_id_snapshot(db)
         counts = deliver_transcription(self._app, text, duration, self._copy.MODEL_LABEL, log, **kwargs)
         try:
-            desired = last_stop_status()
-            if desired is None:
-                config = getattr(self._app, "config", None)
-                if config is not None and not bool(getattr(config, "translation_enabled", False)):
-                    desired = "not-applicable"
-            if desired in ("failed", "not-applicable"):
-                self._stamp_delivery_status(db, pre_id=pre_id, text=text, desired=desired)
+            stored = getattr(counts, "history_stored", True) is not False
+            stamped_at_insert = getattr(counts, "translation_status", None) is not None
+            if stored and not stamped_at_insert:
+                desired = last_stop_status()
+                if desired is None:
+                    config = getattr(self._app, "config", None)
+                    if config is not None and not bool(getattr(config, "translation_enabled", False)):
+                        desired = "not-applicable"
+                if desired in ("failed", "not-applicable"):
+                    self._stamp_delivery_status(db, pre_id=pre_id, text=text, desired=desired)
         except Exception:
             self._log.debug("[PLUGIN] delivery translation-status stamp failed", exc_info=True)
         finally:
@@ -1645,6 +1649,7 @@ class PluginSession:
         if not isinstance(rows, list):
             return
         label = str(getattr(self._copy, "MODEL_LABEL", "") or "")
+        candidates: list[int] = []
         for row in rows:
             if not isinstance(row, dict):
                 continue
@@ -1658,9 +1663,15 @@ class PluginSession:
             row_text = str(row.get("text") or "")
             if not row_text or not text.startswith(row_text):
                 continue
-            if update(row_id, status=desired):
-                self._log.info("[PLUGIN] translation_status=%s row=%d", desired, row_id)
+            candidates.append(row_id)
+        # Exactly one match may be stamped. Zero means the row is not in
+        # the window (or was never stored); several means a concurrent or
+        # identical row makes the newest-match guess unsafe.
+        if len(candidates) != 1:
             return
+        row_id = candidates[0]
+        if update(row_id, status=desired):
+            self._log.info("[PLUGIN] translation_status=%s row=%d", desired, row_id)
 
     def _session_events(self, *, start: bool) -> None:
         from voice_typer.server import event_bus

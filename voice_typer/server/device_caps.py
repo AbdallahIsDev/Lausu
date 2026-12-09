@@ -26,12 +26,46 @@ _PROBE_BUDGET_S = 0.9
 _cached_available: bool | None = None
 _last_probe_unverified: bool = False
 
+# Owner-kind of the last "device check skipped" line actually logged.
+# get_config runs on every renderer hydration, so the non-local skip
+# line must fire once per owner-kind change, not once per call.
+_last_skip_kind: str | None = None
+
 
 def reset_cache() -> None:
     """Drop the cached probe result (tests only)."""
-    global _cached_available, _last_probe_unverified
+    global _cached_available, _last_probe_unverified, _last_skip_kind
     _cached_available = None
     _last_probe_unverified = False
+    _last_skip_kind = None
+
+
+def note_device_check_skipped(config: object | None, message: str) -> None:
+    """Log a non-local device-skip line once per owner-kind change.
+
+    The kind comes from the one dictation-provider authority; an
+    unresolvable kind collapses to ``"nonlocal"`` so repeats still
+    dedupe. Callers reset via :func:`reset_device_check_skipped` when
+    a local owner serves dictation again.
+    """
+    global _last_skip_kind
+    kind = "nonlocal"
+    try:
+        from voice_typer.server.dictation_provider import for_config
+
+        kind = str(for_config(config).kind or "nonlocal")
+    except Exception:
+        log.debug("[DEVICE] skip-kind probe failed", exc_info=True)
+    if kind == _last_skip_kind:
+        return
+    _last_skip_kind = kind
+    log.debug(message)
+
+
+def reset_device_check_skipped() -> None:
+    """Forget the logged skip-kind (a local owner serves dictation again)."""
+    global _last_skip_kind
+    _last_skip_kind = None
 
 
 def is_gpu_unverified() -> bool:
