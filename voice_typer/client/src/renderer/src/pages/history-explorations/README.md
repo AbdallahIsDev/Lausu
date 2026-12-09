@@ -39,16 +39,18 @@ render `history.noTranscriptionsToday`.
 
 - H3: heading identical to Default (title + reload only); below it,
   Favorites + sort left and a square "more" button far right
-  (`ms-auto`; shared DropdownMenu: Export format submenu, divider,
-  destructive Clear All last).
-- H5: right of the title (Favorites, sort, Export, divider, Clear All,
-  reload last). Below `H5_REGULAR_MIN_CONTENT_PX` content width
-  (`h5Mode.ts`, 8px hysteresis, ResizeObserver on the page shell in
-  `History.tsx`) the controls are icon-only with shared tooltips; at or
-  above it they show their Default labels (reload stays icon-only). The
-  breakpoint budgets the widest locale's labeled row; the title block
-  is excluded because PageHeading wraps the row below it instead of
-  overflowing.
+  (`ms-auto`).
+- H5: right of the title, in `H5_ROW_ORDER` (Favorites, sort, reload,
+  more). Export and Clear All live only inside the shared more menu
+  (`HistoryMoreMenu.tsx`, also used by H3): Export format submenu
+  first, Clear All as a normal item second, no separator. Below
+  `H5_REGULAR_MIN_CONTENT_PX` content width (`h5Mode.ts`, 8px
+  hysteresis, ResizeObserver on the page shell in `History.tsx`) the
+  controls are icon-only with shared tooltips; at or above it
+  Favorites and sort show their Default labels (reload and more stay
+  icon-only). The breakpoint budgets the widest locale's labeled row;
+  the title block is excluded because PageHeading wraps the row below
+  it instead of overflowing.
 
 ## Promote one layout
 

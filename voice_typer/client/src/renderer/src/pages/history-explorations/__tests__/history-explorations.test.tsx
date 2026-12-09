@@ -315,6 +315,19 @@ describe("History page layouts", () => {
 			name: t("history.clearAll"),
 		});
 		assertOrder(exportItem, clearItem);
+		// Shared HistoryMoreMenu: no separator, 2px item gap, both items
+		// carry an icon, and Clear All is a NORMAL item (no destructive).
+		expect(screen.queryByRole("separator")).toBeNull();
+		expect(
+			document.querySelector('[data-slot="dropdown-menu-separator"]'),
+		).toBeNull();
+		const menu = screen.getByRole("menu");
+		expect(menu.className).toContain("gap-0.5");
+		for (const item of [exportItem, clearItem]) {
+			expect(item.querySelector('[data-testid="hugeicon"]')).not.toBeNull();
+		}
+		expect(clearItem.getAttribute("data-variant")).toBe("default");
+		expect(clearItem.className.split(" ")).not.toContain("text-destructive");
 		// While the menu is open Radix aria-hides the page outside it, so
 		// re-querying the button by role fails; assert on the captured node.
 		expect(dots.getAttribute("aria-expanded")).toBe("true");
@@ -385,7 +398,7 @@ describe("History page layouts", () => {
 		expect(screen.queryByRole("menu")).toBeNull();
 	});
 
-	it("h3: export submenu disabled at zero records, clear-all stays enabled", async () => {
+	it("h3: export submenu and clear-all both disabled at zero records", async () => {
 		installEmptyMock();
 		const { HistoryPage, store } = await loadModules();
 		store.setHomeExplorations({ historyLayout: "h3" });
@@ -403,7 +416,7 @@ describe("History page layouts", () => {
 			name: t("history.clearAll"),
 		});
 		expect(exportItem.getAttribute("data-disabled")).not.toBeNull();
-		expect(clearItem.getAttribute("data-disabled")).toBeNull();
+		expect(clearItem.getAttribute("data-disabled")).not.toBeNull();
 	});
 
 	it("switching default <-> h3 keeps heading reload + list row nodes mounted (spin state survives)", async () => {
@@ -428,7 +441,14 @@ describe("History page layouts", () => {
 		expect(screen.getByText("newer text")).toBe(row);
 	});
 
-	it("h5: icon-only row right (favorites, sort, export, divider, clear-all, reload last), no title attrs", async () => {
+	it("h5: row order constant is favorites, sort, reload, more", async () => {
+		const { H5_ROW_ORDER } = await import(
+			"@/pages/history-explorations/HistoryExplorationHeading"
+		);
+		expect(H5_ROW_ORDER).toEqual(["favorites", "sort", "reload", "more"]);
+	});
+
+	it("h5 compact: icon-only row (favorites, sort, reload, more), no export/clear buttons or divider, no title attrs", async () => {
 		installMock();
 		const { HistoryPage, store } = await loadModules();
 		store.setHomeExplorations({ historyLayout: "h5" });
@@ -437,22 +457,99 @@ describe("History page layouts", () => {
 
 		const fav = favBtn();
 		const sort = sortTrigger();
-		const exp = exportBtn();
-		const clear = clearBtn();
 		const reload = reloadBtn();
-		assertOrder(fav, sort, exp, clear, reload);
+		const dots = dotsBtn();
+		assertOrder(fav, sort, reload, dots);
 
-		// Icon-only: no visible text on the button controls.
-		for (const btn of [fav, exp, clear]) {
+		// Export and Clear All are NOT row buttons anymore.
+		expect(
+			screen.queryByRole("button", { name: t("exportFormat.export") }),
+		).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: t("history.clearAllAria") }),
+		).toBeNull();
+		expect(
+			document.querySelector('[data-slot="dropdown-menu-separator"]'),
+		).toBeNull();
+
+		// Icon-only: no visible text, no native title tooltips.
+		for (const btn of [fav, reload, dots]) {
 			expect(btn.textContent?.trim()).toBe("");
 			expect(btn.getAttribute("title")).toBeNull();
 		}
-		expect(reload.getAttribute("title")).toBeNull();
 		expect(fav.getAttribute("aria-pressed")).toBe("false");
+		// More trigger: icon-sm square (32px) with menu semantics.
+		expect(dots.className).toContain("size-8");
+		expect(dots.getAttribute("aria-haspopup")).toBe("menu");
+		expect(dots.getAttribute("aria-expanded")).toBe("false");
 
 		const user = userEvent.setup();
 		await user.click(fav);
 		await waitFor(() => expect(fav.getAttribute("aria-pressed")).toBe("true"));
+	});
+
+	it("h5 more menu: Export then Clear All (normal item, icons, no separator), confirm dialog copy + safe focus", async () => {
+		installMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h5" });
+		renderPage(HistoryPage);
+		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
+
+		const dots = dotsBtn();
+		const user = userEvent.setup();
+		await user.click(dots);
+		const exportItem = await screen.findByRole("menuitem", {
+			name: t("exportFormat.export"),
+		});
+		const clearItem = await screen.findByRole("menuitem", {
+			name: t("history.clearAll"),
+		});
+		assertOrder(exportItem, clearItem);
+		expect(screen.getByRole("menu").className).toContain("gap-0.5");
+		expect(screen.queryByRole("separator")).toBeNull();
+		for (const item of [exportItem, clearItem]) {
+			expect(item.querySelector('[data-testid="hugeicon"]')).not.toBeNull();
+		}
+		expect(clearItem.getAttribute("data-variant")).toBe("default");
+		expect(clearItem.className.split(" ")).not.toContain("text-destructive");
+		expect(dots.getAttribute("aria-expanded")).toBe("true");
+
+		await user.click(clearItem);
+		await screen.findByText(t("history.clearAllHistory"));
+		expect(screen.getByText(t("history.clearAllMessage"))).toBeTruthy();
+		// Safe default: the Cancel (non-destructive) button takes focus.
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: t("common.cancel") }),
+			).toHaveFocus(),
+		);
+	});
+
+	it("h5 keyboard: Tab from reload reaches more; ArrowDown opens, arrows move, Escape refocuses dots", async () => {
+		installMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h5" });
+		renderPage(HistoryPage);
+		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
+
+		const user = userEvent.setup();
+		reloadBtn().focus();
+		await user.tab();
+		expect(dotsBtn()).toHaveFocus();
+
+		await user.keyboard("{ArrowDown}");
+		const exportItem = await screen.findByRole("menuitem", {
+			name: t("exportFormat.export"),
+		});
+		const clearItem = await screen.findByRole("menuitem", {
+			name: t("history.clearAll"),
+		});
+		await waitFor(() => expect(exportItem).toHaveFocus());
+		await user.keyboard("{ArrowDown}");
+		await waitFor(() => expect(clearItem).toHaveFocus());
+		await user.keyboard("{Escape}");
+		expect(screen.queryByRole("menu")).toBeNull();
+		await waitFor(() => expect(dotsBtn()).toHaveFocus());
 	});
 
 	it("reload fires the manual refresh in h3 (shared ReloadButton untouched)", async () => {
@@ -483,7 +580,8 @@ describe("h5Mode (pure hysteresis)", () => {
 			H5_REGULAR_MIN_CONTENT_PX: BP,
 			H5_HYSTERESIS_PX: HY,
 		} = await import("@/pages/history-explorations/h5Mode");
-		expect(BP).toBe(640);
+		// Widest locale (es) labeled row = 398px at 7px/char + 42 margin.
+		expect(BP).toBe(440);
 		expect(HY).toBe(8);
 		expect(nextH5Mode("compact", BP - 1)).toBe("compact");
 		expect(nextH5Mode("compact", BP)).toBe("regular");
@@ -498,7 +596,7 @@ describe("h5Mode (pure hysteresis)", () => {
 });
 
 describe("h5 responsive modes", () => {
-	it("compact icon row by default; regular labels at >=640 content width; hysteresis holds; pressed preserved", async () => {
+	it("compact icon row by default; regular labels at >=440 content width; hysteresis holds; pressed preserved", async () => {
 		installMock();
 		const { HistoryPage, store } = await loadModules();
 		store.setHomeExplorations({ historyLayout: "h5" });
@@ -521,20 +619,29 @@ describe("h5 responsive modes", () => {
 			expect(favBtn().textContent?.trim()).toBe(t("history.favorites")),
 		);
 		expect(sortTrigger().textContent).toContain(t("common.sortNewest"));
-		expect(exportBtn().textContent?.trim()).toBe(t("exportFormat.export"));
-		expect(clearBtn().textContent?.trim()).toBe(t("history.clearAll"));
+		// Reload and More stay icon-only; Export/Clear All are not row buttons.
+		expect(reloadBtn().textContent?.trim()).toBe("");
+		expect(dotsBtn().textContent?.trim()).toBe("");
+		expect(
+			screen.queryByRole("button", { name: t("exportFormat.export") }),
+		).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: t("history.clearAllAria") }),
+		).toBeNull();
 		expect(favBtn().getAttribute("aria-pressed")).toBe("true");
-		// No tooltips/titles on the labeled buttons.
-		for (const b of [favBtn(), exportBtn(), clearBtn()]) {
+		// No native titles on any row control; labeled buttons carry no
+		// shared tooltip (hovering Favorites shows none).
+		for (const b of [favBtn(), reloadBtn(), dotsBtn()]) {
 			expect(b.getAttribute("title")).toBeNull();
 		}
+		await user.hover(favBtn());
 		expect(screen.queryByRole("tooltip")).toBeNull();
-		assertOrder(favBtn(), sortTrigger(), exportBtn(), clearBtn(), reloadBtn());
+		assertOrder(favBtn(), sortTrigger(), reloadBtn(), dotsBtn());
 
-		// Flap zone: 639 keeps regular; 631 (below BP-8) drops to compact.
-		fireContentWidth(639);
+		// Flap zone: 439 keeps regular; 431 (below BP-8) drops to compact.
+		fireContentWidth(439);
 		expect(favBtn().textContent?.trim()).toBe(t("history.favorites"));
-		fireContentWidth(631);
+		fireContentWidth(431);
 		await waitFor(() => expect(favBtn().textContent?.trim()).toBe(""));
 		expect(favBtn().getAttribute("aria-pressed")).toBe("true");
 	});
@@ -558,13 +665,13 @@ describe("h5 responsive modes", () => {
 		expect(reloadBtn()).toBe(reload);
 		expect(screen.getByTestId("reload-button-icon")).toBe(iconSpan);
 
-		fireContentWidth(600);
+		fireContentWidth(400);
 		await waitFor(() => expect(favBtn().textContent?.trim()).toBe(""));
 		expect(reloadBtn()).toBe(reload);
 		expect(screen.getByTestId("reload-button-icon")).toBe(iconSpan);
 	});
 
-	it("regular mode: export disabled at zero records, clear-all enabled", async () => {
+	it("regular mode: no export/clear row buttons; more menu items both disabled at zero records", async () => {
 		installEmptyMock();
 		const { HistoryPage, store } = await loadModules();
 		store.setHomeExplorations({ historyLayout: "h5" });
@@ -577,9 +684,23 @@ describe("h5 responsive modes", () => {
 		await waitFor(() =>
 			expect(favBtn().textContent?.trim()).toBe(t("history.favorites")),
 		);
-		expect(exportBtn().hasAttribute("disabled")).toBe(true);
-		expect(clearBtn().hasAttribute("disabled")).toBe(false);
-		expect(clearBtn().textContent?.trim()).toBe(t("history.clearAll"));
+		expect(
+			screen.queryByRole("button", { name: t("exportFormat.export") }),
+		).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: t("history.clearAllAria") }),
+		).toBeNull();
+
+		const user = userEvent.setup();
+		await user.click(dotsBtn());
+		const exportItem = await screen.findByRole("menuitem", {
+			name: t("exportFormat.export"),
+		});
+		const clearItem = await screen.findByRole("menuitem", {
+			name: t("history.clearAll"),
+		});
+		expect(exportItem.getAttribute("data-disabled")).not.toBeNull();
+		expect(clearItem.getAttribute("data-disabled")).not.toBeNull();
 	});
 });
 

@@ -245,6 +245,12 @@ export default function HistoryPage() {
 	// Sorted view happens inside the measured wrap (sample + real
 	// share the same sort call).
 	const groupByDate = sortOrder === "newest" || sortOrder === "oldest";
+	// More-menu Delete All disabled state mirrors handleClearAll's
+	// guard: a filtered view with a non-zero total stays deletable
+	// even when the visible rows are empty.
+	const clearDisabled = filterActive
+		? (stats?.count ?? records.length) === 0
+		: records.length === 0;
 
 	return (
 		<>
@@ -266,6 +272,7 @@ export default function HistoryPage() {
 							onClearAll: handleClearAll,
 							onExport: doExport,
 							exportDisabled: records.length === 0,
+							clearDisabled,
 						}}
 					/>
 				) : (
@@ -356,6 +363,7 @@ export default function HistoryPage() {
 								onClearAll: handleClearAll,
 								onExport: doExport,
 								exportDisabled: records.length === 0,
+								clearDisabled,
 							}}
 						/>
 					)}

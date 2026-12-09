@@ -2,7 +2,7 @@
 // title/subtitle strings, handlers and shared controls as the default
 // heading. (H3's heading is the shared default PageHeading in
 // History.tsx; only its toolbar row differs.)
-import ExportFormatMenu from "@/components/common/ExportFormatMenu";
+import { Fragment, type ReactNode } from "react";
 import PageHeading from "@/components/common/PageHeading";
 import { ReloadButton } from "@/components/common/ReloadButton";
 import { SortSelect } from "@/components/common/SortSelect";
@@ -13,18 +13,20 @@ import {
 } from "@/components/ui/tooltip";
 import { t } from "@/i18n/i18n";
 import {
-	ClearAllButton,
-	ClearAllIconButton,
-	ExportIconMenu,
 	FavoritesButton,
 	FavoritesIconButton,
 	type HistoryExplorationActions,
 	SortIconSelect,
 } from "./HistoryExplorationControls";
+import { HistoryMoreMenu } from "./HistoryMoreMenu";
+
+/** H5 row order: Favorites, Sort, Reload, More. Drives render order. */
+export const H5_ROW_ORDER = ["favorites", "sort", "reload", "more"] as const;
+export type H5RowSlot = (typeof H5_ROW_ORDER)[number];
 
 export interface HistoryExplorationHeadingProps {
 	layout: "h5";
-	/** Regular = labeled buttons (no tooltips); compact = today's icon row. */
+	/** Regular = labeled buttons (no tooltips); compact = icon row. */
 	regular: boolean;
 	title: string;
 	description: string;
@@ -34,8 +36,9 @@ export interface HistoryExplorationHeadingProps {
 	actions: HistoryExplorationActions;
 }
 
-/** H5 icon-only reload (last): primitive directly so the shared Tooltip
- *  replaces the native `title` LastUpdatedIndicator would carry. */
+/** H5 reload: primitive directly so the shared Tooltip replaces the
+ *  native `title` LastUpdatedIndicator would carry. Same component in
+ *  both modes, so its rotation state survives a mode flip. */
 function IconReload({
 	agoLabel,
 	onRefresh,
@@ -70,54 +73,53 @@ export function HistoryExplorationHeading({
 	regular,
 	actions,
 }: HistoryExplorationHeadingProps) {
-	// One slot per control in both modes: IconReload keeps its index and
-	// type across a mode flip, so its rotation state is never remounted.
-	return (
-		<PageHeading title={title} description={description}>
-			{regular ? (
-				<FavoritesButton
-					favoritesOnly={actions.favoritesOnly}
-					onToggleFavorites={actions.onToggleFavorites}
-				/>
-			) : (
-				<FavoritesIconButton
-					favoritesOnly={actions.favoritesOnly}
-					onToggleFavorites={actions.onToggleFavorites}
-				/>
-			)}
-			{regular ? (
-				<SortSelect
-					value={actions.sortOrder}
-					onValueChange={actions.onSortChange}
-				/>
-			) : (
-				<SortIconSelect
-					sortOrder={actions.sortOrder}
-					onSortChange={actions.onSortChange}
-				/>
-			)}
-			{regular ? (
-				<ExportFormatMenu
-					onExport={actions.onExport}
-					disabled={actions.exportDisabled}
-				/>
-			) : (
-				<ExportIconMenu
-					onExport={actions.onExport}
-					exportDisabled={actions.exportDisabled}
-				/>
-			)}
-			<span aria-hidden="true" className="h-5 w-px shrink-0 bg-border/8" />
-			{regular ? (
-				<ClearAllButton onClearAll={actions.onClearAll} />
-			) : (
-				<ClearAllIconButton onClearAll={actions.onClearAll} />
-			)}
+	const slots: Record<H5RowSlot, ReactNode> = {
+		favorites: regular ? (
+			<FavoritesButton
+				favoritesOnly={actions.favoritesOnly}
+				onToggleFavorites={actions.onToggleFavorites}
+			/>
+		) : (
+			<FavoritesIconButton
+				favoritesOnly={actions.favoritesOnly}
+				onToggleFavorites={actions.onToggleFavorites}
+			/>
+		),
+		sort: regular ? (
+			<SortSelect
+				value={actions.sortOrder}
+				onValueChange={actions.onSortChange}
+			/>
+		) : (
+			<SortIconSelect
+				sortOrder={actions.sortOrder}
+				onSortChange={actions.onSortChange}
+			/>
+		),
+		reload: (
 			<IconReload
 				agoLabel={agoLabel}
 				onRefresh={onRefresh}
 				refreshing={refreshing}
 			/>
+		),
+		more: (
+			<HistoryMoreMenu
+				onClearAll={actions.onClearAll}
+				onExport={actions.onExport}
+				exportDisabled={actions.exportDisabled}
+				clearDisabled={actions.clearDisabled}
+			/>
+		),
+	};
+	// Keyed slots: the reload button keeps its DOM node across a
+	// compact<->regular flip (rotation state), the labeled/icon
+	// variants of the other slots swap in place.
+	return (
+		<PageHeading title={title} description={description}>
+			{H5_ROW_ORDER.map((slot) => (
+				<Fragment key={slot}>{slots[slot]}</Fragment>
+			))}
 		</PageHeading>
 	);
 }
