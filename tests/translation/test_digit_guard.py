@@ -229,3 +229,29 @@ def test_true_digit_rejection_stops_speculation_and_keeps_prefix(
         assert result.tail_source.startswith(bad)
     finally:
         engine.cancel()
+
+
+# --- 13o hardening: ambiguous/value-1 words need a number-context cue ---
+
+def test_invented_digit_not_covered_by_time_noun_second() -> None:
+    # Source "ثانية" is the time noun ("a second"), not the number 2: an
+    # invented digit 2 in the answer must still reject.
+    assert svc._digits_match("استنى ثانية واحدة", "wait 2 seconds") is False
+
+
+def test_dropped_digit_not_covered_by_pronoun_one() -> None:
+    assert svc._digits_match("عندي 1 كتاب", "I have one of the books") is False
+
+
+def test_unit_cue_covers_digit_conversion() -> None:
+    assert svc._digits_match("14 ثانية", "14 seconds") is True
+    assert svc._digits_match("14 seconds", "7 seconds") is False
+
+
+def test_dual_and_dialect_two_cover_digit() -> None:
+    assert svc._digits_match("دقيقتين", "2 minutes") is True
+    assert svc._digits_match("عندي اتنين كتب", "I have 2 books") is True
+
+
+def test_ordinal_without_any_digit_passes() -> None:
+    assert svc._digits_match("أول حاجة", "first thing") is True

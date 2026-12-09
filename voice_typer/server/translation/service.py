@@ -409,6 +409,90 @@ def _digit_mention(token: str) -> tuple:
     return ("parts", (tuple(separators), tuple(int(group) for group in groups)))
 
 
+# Ambiguous number words (also ordinary nouns/pronouns) and every value-1
+# word may cover a digit mention ONLY beside a number-context cue (unit
+# word, neighbouring digit, or inside a compound) — otherwise a stray
+# "second"/"one"/ثانية phantom-covers a dropped or invented digit.
+_AMBIGUOUS_NUMBER_WORDS = frozenset({"second", "twice", "ثانية", "ثاني", "ست", "ألف"})
+_UNIT_CUES = frozenset(
+    {
+        "minute", "minutes", "second", "seconds", "hour", "hours", "day", "days",
+        "week", "weeks", "month", "months", "year", "years", "time", "times",
+        "item", "items", "person", "people", "step", "steps", "word", "words",
+        "meter", "meters", "kilometer", "kilometers", "percent",
+        "دقيقة", "دقيقتان", "دقيقتين", "دقائق", "ثانية", "ثوان", "ثواني",
+        "ساعة", "ساعات", "ساعتين", "مرة", "مرات", "يوم", "أيام", "ايام",
+        "سنة", "سنوات", "شخص", "أشخاص", "خطوة", "خطوات", "كلمة", "كلمات",
+        "متر", "أمتار", "كيلو", "كيلومتر",
+    }
+)
+
+
+def _cue_forms(token: str) -> set[str]:
+    forms = {token.lower(), token}
+    core = token
+    for prefix in ("ال", "و"):
+        if core.startswith(prefix) and len(core) > len(prefix):
+            core = core[len(prefix) :]
+            forms.add(core)
+            forms.add(core.lower())
+            break
+    return forms
+
+
+def _has_number_context_cue(items: list[tuple[str, str]], index: int, consumed: int) -> bool:
+    for neighbour in (index - 1, index + consumed):
+        if neighbour < 0 or neighbour >= len(items):
+            continue
+        kind, token = items[neighbour]
+        if kind == "digit":
+            return True
+        if _cue_forms(token) & _UNIT_CUES:
+            return True
+    return False
+
+
+_ORDINAL_WORDS = frozenset({"first", "second", "أول", "أولى", "ثاني", "ثانية"})
+_ORDINAL_STOPWORDS = frozenset(
+    {
+        "the", "a", "an", "of", "in", "on", "at", "to", "for", "with", "and", "or",
+        "was", "is", "are", "be", "been", "has", "have", "had", "will", "would",
+        "can", "could", "should", "may", "might", "do", "does", "did",
+    }
+)
+
+
+def _is_content_word(items: list[tuple[str, str]], neighbour: int) -> bool:
+    if neighbour < 0 or neighbour >= len(items):
+        return False
+    kind, token = items[neighbour]
+    if kind != "word" or token.lower() in _ORDINAL_STOPWORDS:
+        return False
+    return _parse_en_number(items, neighbour) is None and _ar_word_lookup(token) is None
+
+
+def _has_ordinal_cue(items: list[tuple[str, str]], index: int, token: str) -> bool:
+    """Ordinal adjective position: English before its noun, Arabic after a
+    definite noun (الطبعة الثانية). A time-noun ثانية after a verb is not."""
+    forms = _cue_forms(token)
+    if not (forms & _ORDINAL_WORDS):
+        return False
+    if forms & {"first", "second"}:
+        return _is_content_word(items, index + 1)
+    # Arabic ordinals: definite noun immediately before.
+    return index > 0 and items[index - 1][0] == "word" and items[index - 1][1].startswith("ال")
+
+
+def _word_mention_counts(
+    token: str, value: int, consumed: int, items: list[tuple[str, str]], index: int
+) -> bool:
+    if consumed > 1:
+        return True
+    if value != 1 and not (_cue_forms(token) & _AMBIGUOUS_NUMBER_WORDS):
+        return True
+    return _has_number_context_cue(items, index, consumed) or _has_ordinal_cue(items, index, token)
+
+
 def _numeric_mentions(text: str) -> list[tuple[tuple, bool]]:
     """Numeric mentions as ``(key, is_digit)`` pairs, in text order."""
     items: list[tuple[str, str]] = []
@@ -428,12 +512,14 @@ def _numeric_mentions(text: str) -> list[tuple[tuple, bool]]:
             continue
         english = _parse_en_number(items, index)
         if english is not None:
-            mentions.append((("num", english[0]), False))
+            if _word_mention_counts(token, english[0], english[1], items, index):
+                mentions.append((("num", english[0]), False))
             index += english[1]
             continue
         arabic = _parse_ar_number(items, index)
         if arabic is not None:
-            mentions.append((("num", arabic[0]), False))
+            if _word_mention_counts(token, arabic[0], arabic[1], items, index):
+                mentions.append((("num", arabic[0]), False))
             index += arabic[1]
             continue
         if _is_dual_number_token(token):
