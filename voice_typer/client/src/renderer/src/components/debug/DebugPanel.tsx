@@ -3,6 +3,7 @@
 // General (dev row). State is in-memory only (home-explorations/store):
 // restart = defaults. Mirrors the deleted DebugPanel pattern (git history).
 import { useState } from "react";
+import { KeyInspector } from "@/components/debug/KeyInspector";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -209,6 +210,7 @@ export function DebugPanel() {
 							Reset all
 						</Button>
 					</div>
+					<KeyInspector />
 				</div>
 			)}
 		</section>
