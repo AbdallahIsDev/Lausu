@@ -304,6 +304,7 @@ export default function App() {
 					// sidebarVisible above.
 					minimalChrome={connectionStatus !== "connected"}
 					macPreview={import.meta.env.DEV && explorations.platform === "macos"}
+					simulatedTrafficLights={explorations.trafficLights}
 				/>
 				{/* Pinned LTR so the sidebar keeps its physical left edge in
 					    every locale; only the main column mirrors with the UI. */}

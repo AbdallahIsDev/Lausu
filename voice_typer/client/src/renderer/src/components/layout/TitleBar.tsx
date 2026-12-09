@@ -132,7 +132,37 @@ interface TitleBarProps {
 	 *  real window controls hidden. Default false = shipped behavior;
 	 *  real IS_MAC/IS_LINUX/IS_WIN detection is untouched. */
 	macPreview?: boolean;
+	/** Simulation-only traffic-light style (macPreview dots): "native"
+	 *  = colored at rest, grey while unfocused; "muted" = grey at rest,
+	 *  colored on group hover. Ignored outside macPreview; real macOS
+	 *  traffic lights are drawn by the OS. Default "native". */
+	simulatedTrafficLights?: "native" | "muted";
 }
+
+/** Simulated macOS traffic lights (macPreview only, decorative). Colors
+ *  are the stock macOS dot colors the preview shipped with; the muted
+ *  resting state reuses the app's inactive-dot token
+ *  `bg-muted-foreground/40` (PluginCard inactive dot). */
+const SIMULATED_TRAFFIC_LIGHTS = [
+	{
+		key: "red",
+		bgClass: "bg-[#ff5f57]",
+		hoverBgClass: "group-hover:bg-[#ff5f57]",
+		symbol: "×",
+	},
+	{
+		key: "yellow",
+		bgClass: "bg-[#febc2e]",
+		hoverBgClass: "group-hover:bg-[#febc2e]",
+		symbol: "−",
+	},
+	{
+		key: "green",
+		bgClass: "bg-[#28c840]",
+		hoverBgClass: "group-hover:bg-[#28c840]",
+		symbol: "+",
+	},
+] as const;
 
 /** Stable ids for the toolbar cluster's shared tooltip entries. */
 const TOOLBAR_IDS = {
@@ -160,6 +190,7 @@ function TitleBarInner({
 	sidebarVisible = true,
 	sidebarCollapsed = false,
 	macPreview = false,
+	simulatedTrafficLights = "native",
 }: TitleBarProps) {
 	const t = useT();
 	// When the window is unfocused (user clicked another app), the
@@ -343,20 +374,38 @@ function TitleBarInner({
 				<div
 					aria-hidden="true"
 					data-testid="mac-preview-dots"
-					className="flex shrink-0 items-center gap-2 ps-4 pe-1"
+					className="group flex shrink-0 items-center gap-2 ps-4 pe-1"
 				>
-					<span
-						className="h-3 w-3 rounded-full"
-						style={{ background: "#ff5f57" }}
-					/>
-					<span
-						className="h-3 w-3 rounded-full"
-						style={{ background: "#febc2e" }}
-					/>
-					<span
-						className="h-3 w-3 rounded-full"
-						style={{ background: "#28c840" }}
-					/>
+					{SIMULATED_TRAFFIC_LIGHTS.map((dot) => {
+						// Native style colors at rest only while the window is
+						// focused (real macOS greys all three when inactive);
+						// muted style rests grey and colors on group hover.
+						const coloredAtRest =
+							simulatedTrafficLights === "native" && windowFocused;
+						const coloredOnHover =
+							simulatedTrafficLights === "muted" && windowFocused;
+						return (
+							<span
+								key={dot.key}
+								data-traffic-light={dot.key}
+								className={cn(
+									"flex h-3 w-3 items-center justify-center rounded-full transition-colors duration-[120ms]",
+									coloredAtRest ? dot.bgClass : "bg-muted-foreground/40",
+									coloredOnHover && dot.hoverBgClass,
+								)}
+							>
+								<span
+									aria-hidden="true"
+									className={cn(
+										"text-[8px] leading-none font-medium text-black/60 opacity-0 transition-opacity duration-[120ms]",
+										windowFocused && "group-hover:opacity-100",
+									)}
+								>
+									{dot.symbol}
+								</span>
+							</span>
+						);
+					})}
 				</div>
 			)}
 			{/* Toolbar button group, sidebar/back/forward/help wrapped in
@@ -430,10 +479,11 @@ function TitleBarInner({
 							</ToolbarButton>
 						) : null;
 						// Default order: back/forward LEFT of the sidebar toggle
-						// (owner decision 2026-11-18), help last. macOS preview
-						// (dev only): sidebar first, then back/forward; help
-						// moves to the far right (rendered beside the theme).
-						if (macPreview) {
+						// (owner decision 2026-11-18), help last. Real macOS
+						// and the macOS preview (dev only): sidebar first,
+						// then back/forward; help moves to the far right
+						// (rendered beside the theme, below).
+						if (macPreview || (IS_MAC && !macPreview)) {
 							return (
 								<>
 									{sidebarButton}
@@ -523,10 +573,11 @@ function TitleBarInner({
 				)}
 			</ToolbarClusterTooltip>
 
-			{/* macOS preview only: help "?" far right, after the theme
-			    (dev exploration; shipped help stays in the left cluster). */}
-			{macPreview &&
-				import.meta.env.DEV &&
+			{/* macOS only (real or preview): help "?" far right, after the
+			    theme. Windows/Linux keep help in the left cluster. Same
+			    gating as the left-cluster help: sidebarVisible and not
+			    minimalChrome (the left cluster itself is !minimalChrome). */}
+			{((macPreview && import.meta.env.DEV) || (IS_MAC && !macPreview)) &&
 				sidebarVisible &&
 				!minimalChrome && (
 					<div className="flex items-center p-1">

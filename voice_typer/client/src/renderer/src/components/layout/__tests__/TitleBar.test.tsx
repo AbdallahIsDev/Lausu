@@ -824,3 +824,276 @@ describe("TitleBar, Home status pill owns the center slot only on Home", () => {
 		expect(screen.queryByTestId("home-title-status")).toBeNull();
 	});
 });
+
+// ── Real macOS layout + simulated traffic lights ──────────────────
+// Real mac: native traffic lights in the w-18 gutter (OS-drawn, never
+// replaced), sidebar/back/forward left WITHOUT help, then theme, then
+// help far right. Windows/Linux keep the shipped order byte-identical
+// (back/forward/sidebar/help left, help before theme). The macPreview
+// dots are simulation-only: native style colors at rest and greys when
+// unfocused; muted style rests grey and colors on group hover.
+describe("TitleBar, real macOS order (help far right after theme)", () => {
+	afterEach(() => {
+		cleanup();
+		vi.restoreAllMocks();
+		vi.resetModules();
+	});
+
+	function ariaOrder(container: HTMLElement): (string | null)[] {
+		const bar = container.querySelector(".drag-region");
+		expect(bar).toBeTruthy();
+		return Array.from(bar?.querySelectorAll("[aria-label]") ?? []).map((el) =>
+			el.getAttribute("aria-label"),
+		);
+	}
+
+	const SIDEBAR = "Toggle sidebar (Ctrl+B)";
+	const BACK = "Go back";
+	const FORWARD = "Go forward";
+	const HELP = "Help Overlay";
+	const THEME = "Current theme: Light. Click to switch to Dark.";
+
+	it("IS_MAC (macPreview off): gutter spacer kept, sidebar/back/forward left without help, help after theme on the right", async () => {
+		const { TitleBar: MacTitleBar, IS_MAC } = await loadTitleBarFor(MAC_UA);
+		expect(IS_MAC).toBe(true);
+		const { container } = renderWithProviders(
+			<MacTitleBar
+				onToggleSidebar={() => {}}
+				onGoBack={() => {}}
+				onGoForward={() => {}}
+				canGoBack
+				canGoForward
+				isMaximized={false}
+				onOpenHelp={() => {}}
+				themeMode="light"
+				onThemeChange={() => {}}
+			/>,
+		);
+		// Native gutter unchanged, no simulated dots on the real path.
+		expect(container.querySelector(".w-18")).toBeTruthy();
+		expect(screen.queryByTestId("mac-preview-dots")).toBeNull();
+		const order = ariaOrder(container);
+		const idx = (label: string) => order.indexOf(label);
+		expect(idx(SIDEBAR)).toBeGreaterThanOrEqual(0);
+		expect(idx(SIDEBAR)).toBeLessThan(idx(BACK));
+		expect(idx(BACK)).toBeLessThan(idx(FORWARD));
+		// Help is far right: after the theme toggle, exactly one help.
+		expect(idx(THEME)).toBeLessThan(idx(HELP));
+		expect(screen.getAllByLabelText(HELP)).toHaveLength(1);
+		// Right-side help is a no-drag toolbar button like the others.
+		expect(screen.getByLabelText(HELP).className).toContain("no-drag");
+		// No Windows-style caption buttons on real macOS.
+		expect(screen.queryByLabelText("Minimize")).toBeNull();
+		expect(screen.queryByLabelText("Close")).toBeNull();
+	});
+
+	it("real mac gating preserved: help hides with sidebarVisible=false and with minimalChrome", async () => {
+		const { TitleBar: MacTitleBar } = await loadTitleBarFor(MAC_UA);
+		renderWithProviders(
+			<MacTitleBar
+				onToggleSidebar={() => {}}
+				isMaximized={false}
+				onOpenHelp={() => {}}
+				themeMode="light"
+				onThemeChange={() => {}}
+				sidebarVisible={false}
+			/>,
+		);
+		expect(screen.queryByLabelText(HELP)).toBeNull();
+		cleanup();
+		renderWithProviders(
+			<MacTitleBar
+				onToggleSidebar={() => {}}
+				isMaximized={false}
+				onOpenHelp={() => {}}
+				themeMode="light"
+				onThemeChange={() => {}}
+				minimalChrome
+			/>,
+		);
+		expect(screen.queryByLabelText(HELP)).toBeNull();
+		// Theme stays in minimal chrome.
+		expect(screen.getByLabelText(THEME)).toBeTruthy();
+	});
+
+	it.each([
+		["Windows", WIN_UA],
+		["Linux", LINUX_UA],
+	])(
+		"%s order unchanged: back/forward/sidebar/help left, help before theme, no far-right help, no gutter/dots",
+		async (_name, ua) => {
+			const { TitleBar: PlatformBar } = await loadTitleBarFor(ua);
+			const bridge = makeBridge();
+			(window as unknown as { window_?: WindowBridge }).window_ = bridge;
+			const { container } = renderWithProviders(
+				<PlatformBar
+					onToggleSidebar={() => {}}
+					onGoBack={() => {}}
+					onGoForward={() => {}}
+					canGoBack
+					canGoForward
+					isMaximized={false}
+					onOpenHelp={() => {}}
+					themeMode="light"
+					onThemeChange={() => {}}
+				/>,
+			);
+			expect(container.querySelector(".w-18")).toBeNull();
+			expect(screen.queryByTestId("mac-preview-dots")).toBeNull();
+			const order = ariaOrder(container);
+			const idx = (label: string) => order.indexOf(label);
+			expect(idx(BACK)).toBeLessThan(idx(FORWARD));
+			expect(idx(FORWARD)).toBeLessThan(idx(SIDEBAR));
+			expect(idx(SIDEBAR)).toBeLessThan(idx(HELP));
+			// Help stays in the left cluster: well before the theme toggle.
+			expect(idx(HELP)).toBeLessThan(idx(THEME));
+			expect(screen.getAllByLabelText(HELP)).toHaveLength(1);
+		},
+	);
+});
+
+describe("TitleBar, simulated traffic lights (macPreview only)", () => {
+	afterEach(() => {
+		cleanup();
+		vi.restoreAllMocks();
+		vi.resetModules();
+	});
+
+	const DOT_COLORS = [
+		["red", "bg-[#ff5f57]", "group-hover:bg-[#ff5f57]", "×"],
+		["yellow", "bg-[#febc2e]", "group-hover:bg-[#febc2e]", "−"],
+		["green", "bg-[#28c840]", "group-hover:bg-[#28c840]", "+"],
+	] as const;
+
+	async function renderPreview(
+		props: { simulatedTrafficLights?: "native" | "muted" } = {},
+	) {
+		const { TitleBar: WinTitleBar } = await loadTitleBarFor(WIN_UA);
+		const bridge = makeBridge();
+		(window as unknown as { window_?: WindowBridge }).window_ = bridge;
+		renderWithProviders(
+			<WinTitleBar
+				onToggleSidebar={() => {}}
+				isMaximized={false}
+				onOpenHelp={() => {}}
+				themeMode="light"
+				onThemeChange={() => {}}
+				macPreview
+				{...props}
+			/>,
+		);
+		return screen.getByTestId("mac-preview-dots");
+	}
+
+	it("native style (default): colored dots at rest while focused, symbols reveal on group hover, decorative aria-hidden", async () => {
+		const dots = await renderPreview();
+		expect(dots.className).toContain("group");
+		expect(dots.getAttribute("aria-hidden")).toBe("true");
+		expect(dots.querySelector("button")).toBeNull();
+		for (const [key, bgClass, , symbol] of DOT_COLORS) {
+			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
+			expect(dot).toBeTruthy();
+			expect(dot?.className).toContain(bgClass);
+			expect(dot?.className).not.toContain("bg-muted-foreground/40");
+			expect(dot?.className).toContain("transition-colors");
+			expect(dot?.className).toContain("duration-[120ms]");
+			const glyph = dot?.querySelector("span");
+			expect(glyph?.textContent).toBe(symbol);
+			expect(glyph?.className).toContain("opacity-0");
+			expect(glyph?.className).toContain("group-hover:opacity-100");
+		}
+	});
+
+	it("native style unfocused: all three dots go muted grey and symbols stay hidden; refocus restores color", async () => {
+		const dots = await renderPreview();
+		act(() => {
+			window.dispatchEvent(new Event("blur"));
+		});
+		for (const [key, bgClass] of DOT_COLORS) {
+			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
+			expect(dot?.className).toContain("bg-muted-foreground/40");
+			expect(dot?.className).not.toContain(bgClass);
+			expect(dot?.querySelector("span")?.className).not.toContain(
+				"group-hover:opacity-100",
+			);
+		}
+		act(() => {
+			window.dispatchEvent(new Event("focus"));
+		});
+		for (const [key, bgClass] of DOT_COLORS) {
+			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
+			expect(dot?.className).toContain(bgClass);
+			expect(dot?.className).not.toContain("bg-muted-foreground/40");
+		}
+	});
+
+	it("muted style: grey at rest, each dot takes its own color + symbol on group hover (120ms); unfocused hover colors nothing", async () => {
+		const dots = await renderPreview({ simulatedTrafficLights: "muted" });
+		for (const [key, , hoverBgClass] of DOT_COLORS) {
+			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
+			expect(dot?.className).toContain("bg-muted-foreground/40");
+			expect(dot?.className).toContain(hoverBgClass);
+			expect(dot?.className).toContain("duration-[120ms]");
+			expect(dot?.querySelector("span")?.className).toContain(
+				"group-hover:opacity-100",
+			);
+		}
+		act(() => {
+			window.dispatchEvent(new Event("blur"));
+		});
+		for (const [key, , hoverBgClass] of DOT_COLORS) {
+			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
+			expect(dot?.className).not.toContain(hoverBgClass);
+			expect(dot?.className).toContain("bg-muted-foreground/40");
+		}
+	});
+
+	it("macPreview does not affect the IS_MAC real path: real mac keeps gutter + far-right help and shows no dots even with a simulated style", async () => {
+		const { TitleBar: MacTitleBar, IS_MAC } = await loadTitleBarFor(MAC_UA);
+		expect(IS_MAC).toBe(true);
+		const { container } = renderWithProviders(
+			<MacTitleBar
+				onToggleSidebar={() => {}}
+				onGoBack={() => {}}
+				onGoForward={() => {}}
+				canGoBack
+				canGoForward
+				isMaximized={false}
+				onOpenHelp={() => {}}
+				themeMode="light"
+				onThemeChange={() => {}}
+				simulatedTrafficLights="muted"
+			/>,
+		);
+		expect(screen.queryByTestId("mac-preview-dots")).toBeNull();
+		expect(container.querySelector(".w-18")).toBeTruthy();
+		const order = Array.from(
+			container
+				.querySelector(".drag-region")
+				?.querySelectorAll("[aria-label]") ?? [],
+		).map((el) => el.getAttribute("aria-label"));
+		const idx = (label: string) => order.indexOf(label);
+		expect(idx("Toggle sidebar (Ctrl+B)")).toBeLessThan(idx("Go back"));
+		expect(idx("Current theme: Light. Click to switch to Dark.")).toBeLessThan(
+			idx("Help Overlay"),
+		);
+		cleanup();
+		// macPreview on a real-mac UA: dots replace the gutter, order kept.
+		renderWithProviders(
+			<MacTitleBar
+				onToggleSidebar={() => {}}
+				onGoBack={() => {}}
+				onGoForward={() => {}}
+				canGoBack
+				canGoForward
+				isMaximized={false}
+				onOpenHelp={() => {}}
+				themeMode="light"
+				onThemeChange={() => {}}
+				macPreview
+			/>,
+		);
+		expect(screen.getByTestId("mac-preview-dots")).toBeTruthy();
+		expect(screen.queryByLabelText("Help Overlay")).toBeTruthy();
+	});
+});
