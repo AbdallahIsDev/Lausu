@@ -196,7 +196,7 @@ _CLI_ALLOWED_COMMANDS: frozenset[str] = frozenset(
     }
 )
 
-# Maps IPC command name → handler method on IPCServer. Count pinned at 114
+# Maps IPC command name → handler method on IPCServer. Count pinned at 115
 _COMMAND_REGISTRY: dict[str, str] = {
     "get_status": "_handle_get_status",
     "toggle_dictation": "_handle_toggle_dictation",
@@ -211,6 +211,7 @@ _COMMAND_REGISTRY: dict[str, str] = {
     "restore_history": "_handle_restore_history",
     "clear_history": "_handle_clear_history",
     "toggle_favorite": "_handle_toggle_favorite",
+    "retry_translation": "_handle_retry_translation",
     "get_favorites": "_handle_get_favorites",
     "search_history": "_handle_search_history",
     "get_history_count": "_handle_get_history_count",

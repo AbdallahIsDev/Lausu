@@ -34,7 +34,7 @@ process can connect without this token.
 ### Command Allowlist (SEC-019)
 
 The Tauri Rust host enforces an allowlist of IPC commands. The renderer
-cannot invoke arbitrary commands: only the **106** commands listed in
+cannot invoke arbitrary commands: only the **107** commands listed in
 `allowed_commands()` (defined in
 `src-tauri/src/commands/sidecar_cmds/allowlist.rs`) are forwarded to
 the Python backend. The authoritative count is enforced by CI (see
@@ -47,8 +47,8 @@ are added or removed. The full command / event surface is documented in
 > former TypeScript `ALLOWED_COMMANDS` Set is deleted with predecessor
 > main. The remaining two-way contract is: Python
 > `_COMMAND_REGISTRY` (`voice_typer/server/ipc/registry.py`,
-> re-exported by `ipc_server.py`) registers **114** handlers; the Rust
-> renderer allowlist exposes **106** of them. Eight registry commands are
+> re-exported by `ipc_server.py`) registers **115** handlers; the Rust
+> renderer allowlist exposes **107** of them. Eight registry commands are
 > intentionally absent from it: five because the host dispatches them itself,
 > and three (`cli_gate_state`, `commit_dictation`, `cli_retranslate`) because
 > only the `lausu` CLI credential may call them (SEC-021):

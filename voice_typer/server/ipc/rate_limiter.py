@@ -190,6 +190,7 @@ COMMAND_COSTS: dict[str, int] = {
     "run_prewarm": 10,  # RESTORED 2026-08-14 (§6.3 addendum 2nd half); warm pass reads ~200 MB
     "relaunch_ack": 1,
     "repaste_last": 1,
+    "retry_translation": 2,  # schedules a bounded self-heal retry (background thread)
     "search_history": 1,
     "set_config": 2,  # writes config file
     "set_esc_cancel_paused": 1,

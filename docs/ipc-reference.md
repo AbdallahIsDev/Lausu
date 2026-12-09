@@ -42,7 +42,7 @@ host-dispatched / host-only set (`heartbeat`, `relaunch_ack`,
 `allowed_commands()` are host-internal (invoked by the Rust host via
 `dispatch_inner` or host-supervised shutdown), never by the renderer.
 
-## Commands (114 total: 106 renderer-reachable + 5 host-dispatched: shutdown, tray_click, heartbeat, relaunch_ack, bubble_host_hidden + 3 CLI-only: cli_gate_state, commit_dictation, cli_retranslate)
+## Commands (115 total: 107 renderer-reachable + 5 host-dispatched: shutdown, tray_click, heartbeat, relaunch_ack, bubble_host_hidden + 3 CLI-only: cli_gate_state, commit_dictation, cli_retranslate)
 
 Grouped by namespace. "✓" in the Allowlist column means the command is
 in `allowed_commands()` (renderer-reachable); "—" means host-dispatched
@@ -202,6 +202,7 @@ runtime). Packs live under `<HF cache>/tts/{bin,models}/<engine>`.
 | `restore_history` | `_handle_restore_history` | ✓ |  |
 | `search_history` | `_handle_search_history` | ✓ |  |
 | `toggle_favorite` | `_handle_toggle_favorite` | ✓ |  |
+| `retry_translation` | `_handle_retry_translation` | ✓ | History "Translate again": queues a bounded self-heal translation retry for one row (never re-pastes). |
 
 ### Vocabulary (save, get)
 

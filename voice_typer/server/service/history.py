@@ -138,8 +138,16 @@ class HistoryMixin(ServiceMixinBase):
         """Queue one bounded self-heal translation retry for a history row.
 
         Returns False when a retry for that row is already pending. The
-        retry never runs while recording and never re-pastes.
+        retry never runs while recording and never re-pastes. Legacy ``''``
+        rows are retryable too (their stored text is the source). A manual
+        retry also queues the bounded auto pass for other failed rows; the
+        manually claimed row is skipped there.
         """
-        from voice_typer.server.translation.self_heal import schedule_retry
+        from voice_typer.server.translation.self_heal import schedule_auto_retry, schedule_retry
 
-        return schedule_retry(self._app, int(rec_id))
+        scheduled = schedule_retry(self._app, int(rec_id))
+        try:
+            schedule_auto_retry(self._app)
+        except Exception:
+            log.debug("[SERVICE] translation auto-retry schedule failed", exc_info=True)
+        return scheduled

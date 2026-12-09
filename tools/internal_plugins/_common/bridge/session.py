@@ -1586,7 +1586,81 @@ class PluginSession:
             kwargs["target_snapshot"] = target_snapshot
         if method is not None and _accepts_kwarg(deliver_transcription, "method"):
             kwargs["method"] = method
-        return deliver_transcription(self._app, text, duration, self._copy.MODEL_LABEL, log, **kwargs)
+        # The history insert lives in deliver_transcription, which derives
+        # only '' for these outcomes. Stamp the stop outcome it recorded
+        # (failed / not-applicable) onto the row it just inserted; the
+        # dictation is single-flight, so the newest matching row above the
+        # pre-delivery snapshot is this cycle's row. Any doubt -> no stamp.
+        from voice_typer.server.dictation_pipeline.translation_steps import clear_last_stop_status, last_stop_status
+
+        clear_last_stop_status()
+        db = getattr(self._app, "history_db", None)
+        pre_id = self._row_id_snapshot(db)
+        counts = deliver_transcription(self._app, text, duration, self._copy.MODEL_LABEL, log, **kwargs)
+        try:
+            desired = last_stop_status()
+            if desired is None:
+                config = getattr(self._app, "config", None)
+                if config is not None and not bool(getattr(config, "translation_enabled", False)):
+                    desired = "not-applicable"
+            if desired in ("failed", "not-applicable"):
+                self._stamp_delivery_status(db, pre_id=pre_id, text=text, desired=desired)
+        except Exception:
+            self._log.debug("[PLUGIN] delivery translation-status stamp failed", exc_info=True)
+        finally:
+            clear_last_stop_status()
+        return counts
+
+    @staticmethod
+    def _row_id_snapshot(db: Any) -> int:
+        """Newest row id before delivery, or -1 when it cannot be known."""
+        get_recent = getattr(db, "get_recent", None) if db is not None else None
+        if not callable(get_recent):
+            return -1
+        try:
+            rows = get_recent(limit=1)
+        except Exception:
+            return -1
+        if isinstance(rows, list):
+            if not rows:
+                return 0
+            first = rows[0]
+            if isinstance(first, dict):
+                row_id = first.get("id")
+                if isinstance(row_id, int) and not isinstance(row_id, bool):
+                    return row_id
+        return -1
+
+    def _stamp_delivery_status(self, db: Any, *, pre_id: int, text: str, desired: str) -> None:
+        """Stamp ``failed``/``not-applicable`` on this cycle's just-inserted row."""
+        if db is None or pre_id < 0:
+            return
+        flush = getattr(db, "flush", None)
+        get_recent = getattr(db, "get_recent", None)
+        update = getattr(db, "update_transcription_translation", None)
+        if not (callable(flush) and callable(get_recent) and callable(update)):
+            return
+        flush()
+        rows = get_recent(limit=5)
+        if not isinstance(rows, list):
+            return
+        label = str(getattr(self._copy, "MODEL_LABEL", "") or "")
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            row_id = row.get("id")
+            if not isinstance(row_id, int) or isinstance(row_id, bool) or row_id <= pre_id:
+                continue
+            if label and str(row.get("model") or "") != label:
+                continue
+            if str(row.get("translation_status") or "") != "":
+                continue
+            row_text = str(row.get("text") or "")
+            if not row_text or not text.startswith(row_text):
+                continue
+            if update(row_id, status=desired):
+                self._log.info("[PLUGIN] translation_status=%s row=%d", desired, row_id)
+            return
 
     def _session_events(self, *, start: bool) -> None:
         from voice_typer.server import event_bus

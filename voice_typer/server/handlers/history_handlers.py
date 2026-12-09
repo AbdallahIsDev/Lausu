@@ -372,6 +372,23 @@ class HistoryHandlersMixin(HandlerBase):
             pre_coerce=False,
         )
 
+    def _handle_retry_translation(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
+        """Handle the ``retry_translation`` IPC command (self-heal queue)."""
+
+        def body(d: dict) -> dict:
+            scheduled = self.service.retry_translation(int(d["id"]))
+            return {"type": "ack", "data": {"scheduled": scheduled}}
+
+        return self._wrap(
+            cmd_name="retry_translation",
+            resp_type="ack",
+            data=data,
+            resp=resp,
+            body=body,
+            schema={"id": {"type": (int, str), "required": True}},
+            pre_coerce=False,
+        )
+
     def _handle_get_favorites(self, data: object | None, resp: ResponseEnvelope) -> ResponseEnvelope | None:
         """Handle the ``get_favorites`` IPC command."""
 

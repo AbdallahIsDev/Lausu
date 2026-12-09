@@ -340,6 +340,15 @@ class HistoryDB(HistoryDBInternals):
         """
         return crud_writes.submit_update_translation(self, transcription_id, text, status)
 
+    @_wrap_read(lambda: [], "get failed translation ids")
+    def get_failed_translation_ids(self, limit: int = 5, *, raise_on_error: bool = False) -> list[int]:
+        """Ids of rows with ``translation_status='failed'``, newest first.
+
+        Bounded self-heal scan (see ``translation/self_heal.py``); legacy
+        ``''`` rows are never included.
+        """
+        return crud_writes.failed_translation_ids(self, limit)
+
     @_wrap_write(False, "delete transcription", "delete")
     def delete(self, transcription_id: int, *, raise_on_error: bool = False) -> bool:
         """Delete a transcription by ID.

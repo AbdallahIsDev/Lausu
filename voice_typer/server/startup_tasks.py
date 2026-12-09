@@ -280,6 +280,18 @@ def load_microphones(app: AppProtocol, shutdown_event: threading.Event | None = 
     except Exception as e:
         log.warning("[RECORDING] Could not enumerate microphones: %s", e)
 
+    # App-start trigger for bounded failed-translation self-heal. Only the
+    # startup call carries a shutdown_event; mic refreshes must not retrigger.
+    # The worker waits for the translation runtime itself and defers while
+    # dictation is live, so this never blocks or disturbs startup.
+    if shutdown_event is not None and not shutdown_event.is_set():
+        try:
+            from voice_typer.server.translation.self_heal import schedule_auto_retry
+
+            schedule_auto_retry(app)
+        except Exception:
+            log.debug("[STARTUP] translation self-heal schedule failed", exc_info=True)
+
 
 def start_accessibility_pulse(app: AppProtocol, initial_state: bool) -> None:
     """Periodically re-check macOS Accessibility permission."""

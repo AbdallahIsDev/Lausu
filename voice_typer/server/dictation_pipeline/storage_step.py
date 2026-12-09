@@ -23,11 +23,19 @@ class _StorageStepMixin:
     _cycle_id: str
     _duration: float
 
-    def _store_result(self, text: str, *, original_text: str | None = None) -> None:
+    # Stop outcome recorded by the translation step, consumed here.
+    _translation_status: str | None = None
+
+    def _store_result(
+        self, text: str, *, original_text: str | None = None, translation_status: str | None = None
+    ) -> None:
         """Step 8: Store in history DB and crash recovery.
 
         ``original_text`` is the Stage A transcript kept alongside a Stage B
         translation (ADR-0030); ``text`` stays the canonical final version.
+        ``translation_status`` defaults to the outcome the translation step
+        recorded on this pipeline (``translated``/``failed``/``not-applicable``);
+        ``None`` keeps the legacy derivation in the history layer.
         """
         # C-CONC-2: a cancel landing after the stage guard's check must
         # still write nothing for this cycle.
@@ -49,6 +57,9 @@ class _StorageStepMixin:
                 _has_capture = getattr(self, "_captured_engine", None) is not None
                 _captured_model = getattr(self, "_captured_model", None) if _has_capture else None
                 _captured_device = getattr(self, "_captured_device", None) if _has_capture else None
+                if translation_status is None:
+                    recorded = getattr(self, "_translation_status", None)
+                    translation_status = recorded if isinstance(recorded, str) and recorded else None
                 row_id = self._app.history_db.add_transcription(
                     text,
                     duration=self._duration,
@@ -59,7 +70,10 @@ class _StorageStepMixin:
                     # existing ``duration`` column already holds it.
                     processing_seconds=processing_seconds,
                     original_text=original_text,
+                    translation_status=translation_status,
                 )
+                # Consumed: a later store on this pipeline must re-derive.
+                self._translation_status = None
                 # add_transcription returns -1 when the writer
                 if row_id <= 0:
                     raise RuntimeError(

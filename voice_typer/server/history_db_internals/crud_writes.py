@@ -335,13 +335,19 @@ def update_translation_row(
     ``text=None`` keeps the stored text. An encrypted row is only ever
     rewritten with ciphertext under the same DEK; without the DEK the
     update is refused instead of writing plaintext over ciphertext.
+
+    A text rewrite keeps the PREVIOUS stored text as ``original_text``
+    (ADR-0030) when the row has no original yet, encrypted under the same
+    DEK/row flag. An existing original is never overwritten by a second
+    rewrite, so the untranslated source survives repeated self-heals.
     """
     if status not in TRANSLATION_STATUSES:
         log.warning("[HISTORY] update_translation refused unknown status for id=%d", transcription_id)
         return False
     with contextlib.closing(conn.cursor()) as cursor:
         cursor.execute(
-            "SELECT text_is_encrypted FROM transcriptions WHERE id = ?", (transcription_id,)
+            "SELECT text_is_encrypted, text, original_text FROM transcriptions WHERE id = ?",
+            (transcription_id,),
         )
         row = cursor.fetchone()
         if row is None:
@@ -355,6 +361,8 @@ def update_translation_row(
             from voice_typer.server.text_metrics import count_words
 
             stored = text
+            original_to_store: str | None = None
+            keep_original = bool(row[2])
             if row[0]:
                 from voice_typer.server import _text_crypto
 
@@ -366,13 +374,40 @@ def update_translation_row(
                     )
                     return False
                 stored = _text_crypto.encrypt_text(text, dek)
-            cursor.execute(
-                "UPDATE transcriptions SET text = ?, word_count = ?, char_count = ?, "
-                "translation_status = ? WHERE id = ?",
-                (stored, count_words(text), len(text), status, transcription_id),
-            )
+                # The previous blob is already ciphertext under this DEK;
+                # storing it as the original preserves it byte-for-byte.
+                if not keep_original and row[1]:
+                    original_to_store = row[1]
+            elif not keep_original and row[1]:
+                original_to_store = row[1]
+            if keep_original or original_to_store is None:
+                cursor.execute(
+                    "UPDATE transcriptions SET text = ?, word_count = ?, char_count = ?, "
+                    "translation_status = ? WHERE id = ?",
+                    (stored, count_words(text), len(text), status, transcription_id),
+                )
+            else:
+                cursor.execute(
+                    "UPDATE transcriptions SET text = ?, original_text = ?, word_count = ?, "
+                    "char_count = ?, translation_status = ? WHERE id = ?",
+                    (stored, original_to_store, count_words(text), len(text), status, transcription_id),
+                )
         conn.commit()
         return cursor.rowcount > 0
+
+
+def failed_translation_ids(db: HistoryDB, limit: int = 5) -> list[int]:
+    """Ids of rows whose Stage B translation failed, newest first (self-heal)."""
+    bounded = max(0, min(int(limit), 500))
+    if bounded == 0:
+        return []
+    conn = db._get_read_conn()
+    with contextlib.closing(conn.cursor()) as cursor:
+        cursor.execute(
+            "SELECT id FROM transcriptions WHERE translation_status = 'failed' ORDER BY id DESC LIMIT ?",
+            (bounded,),
+        )
+        return [int(row[0]) for row in cursor.fetchall()]
 
 
 def submit_update_translation(

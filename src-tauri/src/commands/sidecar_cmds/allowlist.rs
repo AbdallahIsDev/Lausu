@@ -51,6 +51,7 @@ pub(crate) fn allowed_commands() -> &'static HashSet<&'static str> {
             "restore_history",
             "clear_history",
             "toggle_favorite",
+            "retry_translation",
             "get_favorites",
             "get_microphones",
             // Mic guard (S5): capture-gain read + the user-pressed
