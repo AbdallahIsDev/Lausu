@@ -13,11 +13,19 @@ import type { TranscriptionTextData } from "@/types/ipc";
 
 import { peekHistoryText, writeHistoryText } from "./useHistoryCache";
 
+export interface FetchFullRecordOptions {
+	/** Skip the cached entry (heal-refresh path) and re-read the row. */
+	forceRefresh?: boolean;
+}
+
 export interface UseHistoryTextFetcherReturn {
 	/** Lazy full-text fetch for an expandable row (null on failure). */
 	handleFetchFullText: (id: number) => Promise<string | null>;
 	/** Same IPC call, keeping the optional pre-translation original text. */
-	handleFetchFullRecord: (id: number) => Promise<TranscriptionTextData | null>;
+	handleFetchFullRecord: (
+		id: number,
+		options?: FetchFullRecordOptions,
+	) => Promise<TranscriptionTextData | null>;
 }
 
 export function useHistoryTextFetcher(
@@ -28,8 +36,11 @@ export function useHistoryTextFetcher(
 	// IPC round-trip. A miss falls back to the single-row call and writes
 	// through.
 	const handleFetchFullRecord = useCallback(
-		async (id: number): Promise<TranscriptionTextData | null> => {
-			const cached = peekHistoryText(id);
+		async (
+			id: number,
+			options?: FetchFullRecordOptions,
+		): Promise<TranscriptionTextData | null> => {
+			const cached = options?.forceRefresh ? null : peekHistoryText(id);
 			if (cached) {
 				return {
 					id,

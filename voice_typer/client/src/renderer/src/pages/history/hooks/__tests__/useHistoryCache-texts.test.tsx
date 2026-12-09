@@ -9,6 +9,7 @@ import { __resetPrefetchFlightsForTests } from "@/lib/snapshotCache";
 import {
 	clearHistoryTexts,
 	forgetHistoryText,
+	forgetStaleHistoryTexts,
 	HISTORY_TEXTS_MAX_ENTRIES,
 	peekHistoryText,
 	prefetchHistoryTexts,
@@ -74,6 +75,7 @@ describe("history text cache", () => {
 			async (_type: string, data?: Record<string, unknown>) => ({
 				id: Number(data?.id),
 				text: `full ${data?.id}`,
+				original_text: `raw ${data?.id}`,
 			}),
 		);
 		await prefetchHistoryTexts(call as never, [row(7, { has_original: true })]);
@@ -112,6 +114,49 @@ describe("history text cache", () => {
 		pruneHistoryTexts([2, 3]);
 		expect(peekHistoryText(1)).toBeNull();
 		expect(peekHistoryText(2)).not.toBeNull();
+	});
+
+	it("forgets a pre-heal entry once the row claims an original", async () => {
+		// Cached before the heal: final text only, no original (row #685 shape).
+		writeHistoryText(7, { text: "untranslated final" });
+		const healedRow = row(7, {
+			text: "translated final",
+			text_truncated: false,
+			has_original: true,
+			translation_status: "translated",
+		});
+		forgetStaleHistoryTexts([healedRow]);
+		expect(peekHistoryText(7)).toBeNull();
+
+		// Repaired prefetch replaces it with BOTH versions.
+		const call = vi.fn(async () => ({
+			id: 7,
+			text: "translated final",
+			original_text: "untranslated final",
+		}));
+		await prefetchHistoryTexts(call as never, [healedRow]);
+		expect(call).toHaveBeenCalledTimes(1);
+		expect(peekHistoryText(7)).toEqual({
+			text: "translated final",
+			original_text: "untranslated final",
+		});
+	});
+
+	it("keeps a cache entry the fresh row still matches", async () => {
+		writeHistoryText(8, { text: "same final", original_text: "raw" });
+		const call = vi.fn();
+		await prefetchHistoryTexts(call as never, [
+			row(8, {
+				text: "same final",
+				text_truncated: false,
+				has_original: true,
+			}),
+		]);
+		expect(call).not.toHaveBeenCalled();
+		expect(peekHistoryText(8)).toEqual({
+			text: "same final",
+			original_text: "raw",
+		});
 	});
 
 	it("forgets a single deleted row", () => {
@@ -182,5 +227,45 @@ describe("handleFetchFullRecord", () => {
 		// Second open is a cache hit.
 		await result.current.handleFetchFullRecord(12);
 		expect(call).toHaveBeenCalledTimes(1);
+	});
+
+	it("forceRefresh bypasses a stale cached entry and rewrites it", async () => {
+		const { renderHook } = await import("@testing-library/react");
+		const { useHistoryRecordActions } = await import(
+			"@/pages/history/hooks/useHistoryRecordActions"
+		);
+		writeHistoryText(13, { text: "PRE-HEAL FINAL" });
+		const call = vi.fn().mockResolvedValue({
+			id: 13,
+			text: "HEALED FINAL",
+			original_text: "PRE-HEAL FINAL",
+		});
+		const { result } = renderHook(() =>
+			useHistoryRecordActions({
+				call: call as never,
+				records: [],
+				load: vi.fn(),
+				setRecords: vi.fn(),
+			}),
+		);
+
+		// Warm path still serves the stale entry.
+		const warm = await result.current.handleFetchFullRecord(13);
+		expect(warm?.original_text).toBeUndefined();
+		expect(call).not.toHaveBeenCalled();
+
+		const forced = await result.current.handleFetchFullRecord(13, {
+			forceRefresh: true,
+		});
+		expect(forced).toEqual({
+			id: 13,
+			text: "HEALED FINAL",
+			original_text: "PRE-HEAL FINAL",
+		});
+		expect(call).toHaveBeenCalledTimes(1);
+		expect(peekHistoryText(13)).toEqual({
+			text: "HEALED FINAL",
+			original_text: "PRE-HEAL FINAL",
+		});
 	});
 });

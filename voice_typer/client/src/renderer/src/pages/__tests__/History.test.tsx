@@ -68,6 +68,14 @@ vi.mock("next-themes", () => nextThemesMock());
 
 import { toast } from "sonner";
 import { t } from "@/i18n/i18n";
+import arLocales from "@/i18n/translations/ar.json";
+import deLocales from "@/i18n/translations/de.json";
+import enLocales from "@/i18n/translations/en.json";
+import esLocales from "@/i18n/translations/es.json";
+import frLocales from "@/i18n/translations/fr.json";
+import hiLocales from "@/i18n/translations/hi.json";
+import ruLocales from "@/i18n/translations/ru.json";
+import zhLocales from "@/i18n/translations/zh.json";
 import { useGlobalSearch } from "@/stores/useGlobalSearch";
 import type { HistoryRecord, TodayStats, WindowBridge } from "@/types/ipc";
 
@@ -684,7 +692,7 @@ describe("History new-row highlight handoff", () => {
 	});
 });
 
-// "Translate again" (history.translateAgain): shown only for rows whose
+// "Translate" (history.translate): shown only for rows whose
 // Stage B translation failed or was never attempted (legacy ""), never for
 // translated / not-applicable rows. The click queues the backend retry;
 // the row itself refreshes only via the history_changed event.
@@ -708,7 +716,7 @@ describe("History translate-again row action", () => {
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
 
 		fireEvent.click(
-			screen.getByRole("button", { name: t("history.translateAgain") }),
+			screen.getByRole("button", { name: t("history.translate") }),
 		);
 
 		await waitFor(() => expect(retryCalls()).toHaveLength(1));
@@ -726,7 +734,7 @@ describe("History translate-again row action", () => {
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
 		expect(
-			screen.getByRole("button", { name: t("history.translateAgain") }),
+			screen.getByRole("button", { name: t("history.translate") }),
 		).toBeTruthy();
 	});
 
@@ -736,7 +744,7 @@ describe("History translate-again row action", () => {
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
 		expect(
-			screen.queryByRole("button", { name: t("history.translateAgain") }),
+			screen.queryByRole("button", { name: t("history.translate") }),
 		).toBeNull();
 	});
 
@@ -746,20 +754,51 @@ describe("History translate-again row action", () => {
 		render(<HistoryPage />);
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
 		expect(
-			screen.queryByRole("button", { name: t("history.translateAgain") }),
+			screen.queryByRole("button", { name: t("history.translate") }),
 		).toBeNull();
 	});
 
-	it("disables with the in-progress label while the retry IPC is in flight", async () => {
+	it("ships Translate naming in all 8 locales with no translateAgain keys left", () => {
+		const expected: Record<string, string> = {
+			en: "Translate",
+			zh: "翻译",
+			hi: "अनुवाद करें",
+			es: "Traducir",
+			ar: "ترجمة",
+			fr: "Traduire",
+			ru: "Перевести",
+			de: "Übersetzen",
+		};
+		const bundles: Record<string, unknown> = {
+			en: enLocales,
+			zh: zhLocales,
+			hi: hiLocales,
+			es: esLocales,
+			ar: arLocales,
+			fr: frLocales,
+			ru: ruLocales,
+			de: deLocales,
+		};
+		for (const [name, bundle] of Object.entries(bundles)) {
+			const history = (
+				bundle as { history: Record<string, string | undefined> }
+			).history;
+			expect(history.translate, name).toBe(expected[name]);
+			expect(history.translateFailed?.length, name).toBeGreaterThan(0);
+			expect(history.translateAgain, name).toBeUndefined();
+			expect(history.translateAgainFailed, name).toBeUndefined();
+			expect(history.translating?.length, name).toBeGreaterThan(0);
+		}
+	});
+
+	it("spins disabled with Translating text while queued, and stays pending after the queue ack until the row lands", async () => {
 		let resolveRetry: (value: unknown) => void = () => {};
 		const pending = new Promise((res) => {
 			resolveRetry = res;
 		});
+		let current = sampleRecord({ translation_status: "failed" });
 		mockCall.mockImplementation((type: string) => {
-			if (type === "get_history")
-				return Promise.resolve([
-					sampleRecord({ translation_status: "failed" }),
-				]);
+			if (type === "get_history") return Promise.resolve([current]);
 			if (type === "get_today_stats") return Promise.resolve(zeroStats);
 			if (type === "retry_translation") return pending;
 			return Promise.resolve({});
@@ -769,24 +808,54 @@ describe("History translate-again row action", () => {
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
 
 		fireEvent.click(
-			screen.getByRole("button", { name: t("history.translateAgain") }),
+			screen.getByRole("button", { name: t("history.translate") }),
 		);
 
+		// Accessible name stays "Translate"; the quiet row text and the
+		// disabled spinner button carry the in-progress state.
 		const busy = await screen.findByRole("button", {
-			name: t("history.translating"),
+			name: t("history.translate"),
 		});
 		expect((busy as HTMLButtonElement).disabled).toBe(true);
+		expect(screen.getByText(t("history.translating"))).toBeTruthy();
+		expect(busy.querySelector(".animate-spin")).toBeTruthy();
+		expect(busy.getAttribute("title")).toBeNull();
 		expect(retryCalls()).toHaveLength(1);
 
+		// A second click never double-starts.
+		fireEvent.click(busy);
+		expect(retryCalls()).toHaveLength(1);
+
+		// Queue ack alone does NOT clear pending: the backend thread is
+		// still running, so the button stays disabled/spinning.
 		resolveRetry({});
+		await waitFor(() => expect(retryCalls()).toHaveLength(1));
+		expect(
+			(
+				screen.getByRole("button", {
+					name: t("history.translate"),
+				}) as HTMLButtonElement
+			).disabled,
+		).toBe(true);
+		expect(screen.getByText(t("history.translating"))).toBeTruthy();
+
+		// Completion arrives via history_changed + the healed row.
+		current = sampleRecord({
+			text: "translated text",
+			translation_status: "translated",
+			has_original: true,
+		});
+		const handlerCall = mockPythonEvent.mock.calls.find(
+			(c) => c[0] === "history_changed",
+		);
+		if (!handlerCall) throw new Error("history_changed handler not registered");
+		act(() => {
+			(handlerCall[1] as (data: unknown) => void)({
+				reason: "translation_self_heal",
+			});
+		});
 		await waitFor(() =>
-			expect(
-				(
-					screen.getByRole("button", {
-						name: t("history.translateAgain"),
-					}) as HTMLButtonElement
-				).disabled,
-			).toBe(false),
+			expect(screen.queryByText(t("history.translating"))).toBeNull(),
 		);
 	});
 
@@ -806,14 +875,49 @@ describe("History translate-again row action", () => {
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
 
 		fireEvent.click(
-			screen.getByRole("button", { name: t("history.translateAgain") }),
+			screen.getByRole("button", { name: t("history.translate") }),
 		);
 
 		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith(
-				t("history.translateAgainFailed"),
-			),
+			expect(toast.error).toHaveBeenCalledWith(t("history.translateFailed")),
 		);
+		// Button restored: enabled, no pending text.
+		const restored = screen.getByRole("button", {
+			name: t("history.translate"),
+		}) as HTMLButtonElement;
+		expect(restored.disabled).toBe(false);
+		expect(screen.queryByText(t("history.translating"))).toBeNull();
+	});
+
+	it("keeps the pending state across unmount/remount (module-level set)", async () => {
+		stubRecord(sampleRecord({ translation_status: "failed" }));
+		const { default: HistoryPage } = await import("@/pages/History");
+		const first = render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+		fireEvent.click(
+			screen.getByRole("button", { name: t("history.translate") }),
+		);
+		await waitFor(() =>
+			expect(
+				(
+					screen.getByRole("button", {
+						name: t("history.translate"),
+					}) as HTMLButtonElement
+				).disabled,
+			).toBe(true),
+		);
+
+		first.unmount();
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+		// No second click happened, yet the remounted row is still
+		// pending: module state survives navigation in this session.
+		const remounted = screen.getByRole("button", {
+			name: t("history.translate"),
+		}) as HTMLButtonElement;
+		expect(remounted.disabled).toBe(true);
+		expect(screen.getByText(t("history.translating"))).toBeTruthy();
+		expect(retryCalls()).toHaveLength(1);
 	});
 
 	it("refreshes the row from the history_changed event, not optimistically", async () => {
@@ -828,15 +932,21 @@ describe("History translate-again row action", () => {
 		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
 
 		fireEvent.click(
-			screen.getByRole("button", { name: t("history.translateAgain") }),
+			screen.getByRole("button", { name: t("history.translate") }),
 		);
 		await waitFor(() => expect(retryCalls()).toHaveLength(1));
-		// No optimistic fake: the row still shows the untranslated text and
-		// still offers the action until the backend event lands.
+		// No optimistic fake: the row still shows the untranslated text
+		// and the action stays pending (disabled, Translating text)
+		// until the backend event lands.
 		expect(screen.getByText("hello world")).toBeTruthy();
 		expect(
-			screen.getByRole("button", { name: t("history.translateAgain") }),
-		).toBeTruthy();
+			(
+				screen.getByRole("button", {
+					name: t("history.translate"),
+				}) as HTMLButtonElement
+			).disabled,
+		).toBe(true);
+		expect(screen.getByText(t("history.translating"))).toBeTruthy();
 
 		current = sampleRecord({
 			text: "translated text",
@@ -853,7 +963,7 @@ describe("History translate-again row action", () => {
 			{ timeout: 4000 },
 		);
 		expect(
-			screen.queryByRole("button", { name: t("history.translateAgain") }),
+			screen.queryByRole("button", { name: t("history.translate") }),
 		).toBeNull();
 	});
 });

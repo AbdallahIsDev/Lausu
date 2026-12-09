@@ -24,8 +24,15 @@ import {
 	formatRecordTime,
 	groupRecordsByDate,
 } from "@/components/dashboard/historyGroups";
+import { Spinner } from "@/components/feedback/Spinner";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { getLocale, t } from "@/i18n/i18n";
 import {
 	countWords,
@@ -142,12 +149,15 @@ interface ActivityListProps {
 	onToggleFavorite?: (id: number) => void;
 	/** History mode only: queue a translation retry for a failed/legacy row. */
 	onRetryTranslation?: (id: number) => void;
-	/** Row whose retry IPC is in flight; its action is disabled meanwhile. */
-	retryingTranslationId?: number | null;
+	/** Rows with a queued translation retry; their action spins meanwhile. */
+	retryingTranslationIds?: ReadonlySet<number>;
 	groupByDate?: boolean;
 	onFetchFullText?: (id: number) => Promise<string | null>;
 	/** Optional richer fetch that keeps the pre-translation original text. */
-	onFetchFullRecord?: (id: number) => Promise<{
+	onFetchFullRecord?: (
+		id: number,
+		options?: { forceRefresh?: boolean },
+	) => Promise<{
 		text: string;
 		original_text?: string;
 	} | null>;
@@ -206,6 +216,14 @@ const ActivityListRow = memo(function ActivityListRow({
 	const sourceTitle = item.source_title?.trim() || item.file_name?.trim() || "";
 	const thumbnail = item.thumbnail_url?.trim() || "";
 	const clampClass = lineClamp >= 3 ? "line-clamp-3" : "line-clamp-2";
+	// One label per action, shared by the accessible name and the
+	// custom tooltip (no native `title=`, which would double up).
+	const translateLabel = t("history.translate");
+	const copyLabel = t("history.copyText");
+	const favoriteLabel = item.favorite
+		? t("activityList.removeFromFavorites")
+		: t("activityList.addToFavorites");
+	const deleteLabel = t("history.deleteEntry");
 	const flushPadding =
 		flushPosition === "first"
 			? "pb-2.5"
@@ -308,112 +326,131 @@ const ActivityListRow = memo(function ActivityListRow({
 						</Fragment>
 					))}
 				</div>
-				<div className="flex shrink-0 items-center gap-1">
-					{/* Only failed/legacy rows offer a retry; a translated or
-					    not-applicable row has nothing to redo. */}
-					{onRetryTranslation &&
-						(item.translation_status === "failed" ||
-							item.translation_status === "") && (
-							<Button
-								variant="ghost"
-								size="icon-xs"
-								disabled={retryingTranslation}
-								onClick={(e) => {
-									e.stopPropagation();
-									onRetryTranslation(item.id);
-								}}
-								className="shrink-0 text-muted-foreground hover:text-foreground"
-								title={
-									retryingTranslation
-										? t("history.translating")
-										: t("history.translateAgain")
-								}
-								aria-label={
-									retryingTranslation
-										? t("history.translating")
-										: t("history.translateAgain")
-								}
-							>
-								<HugeiconsIcon
-									icon={Globe02Icon}
-									strokeWidth={2.5}
-									className="h-4 w-4"
-								/>
-							</Button>
+				<TooltipProvider delayDuration={200} skipDelayDuration={500}>
+					<div className="flex shrink-0 items-center gap-1">
+						{/* Only failed/legacy rows offer a retry; a translated or
+					    not-applicable row has nothing to redo. While queued,
+					    the button spins (disabled) and the quiet text beside
+					    it carries the in-progress state. */}
+						{onRetryTranslation &&
+							(item.translation_status === "failed" ||
+								item.translation_status === "") && (
+								<>
+									{retryingTranslation && (
+										<span className="text-xs text-muted-foreground">
+											{t("history.translating")}
+										</span>
+									)}
+									<Tooltip>
+										<TooltipTrigger asChild>
+											<Button
+												variant="ghost"
+												size="icon-xs"
+												disabled={retryingTranslation}
+												onClick={(e) => {
+													e.stopPropagation();
+													onRetryTranslation(item.id);
+												}}
+												className="shrink-0 text-muted-foreground hover:text-foreground"
+												aria-label={translateLabel}
+											>
+												{retryingTranslation ? (
+													<Spinner
+														size={16}
+														decorative
+														className="border-current"
+													/>
+												) : (
+													<HugeiconsIcon
+														icon={Globe02Icon}
+														strokeWidth={2.5}
+														className="h-4 w-4"
+													/>
+												)}
+											</Button>
+										</TooltipTrigger>
+										<TooltipContent side="top">{translateLabel}</TooltipContent>
+									</Tooltip>
+								</>
+							)}
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onClick={(e) => {
+										e.stopPropagation();
+										onCopy(item);
+									}}
+									className="shrink-0 text-muted-foreground hover:text-foreground"
+									aria-label={copyLabel}
+								>
+									{copied ? (
+										<HugeiconsIcon
+											icon={Tick02Icon}
+											strokeWidth={2.5}
+											className="h-4 w-4"
+										/>
+									) : (
+										<HugeiconsIcon
+											icon={Copy01Icon}
+											strokeWidth={2.5}
+											className="h-4 w-4"
+										/>
+									)}
+								</Button>
+							</TooltipTrigger>
+							<TooltipContent side="top">{copyLabel}</TooltipContent>
+						</Tooltip>
+						{onToggleFavorite && (
+							<Tooltip>
+								<TooltipTrigger asChild>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onClick={(e) => {
+											e.stopPropagation();
+											onToggleFavorite(item.id);
+										}}
+										className="shrink-0 text-muted-foreground hover:text-warning"
+										aria-label={favoriteLabel}
+									>
+										<HugeiconsIcon
+											icon={StarIcon}
+											strokeWidth={2.5}
+											fill={item.favorite ? "currentColor" : "none"}
+											className={`h-4 w-4 ${item.favorite ? "text-warning" : ""}`}
+										/>
+									</Button>
+								</TooltipTrigger>
+								<TooltipContent side="top">{favoriteLabel}</TooltipContent>
+							</Tooltip>
 						)}
-					<Button
-						variant="ghost"
-						size="icon-xs"
-						onClick={(e) => {
-							e.stopPropagation();
-							onCopy(item);
-						}}
-						className="shrink-0 text-muted-foreground hover:text-foreground"
-						title={t("history.copyText")}
-						aria-label={t("history.copyText")}
-					>
-						{copied ? (
-							<HugeiconsIcon
-								icon={Tick02Icon}
-								strokeWidth={2.5}
-								className="h-4 w-4"
-							/>
-						) : (
-							<HugeiconsIcon
-								icon={Copy01Icon}
-								strokeWidth={2.5}
-								className="h-4 w-4"
-							/>
+						{onDelete && (
+							<Tooltip>
+								<TooltipTrigger asChild>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onClick={(e) => {
+											e.stopPropagation();
+											onDelete(item.id);
+										}}
+										className="shrink-0 text-muted-foreground hover:text-destructive"
+										aria-label={deleteLabel}
+									>
+										<HugeiconsIcon
+											icon={Delete01Icon}
+											strokeWidth={2.5}
+											className="h-4 w-4"
+										/>
+									</Button>
+								</TooltipTrigger>
+								<TooltipContent side="top">{deleteLabel}</TooltipContent>
+							</Tooltip>
 						)}
-					</Button>
-					{onToggleFavorite && (
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							onClick={(e) => {
-								e.stopPropagation();
-								onToggleFavorite(item.id);
-							}}
-							className="shrink-0 text-muted-foreground hover:text-warning"
-							title={
-								item.favorite
-									? t("activityList.removeFromFavorites")
-									: t("activityList.addToFavorites")
-							}
-							aria-label={
-								item.favorite
-									? t("activityList.removeFromFavorites")
-									: t("activityList.addToFavorites")
-							}
-						>
-							<HugeiconsIcon
-								icon={StarIcon}
-								strokeWidth={2.5}
-								fill={item.favorite ? "currentColor" : "none"}
-								className={`h-4 w-4 ${item.favorite ? "text-warning" : ""}`}
-							/>
-						</Button>
-					)}
-					{onDelete && (
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							onClick={(e) => {
-								e.stopPropagation();
-								onDelete(item.id);
-							}}
-							className="shrink-0 text-muted-foreground hover:text-destructive"
-							title={t("common.delete")}
-							aria-label={t("history.deleteEntry")}
-						>
-							<HugeiconsIcon
-								icon={Delete01Icon}
-								strokeWidth={2.5}
-								className="h-4 w-4"
-							/>
-						</Button>
-					)}
-				</div>
+					</div>
+				</TooltipProvider>
 			</div>
 		</div>
 	);
@@ -428,7 +465,7 @@ function ActivityListInner({
 	onDelete,
 	onToggleFavorite,
 	onRetryTranslation,
-	retryingTranslationId = null,
+	retryingTranslationIds,
 	groupByDate = false,
 	onFetchFullText,
 	onFetchFullRecord,
@@ -456,6 +493,8 @@ function ActivityListInner({
 	const pendingViewRef = useRef<TranscriptView | null>(null);
 	const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const viewerTokenRef = useRef(0);
+	const healSyncKeyRef = useRef<string | null>(null);
+	const openFetchSettledRef = useRef(false);
 	const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	// Track the content's own layout height and clamp it. Runs before paint
@@ -589,6 +628,7 @@ function ActivityListInner({
 
 	const closeViewer = useCallback(() => {
 		viewerTokenRef.current += 1;
+		healSyncKeyRef.current = null;
 		// Every open starts on Final, and every close returns to it.
 		resetView();
 		setViewing(null);
@@ -597,6 +637,8 @@ function ActivityListInner({
 	const openViewer = useCallback(
 		(item: HistoryRecord) => {
 			const token = ++viewerTokenRef.current;
+			healSyncKeyRef.current = null;
+			openFetchSettledRef.current = false;
 			resetView();
 			setViewing({ item, text: item.text });
 			// The richer fetch is used when available so a translated row can
@@ -612,6 +654,7 @@ function ActivityListInner({
 			void fetcher(item.id)
 				.then((full) => {
 					if (token !== viewerTokenRef.current) return;
+					openFetchSettledRef.current = true;
 					if (typeof full === "string" ? full === "" : full == null) {
 						toast.error(t("activityList.loadTextFailed"));
 						return;
@@ -627,12 +670,60 @@ function ActivityListInner({
 				})
 				.catch(() => {
 					if (token === viewerTokenRef.current) {
+						openFetchSettledRef.current = true;
 						toast.error(t("activityList.loadTextFailed"));
 					}
 				});
 		},
 		[onFetchFullRecord, onFetchFullText, resetView],
 	);
+
+	// A self-heal landing while (or just before) this modal is open
+	// flips the list row to `has_original` but leaves this snapshot
+	// without an original. Re-read the row once, bypassing the cached
+	// full text, so the Original/Compare toggle appears live.
+	useEffect(() => {
+		if (!viewing || viewing.originalText) return;
+		const fresh = items.find((i) => i.id === viewing.item.id);
+		if (!fresh?.has_original) return;
+		// Fire only on a heal flip since open, or when the open fetch
+		// already settled without an original the row claims to have
+		// (stale-cache open). A row healed BEFORE open whose open fetch
+		// is still in flight must not double-fetch.
+		const healedSinceOpen = viewing.item.has_original !== true;
+		const settledWithoutOriginal = openFetchSettledRef.current;
+		if (!healedSinceOpen && !settledWithoutOriginal) return;
+		const key = String(fresh.id);
+		if (healSyncKeyRef.current === key) return;
+		healSyncKeyRef.current = key;
+		const fetcher = onFetchFullRecord ?? onFetchFullText;
+		if (!fetcher) return;
+		const token = viewerTokenRef.current;
+		const result = onFetchFullRecord
+			? onFetchFullRecord(fresh.id, { forceRefresh: true })
+			: fetcher(fresh.id);
+		void Promise.resolve(result)
+			.then((full) => {
+				if (token !== viewerTokenRef.current || full == null) return;
+				const text = typeof full === "string" ? full : (full.text ?? "");
+				const originalText =
+					typeof full === "string" ? undefined : full.original_text;
+				setViewing((current) =>
+					current && token === viewerTokenRef.current
+						? {
+								...current,
+								item: fresh,
+								text: text || current.text,
+								originalText,
+							}
+						: current,
+				);
+			})
+			.catch(() => {
+				// The open-time fetch already reported failures; a heal
+				// re-read that misses keeps the single-view modal.
+			});
+	}, [viewing, items, onFetchFullRecord, onFetchFullText]);
 
 	// Copy follows the visible selection: Final copies the processed
 	// text, Original the raw one, Compare both with explicit labels.
@@ -853,7 +944,7 @@ function ActivityListInner({
 			onDelete={onDelete}
 			onToggleFavorite={onToggleFavorite}
 			onRetryTranslation={onRetryTranslation}
-			retryingTranslation={retryingTranslationId === item.id}
+			retryingTranslation={retryingTranslationIds?.has(item.id) ?? false}
 		/>
 	);
 

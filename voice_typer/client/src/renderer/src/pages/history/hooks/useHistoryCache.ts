@@ -216,6 +216,43 @@ export function clearHistoryTexts(): void {
 	writeIpcCache(HISTORY_TEXTS_KEY, {});
 }
 
+/**
+ * Drop cached full texts the fresh list rows prove stale. A self-healed
+ * row gains `has_original` (and its final text changes) while its id
+ * stays live, so prune-by-id alone keeps the pre-heal entry forever and
+ * the modal never offers Original/Compare. Backend flags win: an entry
+ * missing an original the row now has, carrying one the row no longer
+ * has, or whose final text differs from an untruncated preview is stale.
+ */
+export function forgetStaleHistoryTexts(rows: readonly HistoryRecord[]): void {
+	const store = readTextStore();
+	const stale: string[] = [];
+	for (const row of rows) {
+		if (typeof row.id !== "number") continue;
+		const entry = store[String(row.id)];
+		if (!entry) continue;
+		const missingOriginal = row.has_original === true && !entry.original_text;
+		const phantomOriginal =
+			row.has_original === false && Boolean(entry.original_text);
+		// Only an explicitly untruncated preview is the complete final
+		// text; an absent flag (legacy payloads) proves nothing.
+		const changedFinal =
+			row.text_truncated === false && entry.text !== row.text;
+		if (
+			missingOriginal ||
+			phantomOriginal ||
+			changedFinal ||
+			entry.text === ""
+		) {
+			stale.push(String(row.id));
+		}
+	}
+	if (stale.length === 0) return;
+	const next = { ...store };
+	for (const key of stale) delete next[key];
+	writeIpcCache(HISTORY_TEXTS_KEY, next);
+}
+
 function needsFullRecord(row: HistoryRecord): boolean {
 	if (typeof row.id !== "number") return false;
 	if (peekHistoryText(row.id)) return false;
@@ -233,6 +270,7 @@ export function prefetchHistoryTexts(
 	call: PrefetchCall,
 	rows: readonly HistoryRecord[],
 ): Promise<void> {
+	forgetStaleHistoryTexts(rows);
 	const targets = rows.filter(needsFullRecord).map((row) => row.id);
 	if (targets.length === 0) return Promise.resolve();
 	const room = Math.max(
@@ -595,6 +633,11 @@ export function useHistoryCache(): UseHistoryCacheReturn {
 			// returns: a deleted record must not stay reachable through a
 			// stale modal entry.
 			pruneHistoryTexts(safeRows.map((row) => row.id));
+			// A heal rewrites a live row in place: forget its pre-heal
+			// cached text and re-warm both versions so the next modal
+			// open offers Original/Compare (see forgetStaleHistoryTexts).
+			forgetStaleHistoryTexts(safeRows);
+			void prefetchHistoryTexts(callRef.current, safeRows);
 			// The requested ``refreshLimit`` is only a REQUEST: the
 			// backend clamps every single history fetch to its IPC row
 			// cap, so a deep-browsed list (offset beyond the cap) gets

@@ -363,4 +363,118 @@ describe("ActivityList transcript view modes", () => {
 		window.dispatchEvent(new Event("resize"));
 		await waitFor(() => expect(box.style.height).toBe(`${max}px`));
 	});
+
+	it("shows the toggle when a heal lands while the modal is open", async () => {
+		let healed = false;
+		const fetchFullRecord = vi.fn().mockImplementation(async () => {
+			if (!healed) return { id: 1, text: FINAL };
+			return { id: 1, text: FINAL, original_text: ORIGINAL };
+		});
+		const { rerender } = render(
+			<ActivityList
+				items={[rec(1, { has_original: false, translation_status: "failed" })]}
+				lineClamp={3}
+				onFetchFullRecord={fetchFullRecord}
+			/>,
+		);
+		fireEvent.click(screen.getByTestId("activity-row-preview"));
+		const dialog = await screen.findByRole("dialog");
+		await waitFor(() => {
+			expect(
+				within(dialog).getByTestId("transcript-modal-final").textContent,
+			).toBe(FINAL);
+		});
+		expect(within(dialog).queryAllByRole("radio")).toHaveLength(0);
+
+		healed = true;
+		rerender(
+			<ActivityList
+				items={[
+					rec(1, {
+						has_original: true,
+						translation_status: "translated",
+						text: FINAL,
+					}),
+				]}
+				lineClamp={3}
+				onFetchFullRecord={fetchFullRecord}
+			/>,
+		);
+		await waitFor(() =>
+			expect(within(dialog).queryAllByRole("radio")).toHaveLength(3),
+		);
+		// The re-read bypasses the cached pre-heal entry.
+		expect(fetchFullRecord).toHaveBeenCalledWith(1, {
+			forceRefresh: true,
+		});
+	});
+
+	it("force re-reads when the open fetch settled without an original the row claims", async () => {
+		let calls = 0;
+		const fetchFullRecord = vi.fn().mockImplementation(async () => {
+			calls += 1;
+			if (calls === 1) return { id: 1, text: FINAL };
+			return { id: 1, text: FINAL, original_text: ORIGINAL };
+		});
+		const { dialog } = await openRow({ has_original: true }, fetchFullRecord);
+		await waitFor(() =>
+			expect(within(dialog).queryAllByRole("radio")).toHaveLength(3),
+		);
+	});
+});
+
+describe("ActivityList row action tooltips and pending translate", () => {
+	beforeEach(() => {
+		preferReducedMotion();
+	});
+
+	afterEach(() => {
+		cleanup();
+	});
+
+	function renderRow(
+		extra: { retryingTranslationIds?: ReadonlySet<number> } = {},
+	) {
+		return render(
+			<ActivityList
+				items={[rec(1, { translation_status: "failed" })]}
+				lineClamp={3}
+				onDelete={vi.fn()}
+				onToggleFavorite={vi.fn()}
+				onRetryTranslation={vi.fn()}
+				retryingTranslationIds={extra.retryingTranslationIds}
+			/>,
+		);
+	}
+
+	it("carries no native title on the four actions and shows the custom tooltip on keyboard focus", async () => {
+		renderRow();
+		const cases: Array<[string, string]> = [
+			[t("history.translate"), t("history.translate")],
+			[t("history.copyText"), t("history.copyText")],
+			[t("activityList.addToFavorites"), t("activityList.addToFavorites")],
+			[t("history.deleteEntry"), t("history.deleteEntry")],
+		];
+		for (const [name] of cases) {
+			expect(
+				screen.getByRole("button", { name }).getAttribute("title"),
+			).toBeNull();
+		}
+
+		const copy = screen.getByRole("button", { name: t("history.copyText") });
+		copy.focus();
+		const tooltip = await screen.findByRole("tooltip");
+		expect(tooltip.textContent).toBe(t("history.copyText"));
+	});
+
+	it("spins disabled with quiet Translating text while pending", async () => {
+		renderRow({ retryingTranslationIds: new Set([1]) });
+		const button = screen.getByRole("button", {
+			name: t("history.translate"),
+		}) as HTMLButtonElement;
+		expect(button.disabled).toBe(true);
+		expect(button.querySelector(".animate-spin")).toBeTruthy();
+		expect(button.getAttribute("title")).toBeNull();
+		expect(screen.getByText(t("history.translating"))).toBeTruthy();
+	});
 });

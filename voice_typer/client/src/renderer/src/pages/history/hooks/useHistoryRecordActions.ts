@@ -8,15 +8,47 @@
 // / `load` from useHistoryCache), so the hook stays a pure handler
 // factory, the page keeps owning the data.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { usePython } from "@/hooks/usePython";
+import { usePythonEvent } from "@/hooks/usePython";
 import { showUndoableToast } from "@/hooks/useSnackbar";
 import { t } from "@/i18n/i18n";
 import type { HistoryRecord, TranscriptionTextData } from "@/types/ipc";
 
 import { forgetHistoryText } from "./useHistoryCache";
-import { useHistoryTextFetcher } from "./useHistoryTextFetcher";
+import {
+	type FetchFullRecordOptions,
+	useHistoryTextFetcher,
+} from "./useHistoryTextFetcher";
+
+// Rows with a queued translation retry, module-level so the pending
+// state survives page unmount/remount within this renderer session
+// (navigate away and back). The backend's own pending dict is not
+// exposed over IPC, so a renderer reload loses this set — the backend
+// single-flight still prevents a double start either way.
+const pendingTranslationIds = new Set<number>();
+const pendingTranslationListeners = new Set<() => void>();
+
+function setPendingTranslation(id: number, pending: boolean): void {
+	const changed = pending
+		? !pendingTranslationIds.has(id)
+		: pendingTranslationIds.delete(id);
+	if (!changed) return;
+	if (pending) pendingTranslationIds.add(id);
+	for (const listener of pendingTranslationListeners) listener();
+}
+
+function clearAllPendingTranslations(): void {
+	if (pendingTranslationIds.size === 0) return;
+	pendingTranslationIds.clear();
+	for (const listener of pendingTranslationListeners) listener();
+}
+
+/** Test hook: module state must not leak between cases. */
+export function __resetPendingTranslationIdsForTests(): void {
+	clearAllPendingTranslations();
+}
 
 export interface UseHistoryRecordActionsOptions {
 	/** The Python bridge call (from usePython). */
@@ -36,12 +68,15 @@ export interface UseHistoryRecordActionsReturn {
 	handleToggleFavorite: (id: number) => Promise<void>;
 	/** Queue one bounded translation retry for a row (never re-pastes). */
 	handleRetryTranslation: (id: number) => Promise<void>;
-	/** Row whose retry IPC is in flight (drives its disabled state). */
-	retryingTranslationId: number | null;
+	/** Rows with a queued retry (drives their spinner/disabled state). */
+	retryingTranslationIds: ReadonlySet<number>;
 	/** Lazy full-text fetch for an expandable row (null on failure). */
 	handleFetchFullText: (id: number) => Promise<string | null>;
 	/** Same IPC call, keeping the optional pre-translation original text. */
-	handleFetchFullRecord: (id: number) => Promise<TranscriptionTextData | null>;
+	handleFetchFullRecord: (
+		id: number,
+		options?: FetchFullRecordOptions,
+	) => Promise<TranscriptionTextData | null>;
 }
 
 export function useHistoryRecordActions({
@@ -75,6 +110,7 @@ export function useHistoryRecordActions({
 				// modal entry can never outlive the record. Undo restores
 				// under a NEW id, which refetches on open.
 				forgetHistoryText(id);
+				setPendingTranslation(id, false);
 				setRecords((prev) => prev.filter((r) => r.id !== id));
 				if (deleted) {
 					showUndoableToast(
@@ -120,26 +156,66 @@ export function useHistoryRecordActions({
 		[call, setRecords],
 	);
 
-	const [retryingTranslationId, setRetryingTranslationId] = useState<
-		number | null
-	>(null);
+	const [retryingTranslationIds, setRetryingTranslationIds] = useState<
+		ReadonlySet<number>
+	>(() => new Set(pendingTranslationIds));
+
+	useEffect(() => {
+		const sync = (): void =>
+			setRetryingTranslationIds(new Set(pendingTranslationIds));
+		pendingTranslationListeners.add(sync);
+		return () => {
+			pendingTranslationListeners.delete(sync);
+		};
+	}, []);
+
+	// The heal event carries only `{reason}` (no row id), so its landing
+	// is reconciled on the NEXT records change: by then the debounced
+	// event refresh has committed, and a still-failed row has finished
+	// (failed heal publishes no event of its own, so this is also the
+	// path that restores its button instead of spinning forever).
+	const healLandedRef = useRef(false);
+	usePythonEvent("history_changed", (data) => {
+		if (data?.reason === "translation_self_heal") {
+			healLandedRef.current = true;
+		}
+	});
+	useEffect(() => {
+		if (pendingTranslationIds.size === 0) return;
+		if (healLandedRef.current) {
+			healLandedRef.current = false;
+			clearAllPendingTranslations();
+			return;
+		}
+		for (const id of pendingTranslationIds) {
+			const row = records.find((r) => r.id === id);
+			if (
+				row &&
+				(row.translation_status === "translated" ||
+					row.translation_status === "not-applicable")
+			) {
+				setPendingTranslation(id, false);
+			}
+		}
+	}, [records]);
 
 	// The backend runs the retry on its own thread and publishes
-	// history_changed when the row lands, so this only awaits the queue
-	// IPC — the row itself refreshes through that event, never optimistically.
+	// history_changed when the row lands, so awaiting the queue IPC
+	// must NOT clear the pending state — the row refreshes through
+	// that event (records effect above), never optimistically. Only a
+	// queue-IPC failure clears it here, with the failure toast.
 	const handleRetryTranslation = useCallback(
 		async (id: number) => {
-			if (retryingTranslationId === id) return;
-			setRetryingTranslationId(id);
+			if (pendingTranslationIds.has(id)) return;
+			setPendingTranslation(id, true);
 			try {
 				await call("retry_translation", { id });
 			} catch {
-				toast.error(t("history.translateAgainFailed"));
-			} finally {
-				setRetryingTranslationId(null);
+				setPendingTranslation(id, false);
+				toast.error(t("history.translateFailed"));
 			}
 		},
-		[call, retryingTranslationId],
+		[call],
 	);
 
 	// Shared with the Home page so both entry points load the same payload.
@@ -150,7 +226,7 @@ export function useHistoryRecordActions({
 		handleDelete,
 		handleToggleFavorite,
 		handleRetryTranslation,
-		retryingTranslationId,
+		retryingTranslationIds,
 		handleFetchFullText,
 		handleFetchFullRecord,
 	};

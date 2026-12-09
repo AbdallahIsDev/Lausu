@@ -205,7 +205,7 @@ export default function HistoryPage() {
 		handleDelete,
 		handleToggleFavorite,
 		handleRetryTranslation,
-		retryingTranslationId,
+		retryingTranslationIds,
 		handleFetchFullText,
 		handleFetchFullRecord,
 	} = useHistoryRecordActions({ call, records, load, setRecords });
@@ -425,7 +425,7 @@ export default function HistoryPage() {
 											onDelete={handleDelete}
 											onToggleFavorite={handleToggleFavorite}
 											onRetryTranslation={handleRetryTranslation}
-											retryingTranslationId={retryingTranslationId}
+											retryingTranslationIds={retryingTranslationIds}
 											groupByDate={groupByDate}
 											flush
 											onFetchFullText={handleFetchFullText}
