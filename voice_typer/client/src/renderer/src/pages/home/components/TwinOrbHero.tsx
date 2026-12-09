@@ -19,10 +19,8 @@ import { ClickableKeycaps } from "./ClickableKeycap";
  */
 export const DICTATION_ORB_PX = 80;
 
-// Measured gap-2 (8px) between an orb and its hint line.
-export const ORB_TEXT_GAP = 8;
-// Spec: gap between hero columns is 3x the orb-text gap (24px).
-export const HERO_COLUMN_GAP = 3 * ORB_TEXT_GAP;
+// Owner-tuned orb-to-hint gap (was gap-3 = 12px in the working copy).
+export const ORB_TEXT_GAP = 12;
 
 export interface DictationBundle {
 	isRecording: boolean;
@@ -65,8 +63,7 @@ export function TwinOrbHero({
 	return (
 		<div
 			data-testid="home-twin-orb-hero"
-			className="flex w-full items-start justify-center"
-			style={{ gap: HERO_COLUMN_GAP }}
+			className="flex w-full items-start justify-center gap-16 lg:gap-24"
 			data-show-assistant={showAssistant || undefined}
 		>
 			<div
