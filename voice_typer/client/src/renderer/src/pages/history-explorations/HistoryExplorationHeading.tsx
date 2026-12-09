@@ -2,8 +2,10 @@
 // title/subtitle strings, handlers and shared controls as the default
 // heading. (H3's heading is the shared default PageHeading in
 // History.tsx; only its toolbar row differs.)
+import ExportFormatMenu from "@/components/common/ExportFormatMenu";
 import PageHeading from "@/components/common/PageHeading";
 import { ReloadButton } from "@/components/common/ReloadButton";
+import { SortSelect } from "@/components/common/SortSelect";
 import {
 	Tooltip,
 	TooltipContent,
@@ -11,8 +13,10 @@ import {
 } from "@/components/ui/tooltip";
 import { t } from "@/i18n/i18n";
 import {
+	ClearAllButton,
 	ClearAllIconButton,
 	ExportIconMenu,
+	FavoritesButton,
 	FavoritesIconButton,
 	type HistoryExplorationActions,
 	SortIconSelect,
@@ -20,6 +24,8 @@ import {
 
 export interface HistoryExplorationHeadingProps {
 	layout: "h5";
+	/** Regular = labeled buttons (no tooltips); compact = today's icon row. */
+	regular: boolean;
 	title: string;
 	description: string;
 	agoLabel: string;
@@ -61,25 +67,52 @@ export function HistoryExplorationHeading({
 	agoLabel,
 	onRefresh,
 	refreshing,
+	regular,
 	actions,
 }: HistoryExplorationHeadingProps) {
-	// h5: every control icon-only on the heading's right row.
+	// One slot per control in both modes: IconReload keeps its index and
+	// type across a mode flip, so its rotation state is never remounted.
 	return (
 		<PageHeading title={title} description={description}>
-			<FavoritesIconButton
-				favoritesOnly={actions.favoritesOnly}
-				onToggleFavorites={actions.onToggleFavorites}
-			/>
-			<SortIconSelect
-				sortOrder={actions.sortOrder}
-				onSortChange={actions.onSortChange}
-			/>
-			<ExportIconMenu
-				onExport={actions.onExport}
-				exportDisabled={actions.exportDisabled}
-			/>
+			{regular ? (
+				<FavoritesButton
+					favoritesOnly={actions.favoritesOnly}
+					onToggleFavorites={actions.onToggleFavorites}
+				/>
+			) : (
+				<FavoritesIconButton
+					favoritesOnly={actions.favoritesOnly}
+					onToggleFavorites={actions.onToggleFavorites}
+				/>
+			)}
+			{regular ? (
+				<SortSelect
+					value={actions.sortOrder}
+					onValueChange={actions.onSortChange}
+				/>
+			) : (
+				<SortIconSelect
+					sortOrder={actions.sortOrder}
+					onSortChange={actions.onSortChange}
+				/>
+			)}
+			{regular ? (
+				<ExportFormatMenu
+					onExport={actions.onExport}
+					disabled={actions.exportDisabled}
+				/>
+			) : (
+				<ExportIconMenu
+					onExport={actions.onExport}
+					exportDisabled={actions.exportDisabled}
+				/>
+			)}
 			<span aria-hidden="true" className="h-5 w-px shrink-0 bg-border/8" />
-			<ClearAllIconButton onClearAll={actions.onClearAll} />
+			{regular ? (
+				<ClearAllButton onClearAll={actions.onClearAll} />
+			) : (
+				<ClearAllIconButton onClearAll={actions.onClearAll} />
+			)}
 			<IconReload
 				agoLabel={agoLabel}
 				onRefresh={onRefresh}

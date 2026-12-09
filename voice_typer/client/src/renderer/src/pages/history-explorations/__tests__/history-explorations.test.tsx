@@ -6,6 +6,7 @@
  * second instance).
  */
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -54,6 +55,42 @@ vi.mock("@hugeicons/react", () => hugeiconsReactMock({ spreadProps: true }));
 vi.mock("@hugeicons/core-free-icons", () => hugeiconsCoreMock());
 vi.mock("sonner", () => sonnerMock());
 vi.mock("next-themes", () => nextThemesMock());
+
+// Spy ResizeObserver (toggle-group-ref-stability pattern): records each
+// instance's callback + observed element so tests can fire synthetic
+// widths at the History shell observer only (ActivityList etc. also
+// observe during render).
+const observerInstances: Array<{
+	callback: ResizeObserverCallback;
+	el: Element | null;
+}> = [];
+class SpyResizeObserver {
+	private entry: { callback: ResizeObserverCallback; el: Element | null };
+	constructor(callback: ResizeObserverCallback) {
+		this.entry = { callback, el: null };
+		observerInstances.push(this.entry);
+	}
+	observe = (el: Element) => {
+		this.entry.el = el;
+	};
+	unobserve = vi.fn();
+	disconnect = vi.fn();
+}
+vi.stubGlobal("ResizeObserver", SpyResizeObserver);
+
+function fireContentWidth(width: number) {
+	// The shell carries PAGE_SHELL_CLASS (max-w-4xl).
+	const inst = observerInstances.find((o) =>
+		o.el?.classList.contains("max-w-4xl"),
+	);
+	if (!inst) throw new Error("no shell ResizeObserver instance recorded");
+	act(() => {
+		inst.callback(
+			[{ contentRect: { width } } as unknown as ResizeObserverEntry],
+			inst as unknown as ResizeObserver,
+		);
+	});
+}
 
 const stats: TodayStats = {
 	count: 2,
@@ -161,6 +198,7 @@ function assertOrder(...els: HTMLElement[]) {
 beforeEach(() => {
 	resetStableMocks();
 	localStorage.clear();
+	observerInstances.length = 0;
 	vi.resetModules();
 });
 
@@ -435,6 +473,113 @@ describe("History page layouts", () => {
 			).length;
 			expect(after).toBeGreaterThan(before);
 		});
+	});
+});
+
+describe("h5Mode (pure hysteresis)", () => {
+	it("table incl flap zone and degenerate widths", async () => {
+		const {
+			nextH5Mode,
+			H5_REGULAR_MIN_CONTENT_PX: BP,
+			H5_HYSTERESIS_PX: HY,
+		} = await import("@/pages/history-explorations/h5Mode");
+		expect(BP).toBe(640);
+		expect(HY).toBe(8);
+		expect(nextH5Mode("compact", BP - 1)).toBe("compact");
+		expect(nextH5Mode("compact", BP)).toBe("regular");
+		expect(nextH5Mode("compact", 1200)).toBe("regular");
+		expect(nextH5Mode("compact", 0)).toBe("compact");
+		expect(nextH5Mode("regular", BP - 1)).toBe("regular");
+		expect(nextH5Mode("regular", BP - HY)).toBe("regular");
+		expect(nextH5Mode("regular", BP - HY - 1)).toBe("compact");
+		expect(nextH5Mode("regular", 0)).toBe("compact");
+		expect(nextH5Mode("regular", Number.NaN)).toBe("compact");
+	});
+});
+
+describe("h5 responsive modes", () => {
+	it("compact icon row by default; regular labels at >=640 content width; hysteresis holds; pressed preserved", async () => {
+		installMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h5" });
+		renderPage(HistoryPage);
+		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
+
+		const user = userEvent.setup();
+		// Compact: icon-only favorites, shared tooltip on hover.
+		expect(favBtn().textContent?.trim()).toBe("");
+		await user.hover(favBtn());
+		expect(await screen.findByRole("tooltip")).toBeTruthy();
+		await user.click(favBtn());
+		await waitFor(() =>
+			expect(favBtn().getAttribute("aria-pressed")).toBe("true"),
+		);
+
+		// Regular: labels shown, sort shows the current value's label.
+		fireContentWidth(800);
+		await waitFor(() =>
+			expect(favBtn().textContent?.trim()).toBe(t("history.favorites")),
+		);
+		expect(sortTrigger().textContent).toContain(t("common.sortNewest"));
+		expect(exportBtn().textContent?.trim()).toBe(t("exportFormat.export"));
+		expect(clearBtn().textContent?.trim()).toBe(t("history.clearAll"));
+		expect(favBtn().getAttribute("aria-pressed")).toBe("true");
+		// No tooltips/titles on the labeled buttons.
+		for (const b of [favBtn(), exportBtn(), clearBtn()]) {
+			expect(b.getAttribute("title")).toBeNull();
+		}
+		expect(screen.queryByRole("tooltip")).toBeNull();
+		assertOrder(favBtn(), sortTrigger(), exportBtn(), clearBtn(), reloadBtn());
+
+		// Flap zone: 639 keeps regular; 631 (below BP-8) drops to compact.
+		fireContentWidth(639);
+		expect(favBtn().textContent?.trim()).toBe(t("history.favorites"));
+		fireContentWidth(631);
+		await waitFor(() => expect(favBtn().textContent?.trim()).toBe(""));
+		expect(favBtn().getAttribute("aria-pressed")).toBe("true");
+	});
+
+	it("mode flip keeps the reload node mounted (rotation state survives)", async () => {
+		installMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h5" });
+		renderPage(HistoryPage);
+		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
+
+		const reload = reloadBtn();
+		const iconSpan = screen.getByTestId("reload-button-icon");
+		const user = userEvent.setup();
+		await user.click(reload);
+
+		fireContentWidth(800);
+		await waitFor(() =>
+			expect(favBtn().textContent?.trim()).toBe(t("history.favorites")),
+		);
+		expect(reloadBtn()).toBe(reload);
+		expect(screen.getByTestId("reload-button-icon")).toBe(iconSpan);
+
+		fireContentWidth(600);
+		await waitFor(() => expect(favBtn().textContent?.trim()).toBe(""));
+		expect(reloadBtn()).toBe(reload);
+		expect(screen.getByTestId("reload-button-icon")).toBe(iconSpan);
+	});
+
+	it("regular mode: export disabled at zero records, clear-all enabled", async () => {
+		installEmptyMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h5" });
+		renderPage(HistoryPage);
+		await waitFor(() =>
+			expect(screen.getByText(t("history.noTranscriptions"))).toBeTruthy(),
+		);
+
+		fireContentWidth(800);
+		await waitFor(() =>
+			expect(favBtn().textContent?.trim()).toBe(t("history.favorites")),
+		);
+		expect(exportBtn().hasAttribute("disabled")).toBe(true);
+		expect(clearBtn().hasAttribute("disabled")).toBe(false);
+		expect(clearBtn().textContent?.trim()).toBe(t("history.clearAll"));
 	});
 });
 

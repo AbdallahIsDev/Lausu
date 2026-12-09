@@ -7,7 +7,7 @@ import {
 	StarIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import ExportFormatMenu from "@/components/common/ExportFormatMenu";
@@ -45,6 +45,7 @@ import {
 } from "./history/utils/historySort";
 import { HistoryExplorationHeading } from "./history-explorations/HistoryExplorationHeading";
 import { HistoryExplorationToolbar } from "./history-explorations/HistoryExplorationToolbar";
+import { type H5Mode, nextH5Mode } from "./history-explorations/h5Mode";
 import { buildHistoryTodaySubtitle } from "./history-explorations/subtitle";
 
 const HISTORY_DISPLAY_CAP = 200;
@@ -70,6 +71,22 @@ export default function HistoryPage() {
 		hydrateFromCache,
 	} = useHistoryCache();
 	const { historyLayout } = useHomeExplorations();
+	// H5 mode follows the shell's content width (sidebar toggles resize
+	// it, so the observer re-evaluates naturally). Worst-locale budget:
+	// no locale dep needed. Starts compact; the first observer callback
+	// corrects it before paint settles.
+	const contentRef = useRef<HTMLDivElement>(null);
+	const [h5Mode, setH5Mode] = useState<H5Mode>("compact");
+	useEffect(() => {
+		const el = contentRef.current;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver((entries) => {
+			const width = entries[0]?.contentRect.width ?? 0;
+			setH5Mode((prev) => nextH5Mode(prev, width));
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
 	// True all-time row count for the display-cap footer: the same
 	// `get_history_count` IPC the Analytics page's useDashboardData
 	// consumes. The footer interpolates it into the existing
@@ -231,10 +248,11 @@ export default function HistoryPage() {
 
 	return (
 		<>
-			<div className={PAGE_SHELL_CLASS}>
+			<div className={PAGE_SHELL_CLASS} ref={contentRef}>
 				{historyLayout === "h5" ? (
 					<HistoryExplorationHeading
 						layout={historyLayout}
+						regular={h5Mode === "regular"}
 						title={t("history.title")}
 						description={buildHistoryTodaySubtitle(stats)}
 						agoLabel={agoLabel}
