@@ -137,27 +137,6 @@ export function DebugPanel() {
 							},
 						]}
 					/>
-					<ChoiceRow
-						label="Simulated traffic lights"
-						current={prefs.trafficLights}
-						onSelect={(v) =>
-							setHomeExplorations({
-								trafficLights: v as typeof prefs.trafficLights,
-							})
-						}
-						choices={[
-							{
-								value: "native",
-								label: "Native style",
-								testId: "debug-traffic-lights-native",
-							},
-							{
-								value: "muted",
-								label: "Muted until hover",
-								testId: "debug-traffic-lights-muted",
-							},
-						]}
-					/>
 					<div className="px-3 pt-2 pb-1">
 						<span className="text-[11px] font-medium text-muted-foreground">
 							History explorations

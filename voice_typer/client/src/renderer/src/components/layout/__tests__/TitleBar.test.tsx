@@ -959,22 +959,16 @@ describe("TitleBar, real macOS order (help far right after theme)", () => {
 	);
 });
 
-describe("TitleBar, simulated traffic lights (macPreview only)", () => {
+describe("TitleBar, simulated dots (macPreview only)", () => {
 	afterEach(() => {
 		cleanup();
 		vi.restoreAllMocks();
 		vi.resetModules();
 	});
 
-	const DOT_COLORS = [
-		["red", "bg-[#ff5f57]", "group-hover:bg-[#ff5f57]", "×"],
-		["yellow", "bg-[#febc2e]", "group-hover:bg-[#febc2e]", "−"],
-		["green", "bg-[#28c840]", "group-hover:bg-[#28c840]", "+"],
-	] as const;
+	const DOT_KEYS = ["red", "yellow", "green"] as const;
 
-	async function renderPreview(
-		props: { simulatedTrafficLights?: "native" | "muted" } = {},
-	) {
+	async function renderPreview() {
 		const { TitleBar: WinTitleBar } = await loadTitleBarFor(WIN_UA);
 		const bridge = makeBridge();
 		(window as unknown as { window_?: WindowBridge }).window_ = bridge;
@@ -986,76 +980,41 @@ describe("TitleBar, simulated traffic lights (macPreview only)", () => {
 				themeMode="light"
 				onThemeChange={() => {}}
 				macPreview
-				{...props}
 			/>,
 		);
 		return screen.getByTestId("mac-preview-dots");
 	}
 
-	it("native style (default): colored dots at rest while focused, symbols reveal on group hover, decorative aria-hidden", async () => {
+	it("plain neutral circles: muted token only, no colors, symbols, or hover, decorative aria-hidden", async () => {
 		const dots = await renderPreview();
-		expect(dots.className).toContain("group");
+		expect(dots.classList.contains("group")).toBe(false);
 		expect(dots.getAttribute("aria-hidden")).toBe("true");
 		expect(dots.querySelector("button")).toBeNull();
-		for (const [key, bgClass, , symbol] of DOT_COLORS) {
+		expect(dots.querySelectorAll("[data-traffic-light]").length).toBe(3);
+		for (const key of DOT_KEYS) {
 			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
 			expect(dot).toBeTruthy();
-			expect(dot?.className).toContain(bgClass);
-			expect(dot?.className).not.toContain("bg-muted-foreground/40");
-			expect(dot?.className).toContain("transition-colors");
-			expect(dot?.className).toContain("duration-[120ms]");
-			const glyph = dot?.querySelector("span");
-			expect(glyph?.textContent).toBe(symbol);
-			expect(glyph?.className).toContain("opacity-0");
-			expect(glyph?.className).toContain("group-hover:opacity-100");
+			expect(dot?.className).toContain("bg-muted-foreground/40");
+			expect(dot?.className).not.toContain("bg-[#");
+			expect(dot?.className).not.toContain("group-hover:");
+			expect(dot?.textContent).toBe("");
+			expect(dot?.querySelector("span")).toBeNull();
 		}
 	});
 
-	it("native style unfocused: all three dots go muted grey and symbols stay hidden; refocus restores color", async () => {
+	it("unfocused window changes nothing: dots stay plain neutral", async () => {
 		const dots = await renderPreview();
 		act(() => {
 			window.dispatchEvent(new Event("blur"));
 		});
-		for (const [key, bgClass] of DOT_COLORS) {
+		for (const key of DOT_KEYS) {
 			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
 			expect(dot?.className).toContain("bg-muted-foreground/40");
-			expect(dot?.className).not.toContain(bgClass);
-			expect(dot?.querySelector("span")?.className).not.toContain(
-				"group-hover:opacity-100",
-			);
-		}
-		act(() => {
-			window.dispatchEvent(new Event("focus"));
-		});
-		for (const [key, bgClass] of DOT_COLORS) {
-			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
-			expect(dot?.className).toContain(bgClass);
-			expect(dot?.className).not.toContain("bg-muted-foreground/40");
+			expect(dot?.className).not.toContain("bg-[#");
 		}
 	});
 
-	it("muted style: grey at rest, each dot takes its own color + symbol on group hover (120ms); unfocused hover colors nothing", async () => {
-		const dots = await renderPreview({ simulatedTrafficLights: "muted" });
-		for (const [key, , hoverBgClass] of DOT_COLORS) {
-			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
-			expect(dot?.className).toContain("bg-muted-foreground/40");
-			expect(dot?.className).toContain(hoverBgClass);
-			expect(dot?.className).toContain("duration-[120ms]");
-			expect(dot?.querySelector("span")?.className).toContain(
-				"group-hover:opacity-100",
-			);
-		}
-		act(() => {
-			window.dispatchEvent(new Event("blur"));
-		});
-		for (const [key, , hoverBgClass] of DOT_COLORS) {
-			const dot = dots.querySelector(`[data-traffic-light="${key}"]`);
-			expect(dot?.className).not.toContain(hoverBgClass);
-			expect(dot?.className).toContain("bg-muted-foreground/40");
-		}
-	});
-
-	it("macPreview does not affect the IS_MAC real path: real mac keeps gutter + far-right help and shows no dots even with a simulated style", async () => {
+	it("macPreview does not affect the IS_MAC real path: real mac keeps gutter + far-right help and shows no dots", async () => {
 		const { TitleBar: MacTitleBar, IS_MAC } = await loadTitleBarFor(MAC_UA);
 		expect(IS_MAC).toBe(true);
 		const { container } = renderWithProviders(
@@ -1069,7 +1028,6 @@ describe("TitleBar, simulated traffic lights (macPreview only)", () => {
 				onOpenHelp={() => {}}
 				themeMode="light"
 				onThemeChange={() => {}}
-				simulatedTrafficLights="muted"
 			/>,
 		);
 		expect(screen.queryByTestId("mac-preview-dots")).toBeNull();

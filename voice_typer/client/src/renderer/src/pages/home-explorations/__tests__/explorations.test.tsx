@@ -73,11 +73,20 @@ afterEach(() => {
 });
 
 describe("exploration store", () => {
-	it("defaults: assistant hidden, native traffic lights, actual platform", () => {
+	it("defaults: assistant hidden, actual platform, no traffic-light field", () => {
 		expect(getHomeExplorations()).toEqual(EXPLORATION_DEFAULTS);
 		expect(ASSISTANT_UI_ENABLED).toBe(false);
 		expect(getHomeExplorations().showAssistant).toBe(false);
-		expect(getHomeExplorations().trafficLights).toBe("native");
+		expect(Object.keys(getHomeExplorations()).sort()).toEqual(
+			[
+				"assistantPreview",
+				"historyLayout",
+				"panelVisible",
+				"platform",
+				"showAssistant",
+				"subtitleUnit",
+			].sort(),
+		);
 		expect(getHomeExplorations().platform).toBe("actual");
 		expect(getHomeExplorations().assistantPreview).toBe("idle");
 		expect(getHomeExplorations()).not.toHaveProperty("hero");
@@ -89,7 +98,6 @@ describe("exploration store", () => {
 		const spy = vi.spyOn(Storage.prototype, "setItem");
 		setHomeExplorations({
 			showAssistant: true,
-			trafficLights: "muted",
 			platform: "macos",
 			assistantPreview: "speaking",
 		});
@@ -406,8 +414,8 @@ describe("DebugPanel", () => {
 		expect(getHomeExplorations().assistantPreview).toBe("listening");
 		fireEvent.click(screen.getByTestId("debug-platform-macos"));
 		expect(getHomeExplorations().platform).toBe("macos");
-		fireEvent.click(screen.getByTestId("debug-traffic-lights-muted"));
-		expect(getHomeExplorations().trafficLights).toBe("muted");
+		expect(screen.queryByTestId("debug-traffic-lights-muted")).toBeNull();
+		expect(screen.queryByTestId("debug-traffic-lights-native")).toBeNull();
 
 		fireEvent.click(screen.getByTestId("debug-reset-all"));
 		expect(getHomeExplorations()).toEqual({

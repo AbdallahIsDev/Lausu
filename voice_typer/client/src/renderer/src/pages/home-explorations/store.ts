@@ -3,7 +3,6 @@
 import { useSyncExternalStore } from "react";
 
 export type PlatformPreview = "actual" | "macos";
-export type TrafficLightsMode = "native" | "muted";
 export type AssistantPreviewState =
 	| "idle"
 	| "listening"
@@ -14,7 +13,6 @@ export type HistorySubtitleUnit = "chars" | "words";
 
 export interface HomeExplorations {
 	showAssistant: boolean;
-	trafficLights: TrafficLightsMode;
 	platform: PlatformPreview;
 	assistantPreview: AssistantPreviewState;
 	panelVisible: boolean;
@@ -24,7 +22,6 @@ export interface HomeExplorations {
 
 export const EXPLORATION_DEFAULTS: HomeExplorations = {
 	showAssistant: false,
-	trafficLights: "native",
 	platform: "actual",
 	assistantPreview: "idle",
 	panelVisible: false,

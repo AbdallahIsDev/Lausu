@@ -118,7 +118,7 @@ export default function ConfirmDialog({
 					{/* Cancel button has NO onClick, handleOpenChange
                                             calls onCancel when the dialog closes. Letting Radix
                                             trigger onOpenChange(false) is the single close signal. */}
-					{/* Tertiary treatment (ghost + muted-until-hover), NOT the
+					{/* Tertiary treatment (ghost, muted at rest), NOT the
 					    default outline variant: no border, no fill, muted
 					    text at rest, brightening to the primary text colour
 					    (with a subtle background) on hover, consistent with
