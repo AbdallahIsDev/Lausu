@@ -90,7 +90,7 @@ export function PushToTalkButton({
 				}}
 				onBlur={end}
 				className={cn(
-					"press-scale relative z-10 flex h-21 w-21 touch-none select-none items-center justify-center rounded-full",
+					"press-scale relative z-10 flex h-20 w-20 touch-none select-none items-center justify-center rounded-full",
 					"transition-colors duration-200 ease-out outline-hidden",
 					"focus-visible:ring-1 focus-visible:ring-ring",
 					disabled
@@ -106,8 +106,8 @@ export function PushToTalkButton({
 					className={cn(
 						"h-8 w-8",
 						listening
-							? "text-(--destructive-foreground)"
-							: "text-(--primary-foreground)",
+							? "text-destructive-foreground"
+							: "text-primary-foreground",
 					)}
 				/>
 			</button>

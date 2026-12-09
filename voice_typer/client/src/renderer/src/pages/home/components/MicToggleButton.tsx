@@ -65,7 +65,7 @@ export function MicToggleButton({
 			aria-live={showError ? "polite" : undefined}
 			data-testid="mic-toggle-button"
 			className={cn(
-				"press-scale relative z-10 flex h-21 w-21 items-center justify-center rounded-full",
+				"press-scale relative z-10 flex h-20 w-20 items-center justify-center rounded-full",
 				"transition-all duration-200 ease-out",
 				"focus:outline-none focus-visible:ring-1 focus-visible:ring-ring",
 				"hover:scale-105",
@@ -101,10 +101,10 @@ export function MicToggleButton({
 				className={cn(
 					"h-8 w-8 transition-opacity",
 					isRecording
-						? "text-(--destructive-foreground)"
+						? "text-destructive-foreground"
 						: showError
 							? "text-destructive"
-							: "text-(--primary-foreground)",
+							: "text-primary-foreground",
 				)}
 			/>
 		</button>

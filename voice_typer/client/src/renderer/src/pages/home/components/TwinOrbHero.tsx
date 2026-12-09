@@ -19,9 +19,6 @@ import { ClickableKeycaps } from "./ClickableKeycap";
  */
 export const DICTATION_ORB_PX = 80;
 
-// Owner-tuned orb-to-hint gap (was gap-3 = 12px in the working copy).
-export const ORB_TEXT_GAP = 12;
-
 export interface DictationBundle {
 	isRecording: boolean;
 	disabled: boolean;
@@ -68,8 +65,7 @@ export function TwinOrbHero({
 		>
 			<div
 				data-testid="home-dictation-column"
-				className="flex min-w-0 flex-col items-center text-center"
-				style={{ gap: ORB_TEXT_GAP }}
+				className="flex min-w-0 flex-col items-center text-center gap-3"
 			>
 				<MicToggleButton
 					isRecording={dictation.isRecording}
@@ -120,8 +116,7 @@ export function TwinOrbHero({
 			{showAssistant && (
 				<div
 					data-testid="home-assistant-column"
-					className="flex min-w-0 flex-col items-center text-center"
-					style={{ gap: ORB_TEXT_GAP }}
+					className="flex min-w-0 flex-col items-center text-center gap-3"
 				>
 					<AssistantOrb
 						state={explorations.assistantPreview}

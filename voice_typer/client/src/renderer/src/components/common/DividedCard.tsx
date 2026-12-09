@@ -61,7 +61,7 @@ const VARIANT_CLASSES: Record<DividedCardVariant, string> = {
 	// squircle-gate class stays; both radius regimes — 10px circular,
 	// 26px squircle — shrink by the same 2px).
 	inset:
-		"m-0.5 mt-0 overflow-hidden rounded-lg border border-dashed border-border/5 bg-white dark:bg-border/7",
+		"m-0.5 mt-0 overflow-hidden rounded-lg border border-border/5 bg-white dark:bg-border/7",
 	plain: "",
 };
 
