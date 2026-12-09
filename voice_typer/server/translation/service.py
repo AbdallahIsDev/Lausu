@@ -216,6 +216,272 @@ def _normal_digits(text: str) -> str:
     return "".join(str(unicodedata.digit(char)) for char in text if char.isdigit())
 
 
+# Number words recognised by the digit guard, so a faithful digit<->word
+# rendering is not rejected while a changed/dropped/invented number still is.
+# Categories drive phrase parsing: unit (1-9), teen (10-19), tens, hundred, scale.
+_EN_NUMBER_WORDS: dict[str, tuple[int, str]] = {
+    "zero": (0, "unit"), "one": (1, "unit"), "two": (2, "unit"), "three": (3, "unit"),
+    "four": (4, "unit"), "five": (5, "unit"), "six": (6, "unit"), "seven": (7, "unit"),
+    "eight": (8, "unit"), "nine": (9, "unit"), "ten": (10, "teen"), "eleven": (11, "teen"),
+    "twelve": (12, "teen"), "thirteen": (13, "teen"), "fourteen": (14, "teen"),
+    "fifteen": (15, "teen"), "sixteen": (16, "teen"), "seventeen": (17, "teen"),
+    "eighteen": (18, "teen"), "nineteen": (19, "teen"), "twenty": (20, "tens"),
+    "thirty": (30, "tens"), "forty": (40, "tens"), "fifty": (50, "tens"), "sixty": (60, "tens"),
+    "seventy": (70, "tens"), "eighty": (80, "tens"), "ninety": (90, "tens"),
+    "hundred": (100, "hundred"), "thousand": (1000, "scale"), "million": (1000000, "scale"),
+    "first": (1, "unit"), "second": (2, "unit"), "third": (3, "unit"), "fourth": (4, "unit"),
+    "fifth": (5, "unit"), "sixth": (6, "unit"), "seventh": (7, "unit"), "eighth": (8, "unit"),
+    "ninth": (9, "unit"), "tenth": (10, "teen"), "eleventh": (11, "teen"), "twelfth": (12, "teen"),
+    "thirteenth": (13, "teen"), "fourteenth": (14, "teen"), "fifteenth": (15, "teen"),
+    "sixteenth": (16, "teen"), "seventeenth": (17, "teen"), "eighteenth": (18, "teen"),
+    "nineteenth": (19, "teen"), "twentieth": (20, "tens"), "thirtieth": (30, "tens"),
+    "fortieth": (40, "tens"), "fiftieth": (50, "tens"), "sixtieth": (60, "tens"),
+    "seventieth": (70, "tens"), "eightieth": (80, "tens"), "ninetieth": (90, "tens"),
+    "hundredth": (100, "hundred"), "thousandth": (1000, "scale"), "twice": (2, "unit"),
+}
+_AR_NUMBER_WORDS: dict[str, tuple[int, str]] = {
+    "صفر": (0, "unit"), "واحد": (1, "unit"), "واحدة": (1, "unit"), "احد": (1, "unit"),
+    "أحد": (1, "unit"), "إحدى": (1, "unit"), "احدى": (1, "unit"), "أول": (1, "unit"),
+    "أولى": (1, "unit"), "اثنان": (2, "unit"), "اثنين": (2, "unit"), "اتنين": (2, "unit"),
+    "اثنتان": (2, "unit"), "اثنتين": (2, "unit"), "اثنا": (2, "unit"), "ثاني": (2, "unit"),
+    "ثانية": (2, "unit"), "ثلاثة": (3, "unit"), "تلاتة": (3, "unit"), "ثلاث": (3, "unit"),
+    "ثالث": (3, "unit"), "ثالثة": (3, "unit"), "أربعة": (4, "unit"), "اربعة": (4, "unit"),
+    "أربع": (4, "unit"), "رابع": (4, "unit"), "رابعة": (4, "unit"), "خمسة": (5, "unit"),
+    "خمس": (5, "unit"), "خامس": (5, "unit"), "خامسة": (5, "unit"), "ستة": (6, "unit"),
+    "ست": (6, "unit"), "سادس": (6, "unit"), "سادسة": (6, "unit"), "سبعة": (7, "unit"),
+    "سبع": (7, "unit"), "سابع": (7, "unit"), "سابعة": (7, "unit"), "ثمانية": (8, "unit"),
+    "ثمان": (8, "unit"), "تمانية": (8, "unit"), "تمنية": (8, "unit"), "ثامن": (8, "unit"),
+    "ثامنة": (8, "unit"), "تسعة": (9, "unit"), "تسع": (9, "unit"), "تاسع": (9, "unit"),
+    "تاسعة": (9, "unit"), "عشرة": (10, "teen"), "عشر": (10, "teen"), "عاشر": (10, "teen"),
+    "عاشرة": (10, "teen"), "حداشر": (11, "teen"), "اتناشر": (12, "teen"),
+    "تلاتاشر": (13, "teen"), "أربعتاشر": (14, "teen"), "خمستاشر": (15, "teen"),
+    "ستاشر": (16, "teen"), "سبعتاشر": (17, "teen"), "تمنتاشر": (18, "teen"),
+    "تسعتاشر": (19, "teen"), "عشرون": (20, "tens"), "عشرين": (20, "tens"),
+    "ثلاثون": (30, "tens"), "ثلاثين": (30, "tens"), "تلاتين": (30, "tens"),
+    "أربعون": (40, "tens"), "أربعين": (40, "tens"), "خمسون": (50, "tens"),
+    "خمسين": (50, "tens"), "ستون": (60, "tens"), "ستين": (60, "tens"), "سبعون": (70, "tens"),
+    "سبعين": (70, "tens"), "ثمانون": (80, "tens"), "ثمانين": (80, "tens"), "تسعون": (90, "tens"),
+    "تسعين": (90, "tens"), "مائة": (100, "hundred"), "مئة": (100, "hundred"), "مية": (100, "hundred"),
+    "مائتان": (200, "hundred"), "مائتين": (200, "hundred"), "ميتين": (200, "hundred"),
+    "ثلاثمائة": (300, "hundred"), "أربعمائة": (400, "hundred"), "خمسمائة": (500, "hundred"),
+    "ستمائة": (600, "hundred"), "سبعمائة": (700, "hundred"), "ثمانمائة": (800, "hundred"),
+    "تسعمائة": (900, "hundred"), "ألف": (1000, "scale"), "الف": (1000, "scale"),
+    "آلاف": (1000, "scale"),
+}
+_MENTION_TOKEN_RE = re.compile(
+    r"\d+(?:[.,:/-]\d+)*(?:%|st|nd|rd|th)?|[^\W\d_]+(?:-[^\W\d_]+)*", re.IGNORECASE
+)
+def _ar_word_lookup(token: str) -> tuple[int, str] | None:
+    candidates = [token]
+    if token.startswith("ال") and len(token) > 2:
+        candidates.append(token[2:])
+    if token.startswith("و") and len(token) > 1:
+        rest = token[1:]
+        candidates.append(rest)
+        if rest.startswith("ال") and len(rest) > 2:
+            candidates.append(rest[2:])
+    for candidate in candidates:
+        found = _AR_NUMBER_WORDS.get(candidate)
+        if found is not None:
+            return found
+    return None
+
+
+def _ar_w_prefixed_lookup(token: str) -> tuple[int, str] | None:
+    if token in _AR_NUMBER_WORDS or not token.startswith("و") or len(token) < 2:
+        return None
+    core = token[1:]
+    if core.startswith("ال") and len(core) > 2:
+        core = core[2:]
+    return _AR_NUMBER_WORDS.get(core)
+
+
+def _is_dual_number_token(token: str) -> bool:
+    """Arabic dual ending (تين/تان) is a value-2 mention unless a word entry wins."""
+    if _ar_word_lookup(token) is not None or len(token) < 5:
+        return False
+    if not token.endswith(("تين", "تان")):
+        return False
+    core = token
+    for prefix in ("ال", "و", "ب"):
+        if core.startswith(prefix) and len(core) > len(prefix):
+            core = core[len(prefix) :]
+            break
+    return len(core) >= 5
+
+
+def _parse_en_number(items: list[tuple[str, str]], index: int) -> tuple[int, int] | None:
+    if items[index][0] != "word" or items[index][1].lower() not in _EN_NUMBER_WORDS:
+        return None
+    total = 0
+    current = 0
+    last_cat = ""
+    position = index
+    while position < len(items) and items[position][0] == "word":
+        word = items[position][1].lower()
+        if word == "and" and last_cat == "hundred" and position + 1 < len(items):
+            following = items[position + 1]
+            if following[0] == "word" and following[1].lower() in _EN_NUMBER_WORDS:
+                position += 1
+                continue
+            break
+        entry = _EN_NUMBER_WORDS.get(word)
+        if entry is None:
+            break
+        value, category = entry
+        if last_cat == "unit" and category not in ("hundred", "scale"):
+            break
+        if last_cat == "teen" and category not in ("hundred", "scale"):
+            break
+        if last_cat == "tens" and category not in ("unit", "scale"):
+            break
+        if last_cat == "scale" and category not in ("unit", "teen", "tens"):
+            break
+        if category in ("unit", "teen", "tens"):
+            current += value
+        elif category == "hundred":
+            current = (current or 1) * 100
+        else:
+            total += (current or 1) * value
+            current = 0
+        last_cat = category
+        position += 1
+    if position == index:
+        return None
+    return total + current, position - index
+
+
+def _parse_ar_number(items: list[tuple[str, str]], index: int) -> tuple[int, int] | None:
+    if items[index][0] != "word":
+        return None
+    first = _ar_word_lookup(items[index][1])
+    if first is None:
+        return None
+    value, category = first
+    following = items[index + 1] if index + 1 < len(items) and items[index + 1][0] == "word" else None
+    if category == "unit" and following is not None:
+        if following[1] in ("عشر", "عشرة") and 1 <= value <= 9:
+            return 10 + value, 2
+        if following[1] in ("مائة", "مئة") and 1 <= value <= 9:
+            return value * 100, 2
+    if category == "teen":
+        return value, 1
+    total = value
+    last_category = category
+    consumed = 1
+    position = index + 1
+    while position < len(items) and items[position][0] == "word":
+        entry = _ar_w_prefixed_lookup(items[position][1])
+        if entry is None:
+            break
+        next_value, next_category = entry
+        allowed = (last_category, next_category) in (
+            ("hundred", "tens"),
+            ("hundred", "unit"),
+            ("unit", "tens"),
+        )
+        if next_category == "teen" or not allowed:
+            break
+        total += next_value
+        last_category = next_category
+        consumed += 1
+        position += 1
+    return total, consumed
+
+
+def _digit_mention(token: str) -> tuple:
+    text = token[:-1] if token.endswith("%") else token
+    lowered = text.lower()
+    for suffix in ("st", "nd", "rd", "th"):
+        if lowered.endswith(suffix) and len(text) > 2 and text[-3].isdigit():
+            text = text[:-2]
+            break
+    normalized = "".join(str(unicodedata.digit(char)) if char.isdigit() else char for char in text)
+    parts = re.split(r"([.,:/-])", normalized)
+    groups = parts[::2]
+    separators = parts[1::2]
+    if not separators:
+        return ("raw", normalized) if len(normalized) >= 7 else ("num", int(normalized))
+    if all(sep == "," for sep in separators) and len(groups[0]) <= 3 and all(len(g) == 3 for g in groups[1:]):
+        return ("num", int("".join(groups)))
+    if len(separators) == 1 and separators[0] in ".,":
+        return ("dec", (int(groups[0]), int(groups[1])))
+    return ("parts", (tuple(separators), tuple(int(group) for group in groups)))
+
+
+def _numeric_mentions(text: str) -> list[tuple[tuple, bool]]:
+    """Numeric mentions as ``(key, is_digit)`` pairs, in text order."""
+    items: list[tuple[str, str]] = []
+    for match in _MENTION_TOKEN_RE.finditer(text):
+        token = match.group(0)
+        if token[0].isdigit():
+            items.append(("digit", token))
+        else:
+            items.extend(("word", part) for part in token.split("-"))
+    mentions: list[tuple[tuple, bool]] = []
+    index = 0
+    while index < len(items):
+        kind, token = items[index]
+        if kind == "digit":
+            mentions.append((_digit_mention(token), True))
+            index += 1
+            continue
+        english = _parse_en_number(items, index)
+        if english is not None:
+            mentions.append((("num", english[0]), False))
+            index += english[1]
+            continue
+        arabic = _parse_ar_number(items, index)
+        if arabic is not None:
+            mentions.append((("num", arabic[0]), False))
+            index += arabic[1]
+            continue
+        if _is_dual_number_token(token):
+            mentions.append((("dual", 2), False))
+        index += 1
+    return mentions
+
+
+def _digits_match(source: str, answer: str) -> bool:
+    """True when every digit mention is covered on the other side.
+
+    A digit counts as covered by the same digit key or by a number word
+    (Arabic duals count as the word 2); decimal/version/time/phone-shaped
+    digit keys must recur as digits exactly. Word-only numbers are not
+    policed: natural translation adds and drops pronoun uses of "one".
+    """
+    source_mentions = _numeric_mentions(source)
+    answer_mentions = _numeric_mentions(answer)
+
+    def pool(mentions: list[tuple[tuple, bool]]) -> Counter:
+        counts: Counter = Counter()
+        for key, _is_digit in mentions:
+            if key[0] == "dual":
+                counts[("num", 2)] += 1
+            else:
+                counts[key] += 1
+        return counts
+
+    def digit_counts(mentions: list[tuple[tuple, bool]]) -> Counter:
+        return Counter(key for key, is_digit in mentions if is_digit)
+
+    source_digits = digit_counts(source_mentions)
+    answer_digits = digit_counts(answer_mentions)
+    exact_source = Counter({k: c for k, c in source_digits.items() if k[0] != "num"})
+    exact_answer = Counter({k: c for k, c in answer_digits.items() if k[0] != "num"})
+    if exact_source != exact_answer:
+        return False
+    source_pool = pool(source_mentions)
+    answer_pool = pool(answer_mentions)
+    covered_by_answer = all(
+        answer_pool[key] >= count for key, count in source_digits.items() if key[0] == "num"
+    )
+    covered_by_source = all(
+        source_pool[key] >= count for key, count in answer_digits.items() if key[0] == "num"
+    )
+    return covered_by_answer and covered_by_source
+
+
 def _marker_counts(text: str) -> Counter[str]:
     """Count protected markers, so each source marker must appear exactly once."""
     return Counter(_CHUNK_CONTEXT_MARKER_RE.findall(text))
@@ -1113,14 +1379,13 @@ class TranslationService:
         stop path owns the user-visible notice), and any error propagates so
         the engine can abandon speculation. Retries and the plausibility gate
         are the same code path. A chunk answer must return every protected
-        marker exactly once and preserve the digit sequence; otherwise the
+        marker exactly once and preserve every numeric mention; otherwise the
         engine refuses to cache it and translates that region normally.
         """
         target = normalize_language_code(target_code)
         if not target or not text.strip():
             return text
         protected, spans = protect_spans(text)
-        expected_digits = _normal_digits(text)
 
         def _validate(raw_answer: str, group_markers: Counter[str]) -> None:
             # ``group_markers`` is this (sub)group's own marker set; the
@@ -1153,7 +1418,7 @@ class TranslationService:
                 self.last_chunk_prompt_tokens = metrics.prompt_tokens
                 self.last_chunk_generated_tokens = metrics.generated_tokens
                 self.last_chunk_retries = metrics.retries
-        if _normal_digits(answer) != expected_digits:
+        if not _digits_match(text, answer):
             raise TranslationError("digit guard failed")
         return answer
 
