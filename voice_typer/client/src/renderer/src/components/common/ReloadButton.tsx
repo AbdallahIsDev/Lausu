@@ -148,7 +148,7 @@ export function ReloadButton({
 			>
 				<HugeiconsIcon
 					icon={RefreshIcon}
-					strokeWidth={1.625}
+					strokeWidth={2}
 					aria-hidden="true"
 					className="h-4 w-4 shrink-0"
 				/>

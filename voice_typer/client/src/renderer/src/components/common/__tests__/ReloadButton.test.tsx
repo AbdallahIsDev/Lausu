@@ -10,11 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@hugeicons/react", () => ({
 	HugeiconsIcon: ({
 		icon,
+		strokeWidth,
 		...rest
 	}: {
 		icon?: { name?: string };
+		strokeWidth?: number;
 	} & React.HTMLAttributes<HTMLSpanElement>) => (
-		<span data-testid="hugeicon" data-name={icon?.name} {...rest} />
+		<span
+			data-testid="hugeicon"
+			data-name={icon?.name}
+			data-stroke-width={strokeWidth}
+			{...rest}
+		/>
 	),
 }));
 
@@ -198,6 +205,15 @@ describe("ReloadButton rotation", () => {
 		expect(button()).toHaveProperty("disabled", false);
 
 		window.matchMedia = original;
+	});
+
+	it("reload glyph renders at strokeWidth 2 (same weight as header siblings) and h-4 w-4", () => {
+		render(<ReloadButton onRefresh={vi.fn()} ariaLabel="Refresh data" />);
+		const glyph = screen.getByTestId("hugeicon");
+		expect(glyph.getAttribute("data-name")).toBe("RefreshIcon");
+		expect(glyph.getAttribute("data-stroke-width")).toBe("2");
+		expect(glyph.className).toContain("h-4");
+		expect(glyph.className).toContain("w-4");
 	});
 
 	it("externally disabled button never fires or spins", () => {

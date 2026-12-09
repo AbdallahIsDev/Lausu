@@ -19,12 +19,19 @@ vi.mock("@hugeicons/react", () => ({
 	HugeiconsIcon: ({
 		children,
 		icon,
+		strokeWidth,
 		...rest
 	}: {
 		children?: React.ReactNode;
 		icon?: { name?: string };
+		strokeWidth?: number;
 	} & React.HTMLAttributes<HTMLSpanElement>) => (
-		<span data-testid="hugeicon" data-name={icon?.name} {...rest}>
+		<span
+			data-testid="hugeicon"
+			data-name={icon?.name}
+			data-stroke-width={strokeWidth}
+			{...rest}
+		>
 			{children}
 		</span>
 	),
@@ -258,6 +265,12 @@ describe("EmptyState, BG-R13 (title as <h3> + icon prop wiring)", () => {
 				.querySelector("[data-testid='hugeicon']")
 				?.getAttribute("data-name"),
 		).toBe("RefreshIcon");
+		// Same reload weight as ReloadButton (strokeWidth 2).
+		expect(
+			button
+				.querySelector("[data-testid='hugeicon']")
+				?.getAttribute("data-stroke-width"),
+		).toBe("2");
 		// The title row keeps its own Alert02Icon — the glyphs stay distinct.
 		expect(
 			alert
