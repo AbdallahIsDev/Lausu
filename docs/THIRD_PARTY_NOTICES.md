@@ -31,7 +31,7 @@ this project's license does not replace or relicense any of them.
 
 ## transcribe.cpp (ASR runner)
 
-transcribe.cpp 0.4.2 is MIT-licensed and ships as a sibling executable beside the sidecar.
+transcribe.cpp 0.6.0 is MIT-licensed and ships as a sibling executable beside the sidecar.
 Source and licence: https://github.com/handy-computer/transcribe.cpp
 Pinned asset/hash: `scripts/transcribe-cpp-win64.json`.
 
@@ -238,7 +238,7 @@ sections outside these markers are preserved verbatim by regeneration.
 |---|---|---|---|---|
 | charset-normalizer | 3.5.1 | MIT | Copyright (c) 2025 TAHRI Ahmed R. | VERIFIED |
 | ggml (llama.cpp runtime) | b12521 runtime | MIT | Copyright (c) 2023-2026 ggml authors | VERIFIED |
-| ggml (vendored in transcribe.cpp) | 0.4.2 runtime | MIT | Copyright (c) 2023-2024 ggml authors | VERIFIED |
+| ggml (vendored in transcribe.cpp) | 0.6.0 runtime | MIT | Copyright (c) 2023-2024 ggml authors | VERIFIED |
 | GGUF ASR model weights | Q8_0 | MIT / CC-BY-4.0 / Apache-2.0 | Copyright retained by each model author. | VERIFIED |
 | gtcrn_simple.onnx | unknown | MIT | — | VERIFIED |
 | llama.cpp Vulkan runtime (translation) | b12521 | MIT | Copyright (c) 2023-2026 ggml authors and llama.cpp contributors | VERIFIED |
@@ -249,7 +249,7 @@ sections outside these markers are preserved verbatim by regeneration.
 | silero_vad.onnx | unknown | MIT (upstream only) | — | UNVERIFIED |
 | sounddevice | 0.5.6 | MIT | Copyright (c) 2015-2025 Matthias Geier | VERIFIED |
 | Tauri host crate graph | per Cargo.lock | mixed (MIT, Apache-2.0, Unicode-3.0, MPL-2.0, CC0-1.0, Zlib, BSL-1.0, ISC) | — | VERIFIED |
-| transcribe.cpp | 0.4.2 | MIT | Copyright (c) 2026 transcribe.cpp contributors | VERIFIED |
+| transcribe.cpp | 0.6.0 | MIT | Copyright (c) 2026 transcribe.cpp contributors | VERIFIED |
 
 - ggml (llama.cpp runtime): ggml.dll, ggml-base.dll, ggml-vulkan.dll and the CPU backend DLLs staged with llama-server.exe. Upstream https://github.com/ggml-org/ggml
 - ggml (vendored in transcribe.cpp): MIT text from the ggml project LICENSE; vendored runtime DLLs (ggml.dll, ggml-base.dll, ggml-vulkan.dll, ggml-cuda.dll) ship beside transcribe.dll. Upstream https://github.com/ggml-org/ggml

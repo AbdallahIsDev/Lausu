@@ -17,14 +17,25 @@ def _manifest() -> dict:
 
 def test_manifest_has_real_pinned_asset() -> None:
     data = _manifest()
-    assert data["version"] == "0.4.2"
-    assert data["asset_name"] == "transcribe-native-0.4.2-windows-x86_64-cpu-vulkan.tar.gz"
-    assert data["archive_size_bytes"] == 18052817
+    assert data["version"] == "0.6.0"
+    assert data["asset_name"] == "transcribe-native-0.6.0-windows-x86_64-cpu-vulkan.tar.gz"
+    assert data["archive_size_bytes"] == 18044508
     assert re.fullmatch(r"[0-9a-f]{64}", data["sha256"])
-    assert data["sha256"] == "6094102cf57b404b050707ceb258b12ce647b92e801b5d46077214e5b030c8aa"
+    assert data["sha256"] == "d30604227513b5b6545544940806379b5d4e2349efd47265d4db6611cdab453f"
     assert data["download_url"].endswith(data["asset_name"])
     assert data["license"] == "MIT"
     assert data["install_dir"] == "src-tauri/resources/transcribe-cpp"
+
+
+def test_manifest_matches_worker_contract_pin() -> None:
+    """Manifest, worker contract constants and the source offer must agree."""
+    from voice_typer.worker.asr_runner.contract import EXPECTED_HEADER_HASH, EXPECTED_VERSION
+
+    data = _manifest()
+    assert data["version"] == EXPECTED_VERSION == "0.6.0"
+    assert EXPECTED_HEADER_HASH == "bbf5386cbd965136"
+    assert data["release_tag"] == f"v{EXPECTED_VERSION}"
+    assert data["source_offer_url"].endswith(f"/tree/v{EXPECTED_VERSION}")
 
 
 def test_manifest_carries_source_offer_fields() -> None:
@@ -62,7 +73,7 @@ def test_install_helper_removes_dev_stub_and_stages_every_pinned_file(tmp_path: 
     manifest = _manifest()
     for name in manifest["install_names"]:
         (work / name).write_bytes(b"REAL_" + name.encode())
-    (work / "contract.json").write_text('{"version":"0.4.2"}', encoding="utf-8")
+    (work / "contract.json").write_text('{"version":"0.6.0"}', encoding="utf-8")
 
     installed = install_bundle(Path(manifest_path()), work, install)
 

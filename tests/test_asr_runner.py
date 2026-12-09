@@ -18,7 +18,7 @@ from tests.fixtures.fake_native_engine import FIXED_TEXT, FakeLibrary, loader_fo
 
 @pytest.fixture(autouse=True)
 def _contract_ok(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / "contract.json").write_text('{"version":"0.4.2","backends":["cpu","vulkan"]}')
+    (tmp_path / "contract.json").write_text('{"version":"0.6.0","backends":["cpu","vulkan"]}')
     monkeypatch.setattr("voice_typer.worker.asr_runner.runner.check_contract", lambda *_a, **_k: None)
 
 
@@ -58,11 +58,66 @@ def test_native_crash_does_not_hang_or_silently_pass() -> None:
         GgufRunner("model.gguf", loader=loader_for(fake)).transcribe(np.zeros(100, dtype=np.float32))
 
 
+def test_v060_abi_layout_parity() -> None:
+    """ctypes layouts mirror upstream v0.6.0 include/transcribe.h.
+
+    Run params append transcript_style last (offset 104, size 112);
+    load params append metadata_only inside the old tail padding
+    (offset 25, size stays 32). The native ABI-size check in the
+    loader compares these against transcribe_abi_struct_size.
+    """
+    import ctypes
+
+    from voice_typer.worker.asr_runner.runner import _LoadParams, _RunParams, _Segment
+
+    assert [name for name, _ in _RunParams._fields_] == [
+        "struct_size",
+        "task",
+        "timestamps",
+        "pnc",
+        "itn",
+        "diarize",
+        "language",
+        "target_language",
+        "keep_special_tags",
+        "family",
+        "spec_k_drafts",
+        "vocabulary",
+        "n_vocabulary",
+        "prompt",
+        "prefix",
+        "transcript_style",
+    ]
+    assert ctypes.sizeof(_RunParams) == 112
+    assert _RunParams.transcript_style.offset == 104
+    assert [name for name, _ in _LoadParams._fields_] == [
+        "struct_size",
+        "backend",
+        "device",
+        "no_mmap",
+        "metadata_only",
+    ]
+    assert ctypes.sizeof(_LoadParams) == 32
+    assert _LoadParams.metadata_only.offset == 25
+    assert ctypes.sizeof(_Segment) == 56
+
+
+def test_v060_defaults_reproduce_v042_behaviour() -> None:
+    """Zero-init values are the v0.6.0 DEFAULTs the init functions write:
+    transcript_style 0 (family default = pre-0.6 behaviour) and
+    metadata_only False (full load). The wrapper never overrides either.
+    """
+    from voice_typer.worker.asr_runner.runner import _LoadParams, _RunParams
+
+    assert _RunParams().transcript_style == 0
+    assert _LoadParams().metadata_only is False
+
+
 def test_contract_version_and_abi_hash_are_checked(tmp_path: Path) -> None:
     (tmp_path / "contract.json").write_text('{"version":"0.0.1"}')
     with pytest.raises(RuntimeError, match="wrong version"):
         check_contract(tmp_path)
-    (tmp_path / "contract.json").write_text('{"version":"0.4.2","header_hash":"deadbeef"}')
+    (tmp_path / "contract.json").write_text('{"version":"0.6.0","header_hash":"deadbeef"}')
     with pytest.raises(RuntimeError, match="incompatible API"):
         check_contract(tmp_path)
 

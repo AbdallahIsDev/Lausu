@@ -64,6 +64,8 @@ class _LoadParams(ctypes.Structure):
         ("backend", ctypes.c_int),
         ("device", ctypes.c_void_p),
         ("no_mmap", ctypes.c_bool),
+        # v0.6.0: header-only load mode; init defaults it false.
+        ("metadata_only", ctypes.c_bool),
     ]
 
 
@@ -84,6 +86,8 @@ class _RunParams(ctypes.Structure):
         ("n_vocabulary", ctypes.c_int32),
         ("prompt", ctypes.c_char_p),
         ("prefix", ctypes.c_char_p),
+        # v0.6.0 appended last; init defaults 0 = DEFAULT = v0.4.2 behaviour.
+        ("transcript_style", ctypes.c_int),
     ]
 
 

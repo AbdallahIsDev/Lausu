@@ -531,7 +531,7 @@ def _stub_content(platform: str, kind: str) -> bytes:
         return (
             f"{TRANSCRIBE_CPP_STUB_MARKER}\n"
             f"{TRANSCRIBE_CPP_RELEASE_MARKER}\n"
-            "Replace this directory with the pinned v0.4.2 native bundle before release.\n"
+            "Replace this directory with the pinned v0.6.0 native bundle before release.\n"
         ).encode("ascii")
     if platform == "windows":
         # Batch-file content written with .exe extension. Windows

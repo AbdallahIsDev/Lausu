@@ -1,7 +1,7 @@
 """Result contract for the transcribe.cpp C API.
 
 UPSTREAM DOCUMENTATION (not a guess):
-https://github.com/handy-computer/transcribe.cpp/blob/v0.4.2/include/transcribe.h
+https://github.com/handy-computer/transcribe.cpp/blob/v0.6.0/include/transcribe.h
 
 ``struct transcribe_segment`` carries ``t0_ms``, ``t1_ms``, ``text`` and
 ``speaker_id``. There are no calibrated confidence fields: the runner does not
@@ -51,8 +51,8 @@ class RunnerResult:
     partial: bool = False
 
 
-EXPECTED_VERSION = "0.4.2"
-EXPECTED_HEADER_HASH = "f99ad4169374b8f3"
+EXPECTED_VERSION = "0.6.0"
+EXPECTED_HEADER_HASH = "bbf5386cbd965136"
 
 
 def check_contract(directory: Path, expected_version: str = EXPECTED_VERSION) -> None:

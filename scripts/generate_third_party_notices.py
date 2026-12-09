@@ -1345,7 +1345,7 @@ COMPONENTS: tuple[Component, ...] = (
     ),
     Component(
         "transcribe.cpp",
-        "0.4.2",
+        "0.6.0",
         "MIT",
         "Copyright (c) 2026 transcribe.cpp contributors",
         "MIT",
@@ -1354,7 +1354,7 @@ COMPONENTS: tuple[Component, ...] = (
     ),
     Component(
         "ggml (vendored in transcribe.cpp)",
-        "0.4.2 runtime",
+        "0.6.0 runtime",
         "MIT",
         "Copyright (c) 2023-2024 ggml authors",
         "MIT",

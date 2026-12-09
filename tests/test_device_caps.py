@@ -124,7 +124,7 @@ class TestProbe:
 
         contract_dir = tmp_path / "runtime"
         contract_dir.mkdir()
-        (contract_dir / "contract.json").write_text('{"version":"0.4.2","backends":["cpu","vulkan"]}')
+        (contract_dir / "contract.json").write_text('{"version":"0.6.0","backends":["cpu","vulkan"]}')
         monkeypatch.setattr(runner_mod, "library_dir", lambda: contract_dir)
         assert device_caps._runner_backends() == {"cpu", "vulkan"}
 

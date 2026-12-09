@@ -250,7 +250,7 @@ spawned from the repo venv and terminated by the probe afterwards.
   exists; no owner decision found in code or docs.
 * If the pack stays worker-only, what is the supported upgrade path when the pinned
   DLL version changes? No version-gate was found between `contract.json` (version
-  0.4.2, header hash pin) and the pack manifest's `min_proto_version`.
+  0.6.0, header hash pin) and the pack manifest's `min_proto_version`.
 * Should `llama-server` be bundled, or stay a manual app-data install? No CI step
   ships it today.
 * Who publishes `offline-pack`, and who runs the download path end to end once the
