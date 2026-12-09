@@ -153,6 +153,21 @@ export const HEALTH_CHECK_EVENT_GRACE_MS = 60_000;
  * `get_status` call per tick (the response is a ~30-byte envelope).
  */
 export const HEALTH_CHECK_INTERVAL_MS = 15_000;
+/**
+ * Wake-gap detection: one health tick observing a wall-clock jump
+ * past this multiple of the tick period means the machine was
+ * suspended (or the renderer frozen) between ticks — timers freeze
+ * during sleep while Date.now jumps by the sleep duration.
+ */
+export const HEALTH_CHECK_WAKE_GAP_MIN_MS = HEALTH_CHECK_INTERVAL_MS * 2;
+/**
+ * Post-wake grace: failed probes keep retrying without flipping the
+ * status to "disconnected" while the backend respawns after resume.
+ * Bounded — after it expires the normal strike counting resumes.
+ */
+export const HEALTH_CHECK_WAKE_GRACE_MS = 60_000;
+/** Retry delay inside the wake grace (backend is booting, not dead). */
+export const HEALTH_CHECK_WAKE_RETRY_DELAY_MS = 2_000;
 
 /**
  * Background reconnect poll: max attempts while disconnected

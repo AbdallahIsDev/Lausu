@@ -18,6 +18,9 @@ import {
 	HEALTH_CHECK_INTERVAL_MS,
 	HEALTH_CHECK_MAX_RETRIES,
 	HEALTH_CHECK_RETRY_DELAY_MS,
+	HEALTH_CHECK_WAKE_GAP_MIN_MS,
+	HEALTH_CHECK_WAKE_GRACE_MS,
+	HEALTH_CHECK_WAKE_RETRY_DELAY_MS,
 	isTransientStartupError,
 	logIpcFailure,
 	MANUAL_RETRY_PROBE_MAX_ATTEMPTS,
@@ -106,12 +109,26 @@ export function useConnection({
 	useEffect(() => {
 		let retries = 0;
 		const maxRetries = CONNECTION_PROBE_MAX_RETRIES;
-		const probeStartTs = Date.now();
+		let probeStartTs = Date.now();
+		let lastAttemptEndedAt = 0;
 		let timer: ReturnType<typeof setTimeout>;
 		let cancelled = false;
 
 		const checkConnection = async () => {
 			if (cancelled) return;
+			const attemptStartTs = Date.now();
+			// Slept between attempts: the wall clock jumped while the
+			// retry timer was frozen. The pre-sleep grace window and
+			// spent budget are meaningless now — restart both so the
+			// wake does not read as instant backend death.
+			if (
+				lastAttemptEndedAt > 0 &&
+				attemptStartTs - lastAttemptEndedAt >
+					CONNECTION_PROBE_RETRY_DELAY_MS * 4
+			) {
+				retries = 0;
+				probeStartTs = attemptStartTs;
+			}
 			try {
 				const cfg = await callRef.current<LausuConfig>("get_config");
 				if (!cancelled) {
@@ -189,6 +206,18 @@ export function useConnection({
 					}
 				}
 			} catch (err) {
+				// Slept/froze DURING this attempt: a timeout-bounded call
+				// cannot legitimately take tens of seconds of wall time.
+				// Restart the grace clock and budget like the pause-gap
+				// case above instead of counting this as instant death.
+				if (
+					Date.now() - attemptStartTs >
+					CONNECTION_PROBE_RETRY_DELAY_MS * 15
+				) {
+					retries = 0;
+					probeStartTs = Date.now();
+				}
+				lastAttemptEndedAt = Date.now();
 				// Startup grace covers "not serving yet": a dispatch timeout
 				// or the pre-bind "sidecar not connected". Every other shape
 				// keeps the plain budget so real breakage surfaces in ~10s.
@@ -234,6 +263,8 @@ export function useConnection({
 		let cancelled = false;
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
 		let failureCount = 0;
+		let lastTickAt = Date.now();
+		let wakeGraceUntil = 0;
 
 		const probe = async (isRetry: boolean): Promise<void> => {
 			const lastEventMs = lastEventReceivedAtRef.current;
@@ -247,11 +278,19 @@ export function useConnection({
 			try {
 				await callRef.current("get_status");
 				failureCount = 0;
+				wakeGraceUntil = 0;
 			} catch {
 				if (cancelled) return;
 				if (isRetry) failureCount++;
 				else failureCount = 1;
-				if (failureCount > HEALTH_CHECK_MAX_RETRIES) {
+				if (Date.now() < wakeGraceUntil) {
+					// Post-wake grace: the backend respawns after resume,
+					// so keep retrying without flapping the error screen.
+					failureCount = 0;
+					retryTimer = setTimeout(() => {
+						probe(true);
+					}, HEALTH_CHECK_WAKE_RETRY_DELAY_MS);
+				} else if (failureCount > HEALTH_CHECK_MAX_RETRIES) {
 					setConnectionStatus("disconnected");
 				} else {
 					retryTimer = setTimeout(() => {
@@ -261,7 +300,20 @@ export function useConnection({
 			}
 		};
 
-		const interval = setInterval(() => probe(false), HEALTH_CHECK_INTERVAL_MS);
+		const interval = setInterval(() => {
+			const tickAt = Date.now();
+			// Suspend/freeze wake: timers froze but the wall clock
+			// jumped by the sleep. The backend stops for suspend and
+			// respawns on resume, so the first probes after wake fail
+			// while it boots — grant the grace window instead of
+			// flapping to the error screen.
+			if (tickAt - lastTickAt > HEALTH_CHECK_WAKE_GAP_MIN_MS) {
+				wakeGraceUntil = tickAt + HEALTH_CHECK_WAKE_GRACE_MS;
+				failureCount = 0;
+			}
+			lastTickAt = tickAt;
+			void probe(false);
+		}, HEALTH_CHECK_INTERVAL_MS);
 
 		return () => {
 			cancelled = true;
