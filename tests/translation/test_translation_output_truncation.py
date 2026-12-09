@@ -623,19 +623,29 @@ _LONG_PROSE = (
 
 
 def test_long_answer_with_incidental_phrase_is_accepted() -> None:
-    """A ~450-token answer is not an echo because one phrase occurs in it.
+    """A phrase in a later sentence is content; a phrase opening the first
+    sentence is a preamble echo even when real prose follows it.
 
-    The 2026-12-08 answer (448 generated tokens, rejected three times)
-    could only fail the phrase branch: empty and markers-only cannot
-    describe a 448-token prose answer, and same-length Dec-09 answers
-    (518/455 tokens) were accepted. The phrase past the lead, and even a
-    genuine opening phrase followed by real prose, are content now.
+    The mid-prose case mirrors the legitimate long answers: the phrase sits
+    past the lead, inside an ordinary later sentence. The opening case is
+    the preamble shape (phrase sentence, then full translation), which the
+    retry ladder re-asks at a smaller size instead of delivering.
     """
     mid = _LONG_PROSE[:400] + "Here are the elements of the design that matter most. " + _LONG_PROSE[400:]
     assert svc._implausibility_kind(mid) is None
     assert svc._plausible_translation(mid) is True
     opening = "Here are the elements of the design that matter most. " + _LONG_PROSE
-    assert svc._implausibility_kind(opening) is None
+    assert svc._implausibility_kind(opening) == "phrase"
+    assert svc._plausible_translation(opening) is False
+
+
+def test_phrase_after_question_sentence_is_accepted() -> None:
+    """First-sentence end is the MINIMUM terminator index, not the first
+    mark kind that exists anywhere: '?' ends sentence one before the phrase
+    sentence, even though '.' appears later than '?'."""
+    answer = "A short opening question here? Here are the elements of the design that matter. " + _LONG_PROSE
+    assert svc._implausibility_kind(answer) is None
+    assert svc._plausible_translation(answer) is True
 
 
 def test_long_answer_through_translate_chunk_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:

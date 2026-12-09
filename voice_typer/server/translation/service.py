@@ -86,13 +86,16 @@ _SUSPICIOUS_OUTPUT_PHRASES = (
 _MARKERS_ONLY_RE = re.compile(r"^(?:\s|\d|[.,:;]|⟦VT\d+⟧)+$")
 
 
-# A suspicious phrase is an echo signature only in the lead: the observed
-# degenerate answer opens with the phrase and then lists markers. The same
-# words later in a long answer are ordinary translated content.
+# A suspicious phrase is an echo signature when it opens the answer's FIRST
+# sentence (the observed degenerate answers start with the phrase, then list
+# markers instead of translating). Real prose after that preamble sentence
+# does not rescue it: the retry ladder re-asks at a smaller size. The same
+# words in a later sentence, or deep inside a long first sentence past the
+# lead bound, are ordinary translated content. The 240-char bound is kept
+# only as a phrase-START bound inside the first sentence: every observed
+# echo opened at index 0, while legitimate quoted phrases sit mid-prose.
 _ECHO_LEAD_CHARS = 240
-# Alphabetic characters (markers excluded) after the lead phrase's sentence
-# that still count as "no real translation followed the echo".
-_ECHO_RESIDUAL_ALPHA = 160
+_SENTENCE_END_MARKS = ".!?\n"
 
 
 def _implausibility_kind(result: str) -> str | None:
@@ -108,20 +111,14 @@ def _implausibility_kind(result: str) -> str | None:
     if _MARKERS_ONLY_RE.match(stripped):
         return "markers"
     lowered = stripped.lower()
-    lead = lowered[:_ECHO_LEAD_CHARS]
+    # First sentence ends at the EARLIEST terminator of any kind.
+    ends = [lowered.find(mark) for mark in _SENTENCE_END_MARKS]
+    first_sentence_end = min((end for end in ends if end >= 0), default=len(lowered))
     for phrase in _SUSPICIOUS_OUTPUT_PHRASES:
-        index = lead.find(phrase)
+        index = lowered.find(phrase)
         if index < 0:
             continue
-        tail = _CHUNK_CONTEXT_MARKER_RE.sub("", stripped[index + len(phrase) :])
-        # Prose after the echo sentence: a repeated phrase is still an echo
-        # loop; a long real translation after one incidental opening phrase
-        # (or a phrase occurring only past the lead) is legitimate content.
-        sentence_end = next((tail.find(mark) for mark in ".!?\n" if tail.find(mark) >= 0), -1)
-        residual = tail[sentence_end + 1 :] if sentence_end >= 0 else ""
-        residual_alpha = sum(char.isalpha() for char in residual)
-        repeated = phrase in lowered[index + len(phrase) :]
-        if repeated or residual_alpha < _ECHO_RESIDUAL_ALPHA:
+        if index <= first_sentence_end and index < _ECHO_LEAD_CHARS:
             return "phrase"
     return None
 
