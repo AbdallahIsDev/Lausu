@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-09T19:55:16Z
+> Generated: 2026-12-09T20:05:02Z
 > Data branch commit: `83d359c`
 
 ## Currently failing
@@ -37,39 +37,9 @@
 
 ### 3. Build installer — failure
 
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
 - Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
-- Job: test (windows-2022, 3.12, 1) · Leg: windows-2022, 3.12, 1
-- Step: Run windows shard tests
-- Category: other
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 4. Build installer — failure
-
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
-- Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
-- Job: Pre-commit hygiene · Leg: ubuntu-22.04
-- Step: Run pre-commit hygiene hooks
-- Category: pre-commit hygiene
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 5. Build installer — failure
-
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
-- Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
 - Job: Icons match `tauri icon` output · Leg: ubuntu-22.04
 - Step: Verify src-tauri/icons matches a fresh `tauri icon` + prune
 - Category: build/freeze
@@ -80,14 +50,44 @@
 (job log unavailable: HTTP 403)
 ```
 
+### 4. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.12, 2) · Leg: windows-2022, 3.12, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 5. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
 ### 6. Build installer — failure
 
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
 - Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
-- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
-- Step: Run rustsec/audit-check@v2
-- Category: cargo test/clippy/audit
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.12, 1) · Leg: windows-2022, 3.12, 1
+- Step: Run windows shard tests
+- Category: other
 
 - Error excerpt:
 
@@ -97,9 +97,9 @@
 
 ### 7. Build installer — failure
 
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
 - Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
 - Job: test (windows-2022, 3.11, 1) · Leg: windows-2022, 3.11, 1
 - Step: Run windows shard tests
 - Category: other
@@ -112,12 +112,12 @@
 
 ### 8. Build installer — failure
 
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
 - Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
-- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
-- Step: Run tests with coverage
-- Category: pytest
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
+- Step: Run windows shard tests
+- Category: other
 
 - Error excerpt:
 
@@ -127,10 +127,10 @@
 
 ### 9. Build installer — failure
 
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
 - Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
-- Job: test (windows-2022, 3.13, 1) · Leg: windows-2022, 3.13, 1
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.13, 2) · Leg: windows-2022, 3.13, 2
 - Step: Run windows shard tests
 - Category: other
 
@@ -142,9 +142,9 @@
 
 ### 10. Build installer — failure
 
-- Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
 - Event: push · Branch: main
-- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
 - Job: test (windows-2022, 3.13, 0) · Leg: windows-2022, 3.13, 0
 - Step: Run windows shard tests
 - Category: other
@@ -187,7 +187,127 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. Client CI — failure
+### 3. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: Icons match `tauri icon` output · Leg: ubuntu-22.04
+- Step: Verify src-tauri/icons matches a fresh `tauri icon` + prune
+- Category: build/freeze
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 4. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.12, 2) · Leg: windows-2022, 3.12, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 5. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 6. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.12, 1) · Leg: windows-2022, 3.12, 1
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 7. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.11, 1) · Leg: windows-2022, 3.11, 1
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 8. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 9. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.13, 2) · Leg: windows-2022, 3.13, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 10. Build installer — failure
+
+- Run: [48388332527](https://github.com/AbdallahIsDev/Lausu/actions/runs/48388332527) (attempt 1)
+- Event: push · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: test (windows-2022, 3.13, 0) · Leg: windows-2022, 3.13, 0
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 11. Client CI — failure
 
 - Run: [48308744315](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308744315) (attempt 1)
 - Event: push · Branch: main
@@ -202,7 +322,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. Build installer — failure
+### 12. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -217,7 +337,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 5. Build installer — failure
+### 13. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -232,7 +352,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 14. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -247,7 +367,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
+### 15. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -262,7 +382,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 8. Build installer — failure
+### 16. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -277,7 +397,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 9. Build installer — failure
+### 17. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -292,7 +412,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 10. Build installer — failure
+### 18. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -307,7 +427,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 11. Build installer — failure
+### 19. Build installer — failure
 
 - Run: [48308743243](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743243) (attempt 1)
 - Event: push · Branch: main
@@ -322,7 +442,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 12. Build Linux — failure
+### 20. Build Linux — failure
 
 - Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
 - Event: push · Branch: main
@@ -337,7 +457,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 13. Build Linux — failure
+### 21. Build Linux — failure
 
 - Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
 - Event: push · Branch: main
@@ -352,7 +472,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 14. Build Linux — failure
+### 22. Build Linux — failure
 
 - Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
 - Event: push · Branch: main
@@ -367,7 +487,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 15. Build installer — failure
+### 23. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -382,7 +502,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 16. Build installer — failure
+### 24. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -397,7 +517,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 17. Build installer — failure
+### 25. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -412,7 +532,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 18. Build installer — failure
+### 26. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -427,7 +547,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 19. Build installer — failure
+### 27. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -442,7 +562,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 20. Build installer — failure
+### 28. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -457,7 +577,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 21. Build installer — failure
+### 29. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -472,7 +592,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 22. Build installer — failure
+### 30. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -487,7 +607,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 23. Perf regression — failure
+### 31. Perf regression — failure
 
 - Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
 - Event: push · Branch: main
@@ -502,37 +622,52 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 24. CI error collector — failure
+### 32. CI error collector — failure
 
 - Run: [47935973210](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935973210) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `38d5a6e` — fix(translation): harden plugin incremental lifecycle
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 25. Build installer — failure
+### 33. Build installer — failure
 
 - Run: [47935850252](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935850252) (attempt 1)
 - Event: schedule · Branch: main
 - Commit: `38d5a6e` — fix(translation): harden plugin incremental lifecycle
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Pre-commit hygiene · Leg: ubuntu-22.04
+- Step: Run pre-commit hygiene hooks
+- Category: pre-commit hygiene
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 34. Build installer — failure
+
+- Run: [47935850252](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935850252) (attempt 1)
+- Event: schedule · Branch: main
+- Commit: `38d5a6e` — fix(translation): harden plugin incremental lifecycle
+- Job: Notify on failure · Leg: ubuntu-22.04
+- Step: Emit failure annotation
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 26. Build installer — failure
+### 35. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -547,7 +682,7 @@
 (no job log available)
 ```
 
-### 27. CI error collector — failure
+### 36. CI error collector — failure
 
 - Run: [47910024438](https://github.com/AbdallahIsDev/Lausu/actions/runs/47910024438) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -562,7 +697,7 @@
 (no job log available)
 ```
 
-### 28. Build installer — failure
+### 37. Build installer — failure
 
 - Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
@@ -577,7 +712,7 @@
 (no job log available)
 ```
 
-### 29. CI error collector — failure
+### 38. CI error collector — failure
 
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -592,7 +727,7 @@
 (no job log available)
 ```
 
-### 30. CI error collector — failure
+### 39. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -607,7 +742,7 @@
 (no job log available)
 ```
 
-### 31. Build installer — failure
+### 40. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -622,7 +757,7 @@
 (no job log available)
 ```
 
-### 32. Build installer — failure
+### 41. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -660,15 +795,15 @@
 - Run: [47935973210](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935973210) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `38d5a6e` — fix(translation): harden plugin incremental lifecycle
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 - Fixed by: [48121975461](https://github.com/AbdallahIsDev/Lausu/actions/runs/48121975461) (success)
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 3. CI error collector — failure
