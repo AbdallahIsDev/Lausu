@@ -31,6 +31,9 @@ export interface HistoryRecord {
 	// expands a row.
 	text_truncated?: boolean;
 	text_full_length?: number;
+	// Stage B translation outcome, mirroring backend TRANSLATION_STATUSES:
+	// "" (never attempted / legacy), "translated", "failed", "not-applicable".
+	translation_status?: string;
 	// True when the row carries a pre-translation original. Computed in
 	// the list SQL (no extra query), so the transcript modal can offer
 	// Original/Compare immediately and the hover prefetch knows which

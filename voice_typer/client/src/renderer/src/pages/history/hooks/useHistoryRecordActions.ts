@@ -8,7 +8,7 @@
 // / `load` from useHistoryCache), so the hook stays a pure handler
 // factory, the page keeps owning the data.
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import type { usePython } from "@/hooks/usePython";
 import { showUndoableToast } from "@/hooks/useSnackbar";
@@ -34,6 +34,10 @@ export interface UseHistoryRecordActionsReturn {
 	handleDelete: (id: number) => Promise<void>;
 	/** Toggle a row's favorite flag in the backend + local cache. */
 	handleToggleFavorite: (id: number) => Promise<void>;
+	/** Queue one bounded translation retry for a row (never re-pastes). */
+	handleRetryTranslation: (id: number) => Promise<void>;
+	/** Row whose retry IPC is in flight (drives its disabled state). */
+	retryingTranslationId: number | null;
 	/** Lazy full-text fetch for an expandable row (null on failure). */
 	handleFetchFullText: (id: number) => Promise<string | null>;
 	/** Same IPC call, keeping the optional pre-translation original text. */
@@ -116,6 +120,28 @@ export function useHistoryRecordActions({
 		[call, setRecords],
 	);
 
+	const [retryingTranslationId, setRetryingTranslationId] = useState<
+		number | null
+	>(null);
+
+	// The backend runs the retry on its own thread and publishes
+	// history_changed when the row lands, so this only awaits the queue
+	// IPC — the row itself refreshes through that event, never optimistically.
+	const handleRetryTranslation = useCallback(
+		async (id: number) => {
+			if (retryingTranslationId === id) return;
+			setRetryingTranslationId(id);
+			try {
+				await call("retry_translation", { id });
+			} catch {
+				toast.error(t("history.translateAgainFailed"));
+			} finally {
+				setRetryingTranslationId(null);
+			}
+		},
+		[call, retryingTranslationId],
+	);
+
 	// Shared with the Home page so both entry points load the same payload.
 	const { handleFetchFullText, handleFetchFullRecord } =
 		useHistoryTextFetcher(call);
@@ -123,6 +149,8 @@ export function useHistoryRecordActions({
 	return {
 		handleDelete,
 		handleToggleFavorite,
+		handleRetryTranslation,
+		retryingTranslationId,
 		handleFetchFullText,
 		handleFetchFullRecord,
 	};

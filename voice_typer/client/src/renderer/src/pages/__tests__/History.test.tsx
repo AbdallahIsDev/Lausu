@@ -55,7 +55,7 @@ import {
 	stableMocks,
 } from "@/__tests__/helpers/stableMocks";
 
-const { mockCall } = stableMocks;
+const { mockCall, mockPythonEvent } = stableMocks;
 
 vi.mock("@/hooks/usePython", () => pythonMock());
 vi.mock("@/hooks/useSnackbar", () => snackbarMock());
@@ -681,5 +681,179 @@ describe("History new-row highlight handoff", () => {
 			container.querySelector('[data-history-row-id="7"]')?.className,
 		).toContain("ring-primary");
 		expect(sessionStorage.getItem("lausu.history.highlight")).toBeNull();
+	});
+});
+
+// "Translate again" (history.translateAgain): shown only for rows whose
+// Stage B translation failed or was never attempted (legacy ""), never for
+// translated / not-applicable rows. The click queues the backend retry;
+// the row itself refreshes only via the history_changed event.
+describe("History translate-again row action", () => {
+	function stubRecord(record: HistoryRecord) {
+		mockCall.mockImplementation((type: string) => {
+			if (type === "get_history") return Promise.resolve([record]);
+			if (type === "get_today_stats") return Promise.resolve(zeroStats);
+			return Promise.resolve({});
+		});
+	}
+
+	function retryCalls() {
+		return mockCall.mock.calls.filter((c) => c[0] === "retry_translation");
+	}
+
+	it("shows for a failed row and calls retry_translation once with the row id", async () => {
+		stubRecord(sampleRecord({ translation_status: "failed" }));
+		const { default: HistoryPage } = await import("@/pages/History");
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+
+		fireEvent.click(
+			screen.getByRole("button", { name: t("history.translateAgain") }),
+		);
+
+		await waitFor(() => expect(retryCalls()).toHaveLength(1));
+		const [retryCall] = retryCalls();
+		expect(retryCall?.[1]).toEqual({ id: 1 });
+		// Never re-pastes: no paste command is issued by the retry.
+		expect(
+			mockCall.mock.calls.filter((c) => c[0] === "repaste_last"),
+		).toHaveLength(0);
+	});
+
+	it("shows for a legacy empty-status row", async () => {
+		stubRecord(sampleRecord({ translation_status: "" }));
+		const { default: HistoryPage } = await import("@/pages/History");
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+		expect(
+			screen.getByRole("button", { name: t("history.translateAgain") }),
+		).toBeTruthy();
+	});
+
+	it("hides for a translated row", async () => {
+		stubRecord(sampleRecord({ translation_status: "translated" }));
+		const { default: HistoryPage } = await import("@/pages/History");
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+		expect(
+			screen.queryByRole("button", { name: t("history.translateAgain") }),
+		).toBeNull();
+	});
+
+	it("hides for a not-applicable row", async () => {
+		stubRecord(sampleRecord({ translation_status: "not-applicable" }));
+		const { default: HistoryPage } = await import("@/pages/History");
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+		expect(
+			screen.queryByRole("button", { name: t("history.translateAgain") }),
+		).toBeNull();
+	});
+
+	it("disables with the in-progress label while the retry IPC is in flight", async () => {
+		let resolveRetry: (value: unknown) => void = () => {};
+		const pending = new Promise((res) => {
+			resolveRetry = res;
+		});
+		mockCall.mockImplementation((type: string) => {
+			if (type === "get_history")
+				return Promise.resolve([
+					sampleRecord({ translation_status: "failed" }),
+				]);
+			if (type === "get_today_stats") return Promise.resolve(zeroStats);
+			if (type === "retry_translation") return pending;
+			return Promise.resolve({});
+		});
+		const { default: HistoryPage } = await import("@/pages/History");
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+
+		fireEvent.click(
+			screen.getByRole("button", { name: t("history.translateAgain") }),
+		);
+
+		const busy = await screen.findByRole("button", {
+			name: t("history.translating"),
+		});
+		expect((busy as HTMLButtonElement).disabled).toBe(true);
+		expect(retryCalls()).toHaveLength(1);
+
+		resolveRetry({});
+		await waitFor(() =>
+			expect(
+				(
+					screen.getByRole("button", {
+						name: t("history.translateAgain"),
+					}) as HTMLButtonElement
+				).disabled,
+			).toBe(false),
+		);
+	});
+
+	it("toasts the existing failure pattern when the retry IPC fails", async () => {
+		mockCall.mockImplementation((type: string) => {
+			if (type === "get_history")
+				return Promise.resolve([
+					sampleRecord({ translation_status: "failed" }),
+				]);
+			if (type === "get_today_stats") return Promise.resolve(zeroStats);
+			if (type === "retry_translation")
+				return Promise.reject(new Error("backend down"));
+			return Promise.resolve({});
+		});
+		const { default: HistoryPage } = await import("@/pages/History");
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+
+		fireEvent.click(
+			screen.getByRole("button", { name: t("history.translateAgain") }),
+		);
+
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				t("history.translateAgainFailed"),
+			),
+		);
+	});
+
+	it("refreshes the row from the history_changed event, not optimistically", async () => {
+		let current = sampleRecord({ translation_status: "failed" });
+		mockCall.mockImplementation((type: string) => {
+			if (type === "get_history") return Promise.resolve([current]);
+			if (type === "get_today_stats") return Promise.resolve(zeroStats);
+			return Promise.resolve({});
+		});
+		const { default: HistoryPage } = await import("@/pages/History");
+		render(<HistoryPage />);
+		await waitFor(() => expect(screen.getByText("hello world")).toBeTruthy());
+
+		fireEvent.click(
+			screen.getByRole("button", { name: t("history.translateAgain") }),
+		);
+		await waitFor(() => expect(retryCalls()).toHaveLength(1));
+		// No optimistic fake: the row still shows the untranslated text and
+		// still offers the action until the backend event lands.
+		expect(screen.getByText("hello world")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: t("history.translateAgain") }),
+		).toBeTruthy();
+
+		current = sampleRecord({
+			text: "translated text",
+			translation_status: "translated",
+		});
+		const handlerCall = mockPythonEvent.mock.calls.find(
+			(c) => c[0] === "history_changed",
+		);
+		if (!handlerCall) throw new Error("history_changed handler not registered");
+		(handlerCall[1] as (data: unknown) => void)({});
+
+		await waitFor(
+			() => expect(screen.getByText("translated text")).toBeTruthy(),
+			{ timeout: 4000 },
+		);
+		expect(
+			screen.queryByRole("button", { name: t("history.translateAgain") }),
+		).toBeNull();
 	});
 });

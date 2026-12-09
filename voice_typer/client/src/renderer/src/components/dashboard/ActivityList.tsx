@@ -2,6 +2,7 @@ import {
 	Copy01Icon,
 	Delete01Icon,
 	Film01Icon,
+	Globe02Icon,
 	StarIcon,
 	Tick02Icon,
 } from "@hugeicons/core-free-icons";
@@ -139,6 +140,10 @@ interface ActivityListProps {
 	onViewAll?: () => void;
 	onDelete?: (id: number) => void;
 	onToggleFavorite?: (id: number) => void;
+	/** History mode only: queue a translation retry for a failed/legacy row. */
+	onRetryTranslation?: (id: number) => void;
+	/** Row whose retry IPC is in flight; its action is disabled meanwhile. */
+	retryingTranslationId?: number | null;
 	groupByDate?: boolean;
 	onFetchFullText?: (id: number) => Promise<string | null>;
 	/** Optional richer fetch that keeps the pre-translation original text. */
@@ -177,6 +182,8 @@ interface ActivityListRowProps {
 	onOpen: (item: HistoryRecord) => void;
 	onDelete?: (id: number) => void;
 	onToggleFavorite?: (id: number) => void;
+	onRetryTranslation?: (id: number) => void;
+	retryingTranslation?: boolean;
 }
 
 const ActivityListRow = memo(function ActivityListRow({
@@ -190,6 +197,8 @@ const ActivityListRow = memo(function ActivityListRow({
 	onOpen,
 	onDelete,
 	onToggleFavorite,
+	onRetryTranslation,
+	retryingTranslation = false,
 }: ActivityListRowProps) {
 	const rowRef = useRef<HTMLDivElement>(null);
 	const media = isMedia(item);
@@ -300,6 +309,38 @@ const ActivityListRow = memo(function ActivityListRow({
 					))}
 				</div>
 				<div className="flex shrink-0 items-center gap-1">
+					{/* Only failed/legacy rows offer a retry; a translated or
+					    not-applicable row has nothing to redo. */}
+					{onRetryTranslation &&
+						(item.translation_status === "failed" ||
+							item.translation_status === "") && (
+							<Button
+								variant="ghost"
+								size="icon-xs"
+								disabled={retryingTranslation}
+								onClick={(e) => {
+									e.stopPropagation();
+									onRetryTranslation(item.id);
+								}}
+								className="shrink-0 text-muted-foreground hover:text-foreground"
+								title={
+									retryingTranslation
+										? t("history.translating")
+										: t("history.translateAgain")
+								}
+								aria-label={
+									retryingTranslation
+										? t("history.translating")
+										: t("history.translateAgain")
+								}
+							>
+								<HugeiconsIcon
+									icon={Globe02Icon}
+									strokeWidth={2.5}
+									className="h-4 w-4"
+								/>
+							</Button>
+						)}
 					<Button
 						variant="ghost"
 						size="icon-xs"
@@ -386,6 +427,8 @@ function ActivityListInner({
 	onViewAll,
 	onDelete,
 	onToggleFavorite,
+	onRetryTranslation,
+	retryingTranslationId = null,
 	groupByDate = false,
 	onFetchFullText,
 	onFetchFullRecord,
@@ -809,6 +852,8 @@ function ActivityListInner({
 			onOpen={openViewer}
 			onDelete={onDelete}
 			onToggleFavorite={onToggleFavorite}
+			onRetryTranslation={onRetryTranslation}
+			retryingTranslation={retryingTranslationId === item.id}
 		/>
 	);
 

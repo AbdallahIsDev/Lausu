@@ -182,6 +182,8 @@ export default function HistoryPage() {
 	const {
 		handleDelete,
 		handleToggleFavorite,
+		handleRetryTranslation,
+		retryingTranslationId,
 		handleFetchFullText,
 		handleFetchFullRecord,
 	} = useHistoryRecordActions({ call, records, load, setRecords });
@@ -371,6 +373,8 @@ export default function HistoryPage() {
 											highlightId={highlightId}
 											onDelete={handleDelete}
 											onToggleFavorite={handleToggleFavorite}
+											onRetryTranslation={handleRetryTranslation}
+											retryingTranslationId={retryingTranslationId}
 											groupByDate={groupByDate}
 											flush
 											onFetchFullText={handleFetchFullText}
