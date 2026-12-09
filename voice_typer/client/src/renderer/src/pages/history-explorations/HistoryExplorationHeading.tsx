@@ -1,9 +1,6 @@
-// History heading variants H1-H5 (explorations). Arrangement only: the
+// History heading variants H3/H5 (explorations). Arrangement only: the
 // same title/subtitle strings, handlers and shared controls as the default
-// heading. H1/H3/H5 reuse PageHeading; H2/H4 build the subtitle row
-// (subtitle text + ghost reload) because PageHeading has no slot there —
-// promoting H2/H4 means extending PageHeading, see README.md.
-import ExportFormatMenu from "@/components/common/ExportFormatMenu";
+// heading. Both reuse PageHeading.
 import { LastUpdatedIndicator } from "@/components/common/LastUpdatedIndicator";
 import PageHeading from "@/components/common/PageHeading";
 import { ReloadButton } from "@/components/common/ReloadButton";
@@ -13,7 +10,6 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { t } from "@/i18n/i18n";
-import type { HistoryLayoutPreview } from "@/pages/home-explorations/store";
 import {
 	ClearAllIconButton,
 	ExportIconMenu,
@@ -24,38 +20,13 @@ import {
 } from "./HistoryExplorationControls";
 
 export interface HistoryExplorationHeadingProps {
-	layout: Exclude<HistoryLayoutPreview, "default">;
+	layout: "h3" | "h5";
 	title: string;
 	description: string;
 	agoLabel: string;
 	onRefresh: () => void;
 	refreshing: boolean;
 	actions: HistoryExplorationActions;
-}
-
-/** Ghost reload on the subtitle line (H2/H4), shared ReloadButton as-is. */
-function SubtitleReload({
-	agoLabel,
-	onRefresh,
-	refreshing,
-}: Pick<
-	HistoryExplorationHeadingProps,
-	"agoLabel" | "onRefresh" | "refreshing"
->) {
-	return (
-		<>
-			<span aria-live="polite" className="sr-only">
-				{t("common.lastUpdatedWithValue", { value: agoLabel })}
-			</span>
-			<ReloadButton
-				variant="ghost"
-				onRefresh={onRefresh}
-				refreshing={refreshing}
-				ariaLabel={t("common.refreshAria")}
-				className="text-muted-foreground hover:text-foreground"
-			/>
-		</>
-	);
 }
 
 /** H5 icon-only reload (last): primitive directly so the shared Tooltip
@@ -94,42 +65,6 @@ export function HistoryExplorationHeading({
 	refreshing,
 	actions,
 }: HistoryExplorationHeadingProps) {
-	if (layout === "h2" || layout === "h4") {
-		return (
-			<div className="flex flex-col">
-				<h1 className="font-sans text-2xl font-medium tracking-tight text-foreground">
-					{title}
-				</h1>
-				<div className="flex items-center gap-2">
-					<p className="text-sm text-muted-foreground text-balance">
-						{description}
-					</p>
-					<SubtitleReload
-						agoLabel={agoLabel}
-						onRefresh={onRefresh}
-						refreshing={refreshing}
-					/>
-				</div>
-			</div>
-		);
-	}
-
-	if (layout === "h1") {
-		return (
-			<PageHeading title={title} description={description}>
-				<ExportFormatMenu
-					onExport={actions.onExport}
-					disabled={actions.exportDisabled}
-				/>
-				<LastUpdatedIndicator
-					agoLabel={agoLabel}
-					onRefresh={onRefresh}
-					refreshing={refreshing}
-				/>
-			</PageHeading>
-		);
-	}
-
 	if (layout === "h3") {
 		return (
 			<PageHeading title={title} description={description}>

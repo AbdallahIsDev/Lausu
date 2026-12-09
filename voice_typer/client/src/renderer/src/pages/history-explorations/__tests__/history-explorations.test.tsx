@@ -1,8 +1,9 @@
 /**
- * History header explorations (H1-H5): arrangement-only variants.
- * Same mock pattern as pages/__tests__/History.test.tsx, but the store
- * under test is imported dynamically alongside the page (beforeEach
- * resets modules, so a static store import would be a second instance).
+ * History header explorations (H3/H5 + default): arrangement-only
+ * variants. Same mock pattern as pages/__tests__/History.test.tsx, but
+ * the store under test is imported dynamically alongside the page
+ * (beforeEach resets modules, so a static store import would be a
+ * second instance).
  */
 import {
 	cleanup,
@@ -149,63 +150,58 @@ afterEach(() => {
 });
 
 describe("exploration store (history fields)", () => {
-	it("defaults to default layout + chars; resetHistoryExplorations restores only history fields", async () => {
+	it("defaults to default layout; resetHistoryExplorations restores only history fields", async () => {
 		const { store } = await loadModules();
 		expect(store.getHomeExplorations().historyLayout).toBe("default");
-		expect(store.getHomeExplorations().subtitleUnit).toBe("chars");
+		expect(store.getHomeExplorations()).not.toHaveProperty("subtitleUnit");
 
 		store.setHomeExplorations({
 			showAssistant: true,
 			historyLayout: "h3",
-			subtitleUnit: "words",
 		});
 		store.resetHistoryExplorations();
 		expect(store.getHomeExplorations().historyLayout).toBe("default");
-		expect(store.getHomeExplorations().subtitleUnit).toBe("chars");
 		// Non-history fields untouched by the history-only reset.
 		expect(store.getHomeExplorations().showAssistant).toBe(true);
 
-		store.setHomeExplorations({ historyLayout: "h5", subtitleUnit: "words" });
+		store.setHomeExplorations({ historyLayout: "h5" });
 		store.resetHomeExplorations();
 		expect(store.getHomeExplorations().historyLayout).toBe("default");
-		expect(store.getHomeExplorations().subtitleUnit).toBe("chars");
 		expect(store.getHomeExplorations().showAssistant).toBe(false);
 	});
 });
 
 describe("subtitle builder", () => {
-	it("chars: exact pre-exploration string (thousand separators, zero suffix omitted)", async () => {
+	it("words (permanent): exact backend total, compact display, singular at 1", async () => {
 		const { buildHistoryTodaySubtitle } = await import(
 			"@/pages/history-explorations/subtitle"
 		);
-		expect(buildHistoryTodaySubtitle(stats, "chars")).toBe(
-			"2 dictations today (1,234 chars)",
-		);
-		expect(buildHistoryTodaySubtitle({ ...stats, chars: 0 }, "chars")).toBe(
-			"2 dictations today",
-		);
-	});
-
-	it("words: exact backend total, compact display, singular at 1", async () => {
-		const { buildHistoryTodaySubtitle } = await import(
-			"@/pages/history-explorations/subtitle"
-		);
-		expect(buildHistoryTodaySubtitle(stats, "words")).toBe(
+		expect(buildHistoryTodaySubtitle(stats)).toBe(
 			"2 dictations today (42 words)",
 		);
 		expect(
-			buildHistoryTodaySubtitle(
-				{ count: 1, chars: 5, word_count: 1, duration: 1 },
-				"words",
-			),
+			buildHistoryTodaySubtitle({
+				count: 1,
+				chars: 5,
+				word_count: 1,
+				duration: 1,
+			}),
 		).toBe("1 dictations today (1 word)");
+		expect(buildHistoryTodaySubtitle({ ...stats, word_count: 1234 })).toBe(
+			"2 dictations today (1.2K+ words)",
+		);
+		expect(buildHistoryTodaySubtitle({ ...stats, word_count: 0 })).toBe(
+			"2 dictations today",
+		);
 		expect(
-			buildHistoryTodaySubtitle({ ...stats, word_count: 1234 }, "words"),
-		).toBe("2 dictations today (1.2K+ words)");
-		expect(
-			buildHistoryTodaySubtitle({ ...stats, word_count: 0 }, "words"),
-		).toBe("2 dictations today");
-		expect(buildHistoryTodaySubtitle(null, "words")).toBe("0 dictations today");
+			buildHistoryTodaySubtitle({
+				count: 0,
+				chars: 0,
+				word_count: 0,
+				duration: 0,
+			}),
+		).toBe("0 dictations today");
+		expect(buildHistoryTodaySubtitle(null)).toBe("0 dictations today");
 	});
 });
 
@@ -216,86 +212,9 @@ describe("History page layouts", () => {
 		renderPage(HistoryPage);
 		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
 
-		expect(screen.getByText("2 dictations today (1,234 chars)")).toBeTruthy();
+		expect(screen.getByText("2 dictations today (42 words)")).toBeTruthy();
 		assertOrder(reloadBtn(), favBtn(), clearBtn(), sortTrigger(), exportBtn());
 		expect(favBtn().textContent?.trim()).toBe(t("history.favorites"));
-	});
-
-	it("words unit on the default layout swaps only the subtitle suffix", async () => {
-		installMock();
-		const { HistoryPage, store } = await loadModules();
-		store.setHomeExplorations({ subtitleUnit: "words" });
-		renderPage(HistoryPage);
-		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
-		expect(screen.getByText("2 dictations today (42 words)")).toBeTruthy();
-	});
-
-	it("h1: export + reload right of title; favorites + sort left, clear-all far right last", async () => {
-		installMock();
-		const { HistoryPage, store } = await loadModules();
-		store.setHomeExplorations({ historyLayout: "h1" });
-		renderPage(HistoryPage);
-		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
-
-		assertOrder(exportBtn(), reloadBtn());
-		assertOrder(favBtn(), sortTrigger(), clearBtn());
-
-		const user = userEvent.setup();
-		await user.click(favBtn());
-		await waitFor(() =>
-			expect(favBtn().getAttribute("aria-pressed")).toBe("true"),
-		);
-		expect(mockCall.mock.calls.some(([type]) => type === "get_favorites")).toBe(
-			true,
-		);
-	});
-
-	it("h2: ghost reload after subtitle; favorites handler, sort change, export menu, clear-all confirm", async () => {
-		installMock();
-		const { HistoryPage, store } = await loadModules();
-		store.setHomeExplorations({ historyLayout: "h2" });
-		renderPage(HistoryPage);
-		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
-
-		const subtitle = screen.getByText("2 dictations today (1,234 chars)");
-		assertOrder(subtitle, reloadBtn());
-		assertOrder(favBtn(), sortTrigger(), exportBtn(), clearBtn());
-
-		const user = userEvent.setup();
-
-		// Sort change flips row order (oldest first).
-		await user.click(sortTrigger());
-		await user.click(
-			await screen.findByRole("option", { name: t("common.sortOldest") }),
-		);
-		await waitFor(() => {
-			const body = document.body.textContent ?? "";
-			expect(body.indexOf("older text")).toBeLessThan(
-				body.indexOf("newer text"),
-			);
-		});
-
-		// Export menu opens with both formats.
-		await user.click(exportBtn());
-		expect(
-			await screen.findByRole("menuitem", { name: t("exportFormat.json") }),
-		).toBeTruthy();
-		expect(
-			screen.getByRole("menuitem", { name: t("exportFormat.csv") }),
-		).toBeTruthy();
-		await user.keyboard("{Escape}");
-
-		// Clear-all confirmation flow.
-		await user.click(clearBtn());
-		await screen.findByText(t("history.clearAllHistory"));
-		await user.click(
-			screen.getByRole("button", { name: t("history.clearAllConfirm") }),
-		);
-		await waitFor(() =>
-			expect(
-				mockCall.mock.calls.some(([type]) => type === "clear_history"),
-			).toBe(true),
-		);
 	});
 
 	it("h3: more menu carries export + clear-all; toolbar keeps favorites + sort only", async () => {
@@ -330,41 +249,6 @@ describe("History page layouts", () => {
 		await screen.findByText(t("history.clearAllHistory"));
 	});
 
-	it("h4: sticky toolbar classes present; layout switch mid-scroll keeps node + scrollTop", async () => {
-		installMock();
-		const { HistoryPage, store } = await loadModules();
-		store.setHomeExplorations({ historyLayout: "h2" });
-		render(
-			<TooltipProvider delayDuration={200}>
-				<div
-					data-testid="scroll-box"
-					style={{ overflowY: "auto", height: 200 }}
-				>
-					<HistoryPage />
-				</div>
-			</TooltipProvider>,
-		);
-		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
-
-		const box = screen.getByTestId("scroll-box");
-		const rowBefore = screen.getByText("newer text");
-		box.scrollTop = 120;
-		expect(box.scrollTop).toBe(120);
-
-		const { act } = await import("@testing-library/react");
-		act(() => store.setHomeExplorations({ historyLayout: "h4" }));
-
-		const toolbar = await screen.findByTestId("history-exploration-toolbar");
-		expect(toolbar.className).toContain("sticky");
-		expect(toolbar.className).toContain("top-0");
-		expect(toolbar.className).toContain("bg-background");
-
-		// Same scroll container node, scroll position and list row node.
-		expect(screen.getByTestId("scroll-box")).toBe(box);
-		expect(box.scrollTop).toBe(120);
-		expect(screen.getByText("newer text")).toBe(rowBefore);
-	});
-
 	it("h5: icon-only row right (favorites, sort, export, divider, clear-all, reload last), no title attrs", async () => {
 		installMock();
 		const { HistoryPage, store } = await loadModules();
@@ -392,10 +276,10 @@ describe("History page layouts", () => {
 		await waitFor(() => expect(fav.getAttribute("aria-pressed")).toBe("true"));
 	});
 
-	it("reload fires the manual refresh in h1 (shared ReloadButton untouched)", async () => {
+	it("reload fires the manual refresh in h3 (shared ReloadButton untouched)", async () => {
 		installMock();
 		const { HistoryPage, store } = await loadModules();
-		store.setHomeExplorations({ historyLayout: "h1" });
+		store.setHomeExplorations({ historyLayout: "h3" });
 		renderPage(HistoryPage);
 		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
 
@@ -414,20 +298,24 @@ describe("History page layouts", () => {
 });
 
 describe("DebugPanel history section", () => {
-	it("layout + subtitle choices update the store; history reset leaves other fields alone", async () => {
+	it("layout choice updates the store; history reset leaves other fields alone", async () => {
 		const { DebugPanel } = await import("@/components/debug/DebugPanel");
 		const store = await import("@/pages/home-explorations/store");
 		store.setHomeExplorations({ panelVisible: true, showAssistant: true });
 		render(<DebugPanel />);
 
+		// H1/H2/H4 layouts and the subtitle-unit control are gone.
+		expect(screen.queryByTestId("debug-history-layout-h1")).toBeNull();
+		expect(screen.queryByTestId("debug-history-layout-h2")).toBeNull();
+		expect(screen.queryByTestId("debug-history-layout-h4")).toBeNull();
+		expect(screen.queryByTestId("debug-history-subtitle-words")).toBeNull();
+		expect(screen.queryByTestId("debug-history-subtitle-chars")).toBeNull();
+
 		fireEvent.click(screen.getByTestId("debug-history-layout-h3"));
 		expect(store.getHomeExplorations().historyLayout).toBe("h3");
-		fireEvent.click(screen.getByTestId("debug-history-subtitle-words"));
-		expect(store.getHomeExplorations().subtitleUnit).toBe("words");
 
 		fireEvent.click(screen.getByTestId("debug-history-reset"));
 		expect(store.getHomeExplorations().historyLayout).toBe("default");
-		expect(store.getHomeExplorations().subtitleUnit).toBe("chars");
 		expect(store.getHomeExplorations().showAssistant).toBe(true);
 	});
 });

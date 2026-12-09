@@ -69,7 +69,7 @@ export default function HistoryPage() {
 		setFilter,
 		hydrateFromCache,
 	} = useHistoryCache();
-	const { historyLayout, subtitleUnit } = useHomeExplorations();
+	const { historyLayout } = useHomeExplorations();
 	// True all-time row count for the display-cap footer: the same
 	// `get_history_count` IPC the Analytics page's useDashboardData
 	// consumes. The footer interpolates it into the existing
@@ -235,7 +235,7 @@ export default function HistoryPage() {
 				{historyLayout === "default" ? (
 					<PageHeading
 						title={t("history.title")}
-						description={buildHistoryTodaySubtitle(stats, subtitleUnit)}
+						description={buildHistoryTodaySubtitle(stats)}
 					>
 						{/* Freshness + manual refresh ride the heading's own row,
 					    top right — the slot the Analytics page already uses
@@ -253,7 +253,7 @@ export default function HistoryPage() {
 					<HistoryExplorationHeading
 						layout={historyLayout}
 						title={t("history.title")}
-						description={buildHistoryTodaySubtitle(stats, subtitleUnit)}
+						description={buildHistoryTodaySubtitle(stats)}
 						agoLabel={agoLabel}
 						onRefresh={handleManualRefresh}
 						refreshing={refreshing}

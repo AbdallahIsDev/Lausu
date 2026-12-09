@@ -160,32 +160,8 @@ export function DebugPanel() {
 								label: "Default",
 								testId: "debug-history-layout-default",
 							},
-							{ value: "h1", label: "H1", testId: "debug-history-layout-h1" },
-							{ value: "h2", label: "H2", testId: "debug-history-layout-h2" },
 							{ value: "h3", label: "H3", testId: "debug-history-layout-h3" },
-							{ value: "h4", label: "H4", testId: "debug-history-layout-h4" },
 							{ value: "h5", label: "H5", testId: "debug-history-layout-h5" },
-						]}
-					/>
-					<ChoiceRow
-						label="Subtitle unit"
-						current={prefs.subtitleUnit}
-						onSelect={(v) =>
-							setHomeExplorations({
-								subtitleUnit: v as typeof prefs.subtitleUnit,
-							})
-						}
-						choices={[
-							{
-								value: "chars",
-								label: "Characters",
-								testId: "debug-history-subtitle-chars",
-							},
-							{
-								value: "words",
-								label: "Words",
-								testId: "debug-history-subtitle-words",
-							},
 						]}
 					/>
 					<div className="px-3 py-2">

@@ -77,23 +77,6 @@ export function FavoritesButton({
 	);
 }
 
-export function ClearAllButton({
-	onClearAll,
-}: Pick<HistoryExplorationActions, "onClearAll">) {
-	return (
-		<Button
-			variant="outline"
-			size="sm"
-			onClick={onClearAll}
-			aria-label={t("history.clearAllAria")}
-			className={`gap-2 ${CLEAR_ALL_CLASSES}`}
-		>
-			<HugeiconsIcon icon={Delete01Icon} strokeWidth={2} className="h-4 w-4" />
-			{t("history.clearAll")}
-		</Button>
-	);
-}
-
 export function FavoritesIconButton({
 	favoritesOnly,
 	onToggleFavorites,

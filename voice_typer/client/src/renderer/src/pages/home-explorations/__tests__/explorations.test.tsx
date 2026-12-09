@@ -83,7 +83,6 @@ describe("exploration store", () => {
 				"panelVisible",
 				"platform",
 				"showAssistant",
-				"subtitleUnit",
 			].sort(),
 		);
 		expect(getHomeExplorations().platform).toBe("actual");
