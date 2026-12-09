@@ -1,11 +1,41 @@
 # CI Errors
 
-> Generated: 2026-12-08T19:41:28Z
-> Data branch commit: `857a5b2`
+> Generated: 2026-12-09T13:10:17Z
+> Data branch commit: `e46b982`
 
 ## Currently failing
 
-### 1. Build installer — failure
+### 1. Build Linux — failure
+
+- Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
+- Event: push · Branch: main
+- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Job: smoke-cargo-check · Leg: ubuntu-22.04
+- Step: cargo test (Tauri Rust host unit tests)
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. Build Linux — failure
+
+- Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
+- Event: push · Branch: main
+- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Job: Security audit · Leg: n/a
+- Step: (job-level failure)
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 3. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -20,7 +50,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. Build installer — failure
+### 4. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -35,7 +65,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. Build installer — failure
+### 5. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -50,7 +80,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. Build installer — failure
+### 6. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -65,7 +95,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 5. Build installer — failure
+### 7. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -80,7 +110,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 8. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -95,7 +125,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
+### 9. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -110,28 +140,13 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 8. Build installer — failure
+### 10. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
 - Commit: `857a5b2` — fix(plugin): show start feedback before translation prep and bill press context honestly
 - Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
 - Step: Run windows shard tests
-- Category: other
-
-- Error excerpt:
-
-```text
-(job log unavailable: HTTP 403)
-```
-
-### 9. Perf regression — failure
-
-- Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
-- Event: push · Branch: main
-- Commit: `857a5b2` — fix(plugin): show start feedback before translation prep and bill press context honestly
-- Job: bench · Leg: ubuntu-22.04
-- Step: Upload bench-current.json
 - Category: other
 
 - Error excerpt:
@@ -142,7 +157,37 @@
 
 ## Recent failures
 
-### 1. Build installer — failure
+### 1. Build Linux — failure
+
+- Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
+- Event: push · Branch: main
+- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Job: smoke-cargo-check · Leg: ubuntu-22.04
+- Step: cargo test (Tauri Rust host unit tests)
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. Build Linux — failure
+
+- Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
+- Event: push · Branch: main
+- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Job: Security audit · Leg: n/a
+- Step: (job-level failure)
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 3. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -157,7 +202,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. Build installer — failure
+### 4. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -172,7 +217,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. Build installer — failure
+### 5. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -187,7 +232,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 4. Build installer — failure
+### 6. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -202,7 +247,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 5. Build installer — failure
+### 7. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -217,7 +262,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 6. Build installer — failure
+### 8. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -232,7 +277,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 7. Build installer — failure
+### 9. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -247,7 +292,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 8. Build installer — failure
+### 10. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -262,7 +307,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 9. Perf regression — failure
+### 11. Perf regression — failure
 
 - Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
 - Event: push · Branch: main
@@ -277,7 +322,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 10. CI error collector — failure
+### 12. CI error collector — failure
 
 - Run: [47935973210](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935973210) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -292,7 +337,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 11. Build installer — failure
+### 13. Build installer — failure
 
 - Run: [47935850252](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935850252) (attempt 1)
 - Event: schedule · Branch: main
@@ -307,7 +352,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 12. Build installer — failure
+### 14. Build installer — failure
 
 - Run: [47935850252](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935850252) (attempt 1)
 - Event: schedule · Branch: main
@@ -322,7 +367,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 13. Build installer — failure
+### 15. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -337,7 +382,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 14. Build installer — failure
+### 16. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -352,7 +397,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 15. Build installer — failure
+### 17. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -367,7 +412,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 16. Build installer — failure
+### 18. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -382,7 +427,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 17. Build installer — failure
+### 19. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -397,7 +442,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 18. Build installer — failure
+### 20. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -412,7 +457,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 19. Build installer — failure
+### 21. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -427,7 +472,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 20. Build installer — failure
+### 22. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -442,7 +487,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 21. CI error collector — failure
+### 23. CI error collector — failure
 
 - Run: [47910024438](https://github.com/AbdallahIsDev/Lausu/actions/runs/47910024438) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -457,22 +502,127 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 22. Build installer — failure
+### 24. Build installer — failure
 
 - Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
 - Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: test (macos-15, 3.12) · Leg: macos-15, 3.12
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 25. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.11) · Leg: macos-15, 3.11
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 26. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.11, 0) · Leg: windows-2022, 3.11, 0
+- Step: Run windows shard tests
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 23. CI error collector — failure
+### 27. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.12, 2) · Leg: windows-2022, 3.12, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 28. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: (job-level failure)
+- Category: infrastructure/cancelled/timeout
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 29. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
+- Step: Run rustsec/audit-check@v2
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 30. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (windows-2022, 3.11, 2) · Leg: windows-2022, 3.11, 2
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 31. Build installer — failure
+
+- Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
+- Event: push · Branch: main
+- Commit: `c61648f` — fix(translation): wire plugin dictations to incremental translation
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 32. CI error collector — failure
 
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -487,7 +637,7 @@
 (no job log available)
 ```
 
-### 24. CI error collector — failure
+### 33. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -502,7 +652,7 @@
 (no job log available)
 ```
 
-### 25. Build installer — failure
+### 34. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
@@ -517,7 +667,7 @@
 (no job log available)
 ```
 
-### 26. Build installer — failure
+### 35. Build installer — failure
 
 - Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
 - Event: push · Branch: main
@@ -534,7 +684,23 @@
 
 ## Resolved recently
 
-### 1. CI error collector — failure
+### 1. Perf regression — failure
+
+- Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
+- Event: push · Branch: main
+- Commit: `857a5b2` — fix(plugin): show start feedback before translation prep and bill press context honestly
+- Job: bench · Leg: ubuntu-22.04
+- Step: Upload bench-current.json
+- Category: other
+- Fixed by: [48308743450](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743450) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. CI error collector — failure
 
 - Run: [47935973210](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935973210) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -550,7 +716,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 2. CI error collector — failure
+### 3. CI error collector — failure
 
 - Run: [47910024438](https://github.com/AbdallahIsDev/Lausu/actions/runs/47910024438) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -566,7 +732,7 @@
 (job log unavailable: HTTP 403)
 ```
 
-### 3. CI error collector — failure
+### 4. CI error collector — failure
 
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -582,7 +748,7 @@
 (no job log available)
 ```
 
-### 4. CI error collector — failure
+### 5. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
