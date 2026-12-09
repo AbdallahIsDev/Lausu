@@ -140,6 +140,13 @@ export const SHORTCUTS = {
 		category: "navigation",
 	},
 	openHelp: {
+		// Display stays the single "?" keycap: it names the RESULT
+		// character to look for on the user's own layout. The matcher
+		// below also accepts the Arabic-layout shifted-Slash character
+		// and physical Slash+Shift, so layouts whose shifted Slash is
+		// not "?" still fire; "Shift+/" would assume a US Slash label
+		// and the Layout Map API only exposes unshifted, Chromium-only
+		// labels, so neither was adopted.
 		keys: "?",
 		ariaKeyshortcuts: "?",
 		labelKey: "help.openHelp",
@@ -208,6 +215,45 @@ export const SHORTCUTS = {
 } as const satisfies Record<string, ShortcutDef>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;
+
+/** Gap (px) on each side of the "/" joining two alternative combos in a row. */
+export const ALT_SEPARATOR_GAP = 8;
+
+/** Structural subset of KeyboardEvent the help-shortcut matchers read. */
+export interface HelpShortcutEventLike {
+	key?: string;
+	code?: string;
+	shiftKey?: boolean;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	altKey?: boolean;
+	isComposing?: boolean;
+}
+
+/**
+ * The one matcher for the help shortcut, consumed by the App-level
+ * handler. Fires on the produced "?" (US-style shifted Slash), the
+ * Arabic-layout shifted-Slash character "؟" (U+061F), or physical
+ * Slash+Shift on layouts where neither glyph matches. Plain Slash
+ * never fires, Ctrl/Cmd/Alt chords never fire, and IME composition
+ * never fires (the keystroke belongs to the IME).
+ */
+export function matchesOpenHelp(e: HelpShortcutEventLike): boolean {
+	if (e.isComposing) return false;
+	if (e.ctrlKey || e.metaKey || e.altKey) return false;
+	if (e.key === "?" || e.key === "؟") return true;
+	return e.code === "Slash" && e.shiftKey === true;
+}
+
+/**
+ * Escape closes the help dialog, with any modifiers (Shift+Esc too).
+ * While an IME composition is active Escape confirms the composition
+ * instead, so it must not close the dialog.
+ */
+export function isHelpCloseKey(e: HelpShortcutEventLike): boolean {
+	if (e.isComposing) return false;
+	return e.key === "Escape";
+}
 
 /**
  * The six in-app bindings `useGlobalKeyboardShortcuts` actually

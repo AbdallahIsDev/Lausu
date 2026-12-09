@@ -113,11 +113,13 @@ export function PunctuationCheatSheet({
 				{PUNCTUATION_ENTRIES.map((entry) => (
 					<li
 						key={entry.labelKey}
-						className="flex items-center justify-between gap-2"
+						className="flex items-center gap-2"
 						data-testid="punctuation-cheat-sheet-entry"
 						data-character={entry.character}
 					>
-						<span className="text-muted-foreground">{t(entry.labelKey)}</span>
+						<span className="min-w-0 flex-1 text-muted-foreground">
+							{t(entry.labelKey)}
+						</span>
 						{/*
 						 * `<code>` is the correct semantic element here, these
 						 * are voice-inserted characters, not keyboard shortcuts.
@@ -125,7 +127,7 @@ export function PunctuationCheatSheet({
 						 * Visual styling is shared with the HelpOverlay shortcut
 						 * chips via the `<Kbd>` primitive (which renders `<code>`
 						 */}
-						<Kbd as="code" className="px-1.5">
+						<Kbd as="code" className="shrink-0 px-1.5">
 							{entry.character}
 						</Kbd>
 					</li>
@@ -181,7 +183,7 @@ export function PunctuationCheatSheetButton() {
 				// inner wrapper so the scrollbar can't escape the corner
 				// radius (same fix as the help overlay, Windows classic
 				// scrollbars ignore border-radius). shadow removed too.
-				className="w-110 max-h-[85vh] overflow-hidden shadow-none grid-rows-[auto_minmax(0,1fr)]"
+				className="w-110 max-h-[85vh] overflow-hidden shadow-none grid-rows-[auto_minmax(0,1fr)] p-6"
 			>
 				{/* Scroll wrapper, keeps the cheat sheet scrollable on
 				    small viewports (Bubble window can be ~320×240). */}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isHelpCloseKey, matchesOpenHelp } from "@/components/hotkey/shortcuts";
 
 export function useHelpOverlayShortcut(): {
 	showHelpOverlay: boolean;
@@ -9,7 +10,7 @@ export function useHelpOverlayShortcut(): {
 
 	useEffect(() => {
 		const handler = (e: KeyboardEvent) => {
-			if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			if (matchesOpenHelp(e)) {
 				const active = document.activeElement as HTMLElement | null;
 				const tag = active?.tagName?.toLowerCase();
 				if (
@@ -30,12 +31,13 @@ export function useHelpOverlayShortcut(): {
 					return;
 				e.preventDefault();
 				setShowHelpOverlay(true);
-			} else if (e.key === "Escape" && showHelpOverlay) {
+			} else if (isHelpCloseKey(e) && showHelpOverlay) {
 				// Stop the event from bubbling into Radix Modal's own
 				// Escape handler (and from triggering browser-default
 				// Exit Fullscreen / cancel actions on the page) so the
 				// help overlay closes deterministically without racing
-				// another Escape consumer.
+				// another Escape consumer. While composing, Escape is
+				// the IME's confirm key and never reaches this branch.
 				e.preventDefault();
 				e.stopPropagation();
 				setShowHelpOverlay(false);

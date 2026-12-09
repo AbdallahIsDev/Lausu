@@ -193,6 +193,24 @@ describe("App help overlay, RW-0 rewrite of test_app_has_question_mark_keydown_h
 		});
 	});
 
+	it("opens the help overlay on the Arabic-layout shifted-Slash character ؟", async () => {
+		const { default: App } = await import("@/App");
+		renderWithProviders(<App />);
+		await waitFor(() => {
+			expect(screen.getByTestId("home-page")).toBeTruthy();
+		});
+		fireEvent.keyDown(document, {
+			key: "؟",
+			code: "Slash",
+			shiftKey: true,
+		});
+		await waitFor(() => {
+			expect(
+				screen.getAllByText("Keyboard Shortcuts").length,
+			).toBeGreaterThanOrEqual(1);
+		});
+	});
+
 	it("does NOT open the help overlay when '?' is pressed with Ctrl held", async () => {
 		// App.tsx explicitly ignores '?' when Ctrl/Cmd/Alt is held so
 		// keyboard shortcuts like Ctrl+Shift+? (DevTools) don't pop
@@ -243,6 +261,52 @@ describe("App help overlay, RW-0 rewrite of test_help_overlay_closes_on_escape",
 
 	afterEach(() => {
 		cleanup();
+	});
+
+	it("pauses backend ESC-cancel while the dialog is open and resumes it on close", async () => {
+		// The backend ESC-cancel is an OS-level hotkey: the first Esc
+		// must close the dialog only. App pauses that gate on open and
+		// resumes on close (second Esc cancels a recording as before).
+		const pythonCall = vi.fn().mockResolvedValue(undefined);
+		(window as unknown as { python?: unknown }).python = {
+			call: pythonCall,
+		};
+		try {
+			const { default: App } = await import("@/App");
+			renderWithProviders(<App />);
+			await waitFor(() => {
+				expect(screen.getByTestId("home-page")).toBeTruthy();
+			});
+			expect(pythonCall).not.toHaveBeenCalledWith(
+				expect.objectContaining({ type: "set_esc_cancel_paused" }),
+			);
+
+			dispatchKey("?");
+			await waitFor(() => {
+				expect(
+					screen.getAllByText("Keyboard Shortcuts").length,
+				).toBeGreaterThanOrEqual(1);
+			});
+			await waitFor(() => {
+				expect(pythonCall).toHaveBeenCalledWith({
+					type: "set_esc_cancel_paused",
+					data: { paused: true },
+				});
+			});
+
+			dispatchKey("Escape");
+			await waitFor(() => {
+				expect(screen.queryByText("Keyboard Shortcuts")).toBeNull();
+			});
+			await waitFor(() => {
+				expect(pythonCall).toHaveBeenCalledWith({
+					type: "set_esc_cancel_paused",
+					data: { paused: false },
+				});
+			});
+		} finally {
+			delete (window as unknown as { python?: unknown }).python;
+		}
 	});
 
 	it("closes the help overlay when Escape is pressed", async () => {

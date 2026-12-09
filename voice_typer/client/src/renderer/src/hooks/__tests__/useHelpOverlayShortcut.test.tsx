@@ -28,13 +28,23 @@ function renderHook() {
 
 function dispatchKey(
 	key: string,
-	opts: { ctrl?: boolean; meta?: boolean; alt?: boolean } = {},
+	opts: {
+		ctrl?: boolean;
+		meta?: boolean;
+		alt?: boolean;
+		shift?: boolean;
+		code?: string;
+		isComposing?: boolean;
+	} = {},
 ) {
 	fireEvent.keyDown(document, {
 		key,
+		code: opts.code ?? "",
 		ctrlKey: opts.ctrl ?? false,
 		metaKey: opts.meta ?? false,
 		altKey: opts.alt ?? false,
+		shiftKey: opts.shift ?? false,
+		isComposing: opts.isComposing ?? false,
 	});
 }
 
@@ -78,6 +88,61 @@ describe("useHelpOverlayShortcut", () => {
 		// Once the dialog closes, the shortcut works again.
 		dispatchKey("?");
 		expect(view.getByText("open")).toBeTruthy();
+	});
+
+	it("opens on Arabic-layout ؟ and on physical Slash+Shift, never on plain Slash", () => {
+		const arabic = renderHook();
+		dispatchKey("؟", { code: "Slash", shift: true });
+		expect(arabic.view.getByText("open")).toBeTruthy();
+		cleanup();
+
+		const physical = renderHook();
+		dispatchKey("/", { code: "Slash", shift: true });
+		expect(physical.view.getByText("open")).toBeTruthy();
+		cleanup();
+
+		const plain = renderHook();
+		dispatchKey("/", { code: "Slash" });
+		expect(plain.view.getByText("closed")).toBeTruthy();
+	});
+
+	it("does not open while composing (IME owns the keystroke)", () => {
+		const { view } = renderHook();
+		dispatchKey("?", { isComposing: true });
+		dispatchKey("؟", { code: "Slash", shift: true, isComposing: true });
+		expect(view.getByText("closed")).toBeTruthy();
+	});
+
+	it("does not open while focus is in a textarea or contentEditable", () => {
+		const { view } = renderHook();
+		const textarea = document.createElement("textarea");
+		document.body.appendChild(textarea);
+		textarea.focus();
+		dispatchKey("?");
+		expect(view.getByText("closed")).toBeTruthy();
+		textarea.remove();
+
+		const editable = document.createElement("div");
+		editable.contentEditable = "true";
+		editable.tabIndex = -1;
+		// jsdom does not derive isContentEditable from the attribute.
+		Object.defineProperty(editable, "isContentEditable", { value: true });
+		document.body.appendChild(editable);
+		editable.focus();
+		dispatchKey("?");
+		expect(view.getByText("closed")).toBeTruthy();
+		editable.remove();
+	});
+
+	it("closes on Shift+Escape but not on Escape during IME composition", () => {
+		const { view } = renderHook();
+		dispatchKey("?");
+		expect(view.getByText("open")).toBeTruthy();
+		// Composing: Escape confirms the IME, dialog stays open.
+		dispatchKey("Escape", { isComposing: true });
+		expect(view.getByText("open")).toBeTruthy();
+		dispatchKey("Escape", { shift: true });
+		expect(view.getByText("closed")).toBeTruthy();
 	});
 
 	it("openHelp/closeHelp callbacks are stable and functional", () => {

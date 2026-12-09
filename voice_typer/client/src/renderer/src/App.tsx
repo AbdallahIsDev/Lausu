@@ -156,6 +156,24 @@ export default function App() {
 	const { sidebarCollapsed, setSidebarCollapsed } = useSidebarAutoCollapse();
 	const { call } = usePython();
 
+	// While the help dialog is open it owns Escape: pause the backend
+	// ESC-cancel (same gate hotkey capture uses) so the first Esc closes
+	// the dialog only; closing resumes it, so a second Esc cancels an
+	// active recording exactly as before.
+	useEffect(() => {
+		if (!showHelpOverlay) return;
+		void window.python?.call({
+			type: "set_esc_cancel_paused",
+			data: { paused: true },
+		});
+		return () => {
+			void window.python?.call({
+				type: "set_esc_cancel_paused",
+				data: { paused: false },
+			});
+		};
+	}, [showHelpOverlay]);
+
 	// Hidden owner unlock (Ctrl+Shift+Alt+D x3). Undocumented by design; the
 	// Plugins surface stays out of every user's navigation until it is typed.
 	useDeveloperModeUnlock(call);

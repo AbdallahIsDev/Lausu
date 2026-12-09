@@ -245,6 +245,67 @@ describe("SHORTCUTS catalog, single source of truth", () => {
 		}
 	});
 
+	it("matchesOpenHelp matrix: ?, Arabic ؟, Slash+Shift fire; plain Slash, chords, composing do not", async () => {
+		const { matchesOpenHelp } = await importCatalog();
+		// US layout: Shift+Slash produces "?" as the key value.
+		expect(matchesOpenHelp({ key: "?", code: "Slash", shiftKey: true })).toBe(
+			true,
+		);
+		expect(matchesOpenHelp({ key: "?" })).toBe(true);
+		// Arabic layout: Shift+Slash produces U+061F.
+		expect(matchesOpenHelp({ key: "؟", code: "Slash", shiftKey: true })).toBe(
+			true,
+		);
+		expect(matchesOpenHelp({ key: "؟" })).toBe(true);
+		// Physical position fallback for layouts producing neither glyph.
+		expect(matchesOpenHelp({ key: "/", code: "Slash", shiftKey: true })).toBe(
+			true,
+		);
+		expect(matchesOpenHelp({ key: ":", code: "Slash", shiftKey: true })).toBe(
+			true,
+		);
+		// Plain Slash alone never fires.
+		expect(matchesOpenHelp({ key: "/", code: "Slash" })).toBe(false);
+		expect(matchesOpenHelp({ key: "/", code: "Slash", shiftKey: false })).toBe(
+			false,
+		);
+		// Ctrl/Cmd/Alt chords never fire (DevTools etc. stay intact).
+		expect(matchesOpenHelp({ key: "?", ctrlKey: true })).toBe(false);
+		expect(matchesOpenHelp({ key: "؟", metaKey: true })).toBe(false);
+		expect(matchesOpenHelp({ key: "?", altKey: true })).toBe(false);
+		expect(
+			matchesOpenHelp({
+				key: "/",
+				code: "Slash",
+				shiftKey: true,
+				ctrlKey: true,
+			}),
+		).toBe(false);
+		// IME composition owns the keystroke.
+		expect(matchesOpenHelp({ key: "?", isComposing: true })).toBe(false);
+		expect(
+			matchesOpenHelp({
+				key: "/",
+				code: "Slash",
+				shiftKey: true,
+				isComposing: true,
+			}),
+		).toBe(false);
+	});
+
+	it("isHelpCloseKey: Escape (incl. Shift+Esc) closes, composing Escape does not", async () => {
+		const { isHelpCloseKey } = await importCatalog();
+		expect(isHelpCloseKey({ key: "Escape" })).toBe(true);
+		expect(isHelpCloseKey({ key: "Escape", shiftKey: true })).toBe(true);
+		expect(isHelpCloseKey({ key: "Escape", isComposing: true })).toBe(false);
+		expect(isHelpCloseKey({ key: "?" })).toBe(false);
+	});
+
+	it("ALT_SEPARATOR_GAP is the measured 8px alternative separator", async () => {
+		const { ALT_SEPARATOR_GAP } = await importCatalog();
+		expect(ALT_SEPARATOR_GAP).toBe(8);
+	});
+
 	it("is re-exported from the keyboard-shortcuts hook for backwards compat", async () => {
 		// Import BOTH modules in the same module registry (no reset
 		// between them) so the re-export identity is observable.
