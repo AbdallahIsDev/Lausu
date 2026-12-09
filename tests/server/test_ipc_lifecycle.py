@@ -58,6 +58,19 @@ class TestHeartbeatWatchdog:
         assert result is True, "heartbeat watchdog must return True when the heartbeat is overdue"
         server.app.quit.assert_called_once()
 
+    def test_long_gap_rebases_instead_of_quitting(self) -> None:
+        """A gap far past the timeout means the machine was suspended
+        (monotonic clocks keep counting through sleep) or frozen, not
+        that the predecessor died just now: rebase the clock and give
+        the predecessor one fresh timeout window instead of quitting
+        on the first post-wake check."""
+        server = _make_server()
+        server._last_heartbeat_at = time.monotonic() - 3600.0
+        result = server._check_heartbeat_timeout()
+        assert result is False
+        server.app.quit.assert_not_called()
+        assert server._last_heartbeat_at > time.monotonic() - 5.0
+
 
 class TestStopIdempotency:
     """``stop()`` is the canonical shutdown transition. Calling it twice"""

@@ -289,6 +289,20 @@ class LifecycleMixin:
         now = time.monotonic()
         if now - last <= _HEARTBEAT_TIMEOUT_SECONDS:
             return False
+        gap = now - last
+        if gap > _HEARTBEAT_TIMEOUT_SECONDS * 10:
+            # Monotonic clocks keep counting through suspend: a gap
+            # this far past the timeout is a sleep/freeze boundary,
+            # not a fresh predecessor death. Rebase and let the next
+            # check judge post-wake silence on its own window.
+            log.warning(
+                "[HEARTBEAT] long gap %.1fs since last heartbeat (timeout %.0fs) "
+                "-- likely suspend/freeze; rebasing clock instead of quitting",
+                gap,
+                _HEARTBEAT_TIMEOUT_SECONDS,
+            )
+            self._last_heartbeat_at = now
+            return False
         log.warning(
             "[HEARTBEAT] No heartbeat from predecessor in %.1fs (>%0.1fs) "
             "— backend will quit (predecessor likely crashed or was "
