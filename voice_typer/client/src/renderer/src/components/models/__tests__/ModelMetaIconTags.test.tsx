@@ -1,4 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -161,6 +167,27 @@ describe("metadata icon chips, icon-only with a hover/focus tooltip", () => {
 		const mod = await import("@/components/models/ModelMetaIconTags");
 		expect("CloudTag" in mod).toBe(false);
 		expect("SpeedTag" in mod).toBe(false);
+	});
+
+	it("clicking the globe chip while hovered keeps its tooltip open; leaving closes", async () => {
+		renderChip(<LanguageScopeTag languages={null} />);
+		const chip = screen.getByRole("button", { name: "Multilingual" });
+		fireEvent.pointerMove(chip, { pointerType: "mouse" });
+		await screen.findByRole("tooltip");
+
+		fireEvent.pointerDown(chip, { pointerType: "mouse" });
+		fireEvent.click(chip);
+		expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+		fireEvent.pointerLeave(chip, { pointerType: "mouse" });
+		fireEvent.pointerMove(document, {
+			pointerType: "mouse",
+			clientX: 999,
+			clientY: 999,
+		});
+		await waitFor(() =>
+			expect(chip.getAttribute("aria-describedby")).toBeFalsy(),
+		);
 	});
 
 	it("focusing a chip opens a tooltip carrying the same meaning", async () => {

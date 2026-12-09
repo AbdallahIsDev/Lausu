@@ -6,8 +6,6 @@ import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	type MouseEvent as ReactMouseEvent,
 	useMemo,
-	useRef,
-	useState,
 } from "react";
 import {
 	Tooltip,
@@ -55,56 +53,8 @@ export function InfoTooltip({
 			? t("a11y.moreInfoAbout", { label: contextLabel })
 			: t("a11y.moreInfo");
 	}, [contextLabel, locale]);
-	// Controlled open merged from hover+focus intent: Radix closes on
-	// trigger pointerdown/click, so closes are vetoed while either holds —
-	// except pointer-driven focus, which mouse-out must override.
-	const pointerOverRef = useRef(false);
-	const keyboardFocusedRef = useRef(false);
-	// A pointer press marks the following focus as pointer-driven, so
-	// pointerleave can close over it; Tab focus has no preceding press.
-	const pointerDownRef = useRef(false);
-	const dismissedRef = useRef(false);
-	const [open, setOpen] = useState(false);
-	const handleOpenChange = (next: boolean) => {
-		if (next) {
-			if (!dismissedRef.current) setOpen(true);
-		} else if (
-			dismissedRef.current ||
-			(!pointerOverRef.current && !keyboardFocusedRef.current)
-		) {
-			setOpen(false);
-		}
-	};
-	const intentProps = {
-		onPointerEnter: () => {
-			pointerOverRef.current = true;
-		},
-		onPointerMove: () => {
-			pointerOverRef.current = true;
-		},
-		onPointerDown: () => {
-			pointerDownRef.current = true;
-		},
-		onPointerUp: () => {
-			pointerDownRef.current = false;
-		},
-		onPointerLeave: () => {
-			pointerOverRef.current = false;
-			dismissedRef.current = false;
-			if (!keyboardFocusedRef.current) setOpen(false);
-		},
-		onFocus: () => {
-			keyboardFocusedRef.current = !pointerDownRef.current;
-			pointerDownRef.current = false;
-			dismissedRef.current = false;
-		},
-		onBlur: () => {
-			keyboardFocusedRef.current = false;
-			pointerDownRef.current = false;
-			dismissedRef.current = false;
-			if (!pointerOverRef.current) setOpen(false);
-		},
-	};
+	// Open/close intent (hover+focus merging, click veto, Escape) lives in
+	// the shared ui/tooltip wrapper; this component stays a thin trigger.
 	// Default (`triggerAs="button"`): a real <button> so keyboard +
 	// screen-reader users can focus the tooltip trigger via Tab. Radix
 	// Tooltip opens on focus by default, so no custom keydown handler is
@@ -124,7 +74,6 @@ export function InfoTooltip({
 	const triggerProps =
 		triggerAs === "inline"
 			? {
-					...intentProps,
 					tabIndex: 0 as const,
 					onClick: (event: ReactMouseEvent) => event.stopPropagation(),
 					onKeyDown: (event: ReactKeyboardEvent) => {
@@ -133,7 +82,7 @@ export function InfoTooltip({
 						event.stopPropagation();
 					},
 				}
-			: intentProps;
+			: undefined;
 	// The app's standard icon language is hugeicons, the help glyph is
 	// CircleQuestionMarkIcon (strokeWidth 2, 12px = h-3 w-3, decorative:
 	// aria-hidden; the trigger's aria-label is the accessible name).
@@ -151,7 +100,7 @@ export function InfoTooltip({
 		focusRing,
 	);
 	return (
-		<Tooltip open={open} onOpenChange={handleOpenChange}>
+		<Tooltip>
 			<TooltipTrigger asChild>
 				{triggerAs === "inline" ? (
 					// biome-ignore lint/a11y/useAriaPropsSupportedByRole: the aria-label IS the accessible name, the span deliberately claims no role inside the ancestor button (nested interactive semantics would confuse SRs).
@@ -173,15 +122,7 @@ export function InfoTooltip({
 					</button>
 				)}
 			</TooltipTrigger>
-			<TooltipContent
-				side="top"
-				align="center"
-				className="max-w-64"
-				onEscapeKeyDown={() => {
-					// Marks the following Radix close as an Escape dismissal, which handleOpenChange always accepts.
-					dismissedRef.current = true;
-				}}
-			>
+			<TooltipContent side="top" align="center" className="max-w-64">
 				{text}
 			</TooltipContent>
 		</Tooltip>

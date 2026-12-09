@@ -380,6 +380,37 @@ describe("SidebarActiveModel", () => {
 		).toBeTruthy();
 	});
 
+	it("dot tooltip opens on the top side, centered (never over the label)", async () => {
+		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
+		useAppStore.setState({ recordingState: "idle" });
+		renderCaption(<SidebarActiveModel />);
+		const btn = screen.getByTestId("sidebar-active-model-dot-button");
+
+		fireEvent.focus(btn);
+		await screen.findAllByText("Ready. Dictation is idle.");
+		const content = document.querySelector(
+			'[data-slot="tooltip-content"]',
+		) as HTMLElement;
+		expect(content.dataset.side).toBe("top");
+		expect(content.dataset.align).toBe("center");
+	});
+
+	it("dot tooltip text updates live while open", async () => {
+		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
+		useAppStore.setState({ recordingState: "idle" });
+		renderCaption(<SidebarActiveModel />);
+		const btn = screen.getByTestId("sidebar-active-model-dot-button");
+
+		fireEvent.focus(btn);
+		await screen.findAllByText("Ready. Dictation is idle.");
+
+		act(() => {
+			useAppStore.setState({ recordingState: "recording" });
+		});
+		const tips = await screen.findAllByText("Recording now.");
+		expect(tips.length).toBeGreaterThanOrEqual(1);
+	});
+
 	it("collapsed rail renders nothing (no clipped tooltip surface)", () => {
 		setConfigSnapshot({ asr_backend: "whisper", model_size: "large-v3" });
 		const { container } = renderCaption(<SidebarActiveModel collapsed />);

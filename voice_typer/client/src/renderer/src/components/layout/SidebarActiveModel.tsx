@@ -91,7 +91,11 @@ export function SidebarActiveModel({
 						/>
 					</button>
 				</TooltipTrigger>
-				<TooltipContent side="right">{tooltipText}</TooltipContent>
+				{/* Top, not right: the dot sits beside the model label, so a
+				    rightward tooltip would cover the label it describes. */}
+				<TooltipContent side="top" align="center" sideOffset={4}>
+					{tooltipText}
+				</TooltipContent>
 			</Tooltip>
 			<span className="min-w-0 truncate text-xs text-muted-foreground">
 				{engine}

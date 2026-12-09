@@ -29,6 +29,11 @@ import { Spinner } from "@/components/feedback/Spinner";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useNavigation } from "@/hooks/useNavigation";
 import { useT } from "@/i18n/i18n";
 import { cn, PAGE_SHELL_CLASS } from "@/lib/utils";
@@ -289,37 +294,49 @@ export default function MediaPage() {
 									}}
 								/>
 								{source === "" ? (
-									<button
-										type="button"
-										aria-label={t("media.paste")}
-										title={t("media.paste")}
-										onClick={() => void onPasteFromClipboard()}
-										disabled={atCapacity || running}
-										className="absolute inset-y-0 end-2 my-auto flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-										data-testid="media-source-paste"
-									>
-										<HugeiconsIcon
-											icon={ClipboardListIcon}
-											strokeWidth={2}
-											className="h-3.5 w-3.5"
-										/>
-									</button>
+									<Tooltip>
+										<TooltipTrigger asChild>
+											<button
+												type="button"
+												aria-label={t("media.paste")}
+												onClick={() => void onPasteFromClipboard()}
+												disabled={atCapacity || running}
+												className="absolute inset-y-0 end-2 my-auto flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+												data-testid="media-source-paste"
+											>
+												<HugeiconsIcon
+													icon={ClipboardListIcon}
+													strokeWidth={2}
+													className="h-3.5 w-3.5"
+												/>
+											</button>
+										</TooltipTrigger>
+										<TooltipContent side="top">
+											{t("media.paste")}
+										</TooltipContent>
+									</Tooltip>
 								) : (
-									<button
-										type="button"
-										aria-label={t("media.clearInput")}
-										title={t("media.clearInput")}
-										onClick={onClear}
-										disabled={atCapacity || running}
-										className="absolute inset-y-0 end-2 my-auto flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-										data-testid="media-source-clear"
-									>
-										<HugeiconsIcon
-											icon={Cancel01Icon}
-											strokeWidth={2}
-											className="h-3.5 w-3.5"
-										/>
-									</button>
+									<Tooltip>
+										<TooltipTrigger asChild>
+											<button
+												type="button"
+												aria-label={t("media.clearInput")}
+												onClick={onClear}
+												disabled={atCapacity || running}
+												className="absolute inset-y-0 end-2 my-auto flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+												data-testid="media-source-clear"
+											>
+												<HugeiconsIcon
+													icon={Cancel01Icon}
+													strokeWidth={2}
+													className="h-3.5 w-3.5"
+												/>
+											</button>
+										</TooltipTrigger>
+										<TooltipContent side="top">
+											{t("media.clearInput")}
+										</TooltipContent>
+									</Tooltip>
 								)}
 							</div>
 						</div>

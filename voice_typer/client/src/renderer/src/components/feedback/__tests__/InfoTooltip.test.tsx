@@ -255,6 +255,13 @@ describe("InfoTooltip, contextLabel disambiguation (BG-R13)", () => {
 		expect(trigger.getAttribute("aria-describedby")).toBeTruthy();
 
 		fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
+		// A real mouse-out continues with a move away; Radix's grace-area
+		// tracking closes the tooltip on that move (shared ui/tooltip).
+		fireEvent.pointerMove(document, {
+			pointerType: "mouse",
+			clientX: 999,
+			clientY: 999,
+		});
 		await waitFor(() =>
 			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
 		);
@@ -276,6 +283,11 @@ describe("InfoTooltip, contextLabel disambiguation (BG-R13)", () => {
 		trigger.focus();
 		fireEvent.click(trigger);
 		fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
+		fireEvent.pointerMove(document, {
+			pointerType: "mouse",
+			clientX: 999,
+			clientY: 999,
+		});
 		await waitFor(() =>
 			expect(trigger.getAttribute("aria-describedby")).toBeFalsy(),
 		);
