@@ -11,11 +11,15 @@ import {
 	hugeiconsReactMock,
 } from "@/__tests__/helpers/stableMocks";
 import { DebugPanel } from "@/components/debug/DebugPanel";
-import { AssistantOrb } from "../AssistantOrb";
-import { ClickableKeycap } from "../ClickableKeycap";
-import { ExplorationLayout } from "../ExplorationLayout";
-import { type HeroVariantProps, HeroVariants } from "../HeroVariants";
+import { formatHotkey } from "@/components/hotkey/hotkey-utils";
+import { AssistantOrb } from "@/pages/home/components/AssistantOrb";
+import { ClickableKeycap } from "@/pages/home/components/ClickableKeycap";
 import {
+	TwinOrbHero,
+	type TwinOrbHeroProps,
+} from "@/pages/home/components/TwinOrbHero";
+import {
+	ASSISTANT_UI_ENABLED,
 	cycleAssistantPreview,
 	EXPLORATION_DEFAULTS,
 	getHomeExplorations,
@@ -28,8 +32,8 @@ vi.mock("@hugeicons/react", () => hugeiconsReactMock());
 vi.mock("@hugeicons/core-free-icons", () => hugeiconsCoreMock());
 
 function makeHeroProps(
-	overrides: Partial<HeroVariantProps> = {},
-): HeroVariantProps {
+	overrides: Partial<TwinOrbHeroProps> = {},
+): TwinOrbHeroProps {
 	return {
 		dictation: {
 			isRecording: false,
@@ -42,7 +46,6 @@ function makeHeroProps(
 		noModelSelected: false,
 		onOpenModels: vi.fn(),
 		pressText: "Press",
-		orClickText: "or click to dictate",
 		...overrides,
 	};
 }
@@ -50,6 +53,10 @@ function makeHeroProps(
 function PreviewProbe() {
 	const prefs = useHomeExplorations();
 	return <div data-testid="preview-state">{prefs.assistantPreview}</div>;
+}
+
+function keycapsIn(el: HTMLElement): HTMLElement[] {
+	return within(el).getAllByTestId("clickable-keycap");
 }
 
 beforeEach(() => {
@@ -64,16 +71,26 @@ afterEach(() => {
 });
 
 describe("exploration store", () => {
-	it("defaults are the shipped Home (all Default, panel hidden)", () => {
+	it("defaults: assistant hidden, native traffic lights, actual platform", () => {
 		expect(getHomeExplorations()).toEqual(EXPLORATION_DEFAULTS);
-		expect(getHomeExplorations().hero).toBe("default");
-		expect(getHomeExplorations().cards).toBe("default");
+		expect(ASSISTANT_UI_ENABLED).toBe(false);
+		expect(getHomeExplorations().showAssistant).toBe(false);
+		expect(getHomeExplorations().trafficLights).toBe("native");
 		expect(getHomeExplorations().platform).toBe("actual");
+		expect(getHomeExplorations().assistantPreview).toBe("idle");
+		expect(getHomeExplorations()).not.toHaveProperty("hero");
+		expect(getHomeExplorations()).not.toHaveProperty("cards");
+		expect(getHomeExplorations()).not.toHaveProperty("assistantVisual");
 	});
 
 	it("reset restores defaults and writes nothing to localStorage", () => {
 		const spy = vi.spyOn(Storage.prototype, "setItem");
-		setHomeExplorations({ hero: "v2", cards: "joined", platform: "macos" });
+		setHomeExplorations({
+			showAssistant: true,
+			trafficLights: "muted",
+			platform: "macos",
+			assistantPreview: "speaking",
+		});
 		resetHomeExplorations();
 		expect(getHomeExplorations()).toEqual(EXPLORATION_DEFAULTS);
 		expect(spy).not.toHaveBeenCalled();
@@ -91,9 +108,11 @@ describe("ClickableKeycap", () => {
 	it("pointer down/up inside triggers once, with press transform", () => {
 		const onActivate = vi.fn();
 		render(
-			<ClickableKeycap aria-label="Dictate" onActivate={onActivate}>
-				Caps Lock
-			</ClickableKeycap>,
+			<ClickableKeycap
+				label="Caps Lock"
+				ariaLabel="Dictate"
+				onActivate={onActivate}
+			/>,
 		);
 		const el = screen.getByTestId("clickable-keycap");
 		fireEvent.pointerDown(el);
@@ -106,9 +125,11 @@ describe("ClickableKeycap", () => {
 	it("leaving while down cancels the activation", () => {
 		const onActivate = vi.fn();
 		render(
-			<ClickableKeycap aria-label="Dictate" onActivate={onActivate}>
-				Caps Lock
-			</ClickableKeycap>,
+			<ClickableKeycap
+				label="Caps Lock"
+				ariaLabel="Dictate"
+				onActivate={onActivate}
+			/>,
 		);
 		const el = screen.getByTestId("clickable-keycap");
 		fireEvent.pointerDown(el);
@@ -120,13 +141,13 @@ describe("ClickableKeycap", () => {
 	it("Enter and Space trigger from the keyboard (native button click)", () => {
 		const onActivate = vi.fn();
 		render(
-			<ClickableKeycap aria-label="Dictate" onActivate={onActivate}>
-				Caps Lock
-			</ClickableKeycap>,
+			<ClickableKeycap
+				label="Caps Lock"
+				ariaLabel="Dictate"
+				onActivate={onActivate}
+			/>,
 		);
 		const el = screen.getByRole("button", { name: "Dictate" });
-		// Browsers dispatch a native click for Enter/Space on a real
-		// <button>; jsdom fireEvent does not, so dispatch both halves.
 		fireEvent.keyDown(el, { key: "Enter" });
 		fireEvent.click(el);
 		fireEvent.keyDown(el, { key: " " });
@@ -138,9 +159,12 @@ describe("ClickableKeycap", () => {
 	it("disabled never activates (orb semantics)", () => {
 		const onActivate = vi.fn();
 		render(
-			<ClickableKeycap aria-label="Dictate" onActivate={onActivate} disabled>
-				Caps Lock
-			</ClickableKeycap>,
+			<ClickableKeycap
+				label="Caps Lock"
+				ariaLabel="Dictate"
+				onActivate={onActivate}
+				disabled
+			/>,
 		);
 		const el = screen.getByTestId("clickable-keycap");
 		fireEvent.pointerDown(el);
@@ -150,15 +174,16 @@ describe("ClickableKeycap", () => {
 	});
 });
 
-describe("AssistantOrb preview", () => {
+describe("AssistantOrb placeholder", () => {
 	it("click cycles preview and never touches dictation", () => {
+		const dictationOnClick = vi.fn();
 		render(
 			<>
+				<MicProbe onClick={dictationOnClick} />
 				<AssistantOrb
 					size={80}
-					visual="ring-color"
 					state={getHomeExplorations().assistantPreview}
-					onActivate={cycleAssistantPreview}
+					onClick={cycleAssistantPreview}
 				/>
 				<PreviewProbe />
 			</>,
@@ -166,104 +191,159 @@ describe("AssistantOrb preview", () => {
 		const orb = screen.getByLabelText("Talk to assistant (preview)");
 		fireEvent.click(orb);
 		expect(screen.getByTestId("preview-state").textContent).toBe("listening");
+		expect(dictationOnClick).not.toHaveBeenCalled();
 		fireEvent.click(orb);
 		expect(screen.getByTestId("preview-state").textContent).toBe("idle");
 	});
 
-	it.each([
-		"mascot-clover",
-		"mascot-flower",
-		"mascot-ghost",
-		"mascot-square",
-	] as const)("renders mascot %s", (visual) => {
-		render(
-			<AssistantOrb
-				size={56}
-				visual={visual}
-				state="listening"
-				frozen
-				onActivate={() => {}}
-			/>,
-		);
-		expect(screen.getByLabelText("Talk to assistant (preview)")).toBeTruthy();
-	});
-});
-
-describe("hero variants", () => {
-	it.each(["v1", "v2", "v3", "v4"] as const)(
-		"renders %s with real mic button",
-		(variant) => {
-			const props = makeHeroProps();
-			render(<HeroVariants {...props} variant={variant} />);
-			expect(screen.getByTestId(`home-exploration-${variant}`)).toBeTruthy();
-			expect(screen.getByTestId("mic-toggle-button")).toBeTruthy();
+	it.each(["idle", "listening", "processing", "speaking"] as const)(
+		"renders state %s as a button with the given size",
+		(state) => {
+			render(<AssistantOrb size={80} state={state} onClick={() => {}} />);
+			const orb = screen.getByTestId("assistant-orb");
+			expect(orb.getAttribute("data-state")).toBe(state);
+			expect(orb.parentElement?.style.width).toBe("80px");
 		},
 	);
 
-	it("V2 dictation keycap fires the dictation handler; assistant keycap does not", () => {
+	it("renders static (no button) without onClick", () => {
+		render(<AssistantOrb size={80} state="idle" />);
+		expect(screen.getByTestId("assistant-orb-static")).toBeTruthy();
+		expect(screen.queryByTestId("assistant-orb")).toBeNull();
+	});
+});
+
+function MicProbe({ onClick }: { onClick: () => void }) {
+	return (
+		<button type="button" onClick={onClick}>
+			dictation-probe
+		</button>
+	);
+}
+
+describe("TwinOrbHero", () => {
+	it("flag off + preview off: assistant column absent, dictation alone", () => {
+		render(<TwinOrbHero {...makeHeroProps()} />);
+		expect(screen.getByTestId("home-dictation-column")).toBeTruthy();
+		expect(screen.queryByTestId("home-assistant-column")).toBeNull();
+		expect(screen.getByTestId("mic-toggle-button")).toBeTruthy();
+		expect(screen.getByText("Press")).toBeTruthy();
+		expect(screen.getByText("Caps Lock")).toBeTruthy();
+		expect(document.body.textContent).not.toContain("or click");
+	});
+
+	it("preview on: two columns, assistant hint splits Alt + Space", () => {
+		setHomeExplorations({ showAssistant: true });
+		render(<TwinOrbHero {...makeHeroProps()} />);
+		const assistant = screen.getByTestId("home-assistant-column");
+		expect(assistant).toBeTruthy();
+		expect(within(assistant).getByText("to talk to assistant")).toBeTruthy();
+		const caps = keycapsIn(assistant).map((el) => el.textContent);
+		expect(caps).toEqual(["Alt", "Space"]);
+		expect(screen.getByTestId("assistant-orb")).toBeTruthy();
+	});
+
+	it("dictation keycap calls the dictation handler; assistant keycap does not", () => {
+		setHomeExplorations({ showAssistant: true });
 		const props = makeHeroProps();
-		render(<HeroVariants {...props} variant="v2" />);
-		const dictationKeycap = screen
-			.getAllByLabelText("Start dictation")
-			.find((el) => el.getAttribute("data-testid") === "clickable-keycap");
-		fireEvent.pointerDown(dictationKeycap as HTMLElement);
-		fireEvent.pointerUp(dictationKeycap as HTMLElement);
+		render(<TwinOrbHero {...props} />);
+		const dictationCap = keycapsIn(
+			screen.getByTestId("home-dictation-column"),
+		)[0] as HTMLElement;
+		fireEvent.pointerDown(dictationCap);
+		fireEvent.pointerUp(dictationCap);
 		expect(props.dictation.onClick).toHaveBeenCalledTimes(1);
-		const assistantKeycaps = screen.getAllByLabelText(
-			"Talk to assistant (preview)",
-		);
-		// orb button + keycap both carry the label; activate the keycap one
-		const keycap = assistantKeycaps.find(
-			(el) => el.getAttribute("data-testid") === "clickable-keycap",
-		);
-		expect(keycap).toBeTruthy();
-		fireEvent.pointerDown(keycap as HTMLElement);
-		fireEvent.pointerUp(keycap as HTMLElement);
+		expect(getHomeExplorations().assistantPreview).toBe("idle");
+
+		const assistantCap = keycapsIn(
+			screen.getByTestId("home-assistant-column"),
+		)[0] as HTMLElement;
+		fireEvent.pointerDown(assistantCap);
+		fireEvent.pointerUp(assistantCap);
 		expect(props.dictation.onClick).toHaveBeenCalledTimes(1);
 		expect(getHomeExplorations().assistantPreview).toBe("listening");
 	});
 
-	it("V4 uses today's 80px dictation orb and a 20px frozen assistant icon", () => {
-		render(<HeroVariants {...makeHeroProps()} variant="v4" />);
-		const wrap = screen.getByTestId("home-exploration-v4");
-		expect(within(wrap).getByTestId("scaled-mic-toggle").dataset.size).toBe(
-			"80",
+	it("chord hotkey renders one keycap per key", () => {
+		render(<TwinOrbHero {...makeHeroProps({ hotkey: "Ctrl+Shift+V" })} />);
+		const caps = keycapsIn(screen.getByTestId("home-dictation-column")).map(
+			(el) => el.textContent,
 		);
-		const icon = within(wrap).getByTestId("assistant-orb-static");
-		expect(icon.style.width).toBe("20px");
+		expect(caps).toEqual(["Ctrl", "Shift", "V"]);
 	});
-});
 
-describe("ExplorationLayout cards", () => {
-	function renderLayout() {
-		return render(
-			<ExplorationLayout
-				{...makeHeroProps()}
-				heroDefault={<div>hero-default</div>}
-				statsNode={<div>stats-node</div>}
-				recentNode={<div>recent-node</div>}
+	it("hotkey-unset keeps the formatted label and no trailing hint text", () => {
+		render(<TwinOrbHero {...makeHeroProps({ hotkey: formatHotkey("") })} />);
+		const caps = keycapsIn(screen.getByTestId("home-dictation-column")).map(
+			(el) => el.textContent,
+		);
+		expect(caps).toEqual([formatHotkey("")]);
+		expect(document.body.textContent).not.toContain("or click");
+	});
+
+	it("recording state keeps the Press hint (no or-click text)", () => {
+		render(
+			<TwinOrbHero
+				{...makeHeroProps({
+					dictation: {
+						isRecording: true,
+						disabled: false,
+						onClick: vi.fn(),
+						label: "Stop dictation",
+					},
+				})}
 			/>,
 		);
-	}
-
-	it("default renders slots as-is with no joined wrapper", () => {
-		renderLayout();
-		expect(screen.queryByTestId("home-cards-joined")).toBeNull();
-		expect(screen.getByText("hero-default")).toBeTruthy();
-		expect(screen.getByText("stats-node")).toBeTruthy();
-		expect(screen.getByText("recent-node")).toBeTruthy();
+		expect(screen.getByText("Press")).toBeTruthy();
+		expect(document.body.textContent).not.toContain("or click");
 	});
 
-	it("joined wraps stats+recent in one rounded outer with divider", () => {
-		setHomeExplorations({ cards: "joined" });
-		renderLayout();
-		const outer = screen.getByTestId("home-cards-joined");
-		expect(outer.className).toContain("rounded-lg");
-		expect(outer.className).toContain("bg-border/10");
-		expect(outer.className).toContain("overflow-hidden");
-		expect(outer.className).toContain("divide-y");
-		expect(within(outer).getByText("stats-node")).toBeTruthy();
-		expect(within(outer).getByText("recent-node")).toBeTruthy();
+	it.each([
+		["status", "Transcribing… please wait"],
+		["status", "Loading model…"],
+	] as const)(
+		"status hint %s renders verbatim, no keycaps",
+		(variant, text) => {
+			render(<TwinOrbHero {...makeHeroProps({ hint: { variant, text } })} />);
+			const line = screen.getByText(text);
+			expect(line.closest("output")).not.toBeNull();
+			expect(
+				within(screen.getByTestId("home-dictation-column")).queryByTestId(
+					"clickable-keycap",
+				),
+			).toBeNull();
+			expect(document.body.textContent).not.toContain("or click");
+		},
+	);
+
+	it("error hint renders verbatim as an alert", () => {
+		render(
+			<TwinOrbHero
+				{...makeHeroProps({
+					hint: { variant: "error", text: "Device unavailable" },
+				})}
+			/>,
+		);
+		const output = screen.getByText("Device unavailable").closest("output");
+		expect(output?.getAttribute("role")).toBe("alert");
+		expect(document.body.textContent).not.toContain("or click");
+	});
+
+	it("no-model hint is a button that opens Models", () => {
+		const props = makeHeroProps({
+			hint: {
+				variant: "error",
+				text: "No model selected. Go to the models page to select a model.",
+			},
+			noModelSelected: true,
+		});
+		render(<TwinOrbHero {...props} />);
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "No model selected. Go to the models page to select a model.",
+			}),
+		);
+		expect(props.onOpenModels).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -272,16 +352,24 @@ describe("DebugPanel", () => {
 		setHomeExplorations({ panelVisible: true });
 		render(<DebugPanel />);
 		expect(screen.getByTestId("debug-panel")).toBeTruthy();
-		fireEvent.click(screen.getByTestId("debug-hero-v2"));
-		expect(getHomeExplorations().hero).toBe("v2");
-		fireEvent.click(screen.getByTestId("debug-cards-joined"));
-		expect(getHomeExplorations().cards).toBe("joined");
+		expect(screen.queryByTestId("debug-hero-v2")).toBeNull();
+		expect(screen.queryByTestId("debug-cards-joined")).toBeNull();
+
+		fireEvent.click(screen.getByTestId("debug-show-assistant"));
+		expect(getHomeExplorations().showAssistant).toBe(true);
+		fireEvent.click(screen.getByTestId("debug-preview-listening"));
+		expect(getHomeExplorations().assistantPreview).toBe("listening");
 		fireEvent.click(screen.getByTestId("debug-platform-macos"));
 		expect(getHomeExplorations().platform).toBe("macos");
+		fireEvent.click(screen.getByTestId("debug-traffic-lights-muted"));
+		expect(getHomeExplorations().trafficLights).toBe("muted");
+
 		fireEvent.click(screen.getByTestId("debug-reset-all"));
-		expect(getHomeExplorations().hero).toBe("default");
-		expect(getHomeExplorations().cards).toBe("default");
-		expect(getHomeExplorations().panelVisible).toBe(true);
+		expect(getHomeExplorations()).toEqual({
+			...EXPLORATION_DEFAULTS,
+			panelVisible: true,
+		});
+		expect(screen.getByTestId("debug-panel")).toBeTruthy();
 	});
 
 	it("renders nothing while the panel is toggled off", () => {

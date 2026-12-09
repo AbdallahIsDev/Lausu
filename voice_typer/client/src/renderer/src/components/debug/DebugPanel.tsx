@@ -1,9 +1,10 @@
-// DEV-only Home exploration switcher. Mounted from App.tsx under
+// DEV-only Home assistant preview switcher. Mounted from App.tsx under
 // `import.meta.env.DEV` exactly; visibility toggled from Settings ->
 // General (dev row). State is in-memory only (home-explorations/store):
-// restart = Default. Mirrors the deleted DebugPanel pattern (git history).
+// restart = defaults. Mirrors the deleted DebugPanel pattern (git history).
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
 	resetHomeExplorations,
 	setHomeExplorations,
@@ -76,84 +77,43 @@ export function DebugPanel() {
 			</div>
 			{open && (
 				<div className="divide-y divide-border/8 border-t border-border/8">
+					<div className="flex items-center justify-between gap-2 px-3 py-2">
+						<span className="text-[11px] font-medium text-muted-foreground">
+							Show assistant column (preview)
+						</span>
+						<Switch
+							checked={prefs.showAssistant}
+							onCheckedChange={(checked) =>
+								setHomeExplorations({ showAssistant: checked })
+							}
+							aria-label="Show assistant column (preview)"
+							data-testid="debug-show-assistant"
+						/>
+					</div>
 					<ChoiceRow
-						label="Hero"
-						current={prefs.hero}
+						label="Assistant preview state"
+						current={prefs.assistantPreview}
 						onSelect={(v) =>
 							setHomeExplorations({
-								hero: v as typeof prefs.hero,
+								assistantPreview: v as typeof prefs.assistantPreview,
 							})
 						}
 						choices={[
+							{ value: "idle", label: "Idle", testId: "debug-preview-idle" },
 							{
-								value: "default",
-								label: "Default",
-								testId: "debug-hero-default",
-							},
-							{ value: "v1", label: "V1", testId: "debug-hero-v1" },
-							{ value: "v2", label: "V2", testId: "debug-hero-v2" },
-							{ value: "v3", label: "V3", testId: "debug-hero-v3" },
-							{ value: "v4", label: "V4", testId: "debug-hero-v4" },
-							{ value: "v5", label: "V5", testId: "debug-hero-v5" },
-						]}
-					/>
-					<ChoiceRow
-						label="Cards"
-						current={prefs.cards}
-						onSelect={(v) =>
-							setHomeExplorations({ cards: v as typeof prefs.cards })
-						}
-						choices={[
-							{
-								value: "default",
-								label: "Default",
-								testId: "debug-cards-default",
+								value: "listening",
+								label: "Listening",
+								testId: "debug-preview-listening",
 							},
 							{
-								value: "joined",
-								label: "Joined",
-								testId: "debug-cards-joined",
-							},
-						]}
-					/>
-					<ChoiceRow
-						label="Assistant visual"
-						current={prefs.assistantVisual}
-						onSelect={(v) =>
-							setHomeExplorations({
-								assistantVisual: v as typeof prefs.assistantVisual,
-							})
-						}
-						choices={[
-							{
-								value: "ring-color",
-								label: "Ring color",
-								testId: "debug-assistant-ring-color",
+								value: "processing",
+								label: "Processing",
+								testId: "debug-preview-processing",
 							},
 							{
-								value: "ring-mono",
-								label: "Ring mono",
-								testId: "debug-assistant-ring-mono",
-							},
-							{
-								value: "mascot-clover",
-								label: "Clover",
-								testId: "debug-assistant-mascot-clover",
-							},
-							{
-								value: "mascot-flower",
-								label: "Flower",
-								testId: "debug-assistant-mascot-flower",
-							},
-							{
-								value: "mascot-ghost",
-								label: "Ghost",
-								testId: "debug-assistant-mascot-ghost",
-							},
-							{
-								value: "mascot-square",
-								label: "Square",
-								testId: "debug-assistant-mascot-square",
+								value: "speaking",
+								label: "Speaking",
+								testId: "debug-preview-speaking",
 							},
 						]}
 					/>
@@ -177,29 +137,23 @@ export function DebugPanel() {
 						]}
 					/>
 					<ChoiceRow
-						label="Assistant preview"
-						current={prefs.assistantPreview}
+						label="Simulated traffic lights"
+						current={prefs.trafficLights}
 						onSelect={(v) =>
 							setHomeExplorations({
-								assistantPreview: v as typeof prefs.assistantPreview,
+								trafficLights: v as typeof prefs.trafficLights,
 							})
 						}
 						choices={[
-							{ value: "idle", label: "Idle", testId: "debug-preview-idle" },
 							{
-								value: "listening",
-								label: "Listening",
-								testId: "debug-preview-listening",
+								value: "native",
+								label: "Native style",
+								testId: "debug-traffic-lights-native",
 							},
 							{
-								value: "processing",
-								label: "Processing",
-								testId: "debug-preview-processing",
-							},
-							{
-								value: "speaking",
-								label: "Speaking",
-								testId: "debug-preview-speaking",
+								value: "muted",
+								label: "Muted until hover",
+								testId: "debug-traffic-lights-muted",
 							},
 						]}
 					/>

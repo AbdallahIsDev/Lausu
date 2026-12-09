@@ -1,18 +1,9 @@
-// In-memory-only Home exploration state (DEV panel driven).
-// No localStorage / persistence: app restart always returns to Default,
-// which must stay pixel-identical to the shipped Home.
+// In-memory-only Home assistant preview state (DEV panel driven).
+// No localStorage / persistence: app restart always returns to defaults.
 import { useSyncExternalStore } from "react";
 
-export type HeroVariant = "default" | "v1" | "v2" | "v3" | "v4" | "v5";
-export type CardsMode = "default" | "joined";
-export type AssistantVisual =
-	| "ring-color"
-	| "ring-mono"
-	| "mascot-clover"
-	| "mascot-flower"
-	| "mascot-ghost"
-	| "mascot-square";
 export type PlatformPreview = "actual" | "macos";
+export type TrafficLightsMode = "native" | "muted";
 export type AssistantPreviewState =
 	| "idle"
 	| "listening"
@@ -20,24 +11,25 @@ export type AssistantPreviewState =
 	| "speaking";
 
 export interface HomeExplorations {
-	hero: HeroVariant;
-	cards: CardsMode;
-	assistantVisual: AssistantVisual;
+	showAssistant: boolean;
+	trafficLights: TrafficLightsMode;
 	platform: PlatformPreview;
 	assistantPreview: AssistantPreviewState;
 	panelVisible: boolean;
 }
 
 export const EXPLORATION_DEFAULTS: HomeExplorations = {
-	hero: "default",
-	cards: "default",
-	assistantVisual: "ring-color",
+	showAssistant: false,
+	trafficLights: "native",
 	platform: "actual",
 	assistantPreview: "idle",
 	panelVisible: false,
 };
 
-/** Placeholder assistant hotkey (exploration only, no backend binding). */
+/** Flips when live assistant ships. */
+export const ASSISTANT_UI_ENABLED = false;
+
+/** Placeholder assistant hotkey (preview only, no backend binding). */
 export const ASSISTANT_HOTKEY_LABEL = "Alt + Space";
 
 let state: HomeExplorations = { ...EXPLORATION_DEFAULTS };

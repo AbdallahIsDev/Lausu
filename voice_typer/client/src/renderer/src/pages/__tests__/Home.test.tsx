@@ -63,7 +63,8 @@ describe("Home page", () => {
 
 		// The dynamic status line shows the default hotkey hint for the
 		// idle state (config still loading, no error, no preparing state).
-		expect(screen.getByText("or click to dictate")).toBeTruthy();
+		expect(screen.getByText("Press")).toBeTruthy();
+		expect(screen.queryByText("or click to dictate")).toBeNull();
 		// The hotkey chip renders the default hotkey from the shared
 		// store fallback (HOTKEY_DEFAULT), never a stale placeholder.
 		expect(screen.getByText("Caps Lock")).toBeTruthy();

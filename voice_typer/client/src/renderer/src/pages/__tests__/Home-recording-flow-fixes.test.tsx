@@ -11,7 +11,7 @@
  *     text inside the single dynamic status line below the mic button
  *     (not a separate error card above it).
  *   - The single dynamic status line swaps between the default
- *     "Press <hotkey> or click to dictate" hint and red error text
+ *     "Press <hotkey>" hint and red error text
  *     (pack progress is a toast, never this line).
  *   - A live MM:SS recording timer is rendered in the title-bar
  *     center (HomeStatusIndicator) while recording on Home.
@@ -209,15 +209,15 @@ describe("Home renders the single dynamic status line below the mic button", () 
 		cleanup();
 	});
 
-	it("renders the default 'Press <hotkey> or click to dictate' hint when idle", async () => {
+	it("renders the default 'Press <hotkey>' hint when idle", async () => {
 		const { useAppStore } = await import("@/stores/appStore");
 		useAppStore.setState({ recordingState: "idle", lastError: null });
 
 		await renderHome();
 
-		// en.json values for home.press / home.pressOrClick.
+		// en.json value for home.press; no trailing or-click text.
 		expect(screen.getByText("Press")).toBeTruthy();
-		expect(screen.getByText("or click to dictate")).toBeTruthy();
+		expect(screen.queryByText("or click to dictate")).toBeNull();
 		// No separate preparing/status line is rendered alongside.
 		expect(screen.queryByText("Preparing offline engine…")).toBeNull();
 	});
@@ -350,12 +350,14 @@ describe("Home renders the single dynamic status line below the mic button", () 
 		// uses). Pack progress surfaces via the App-level toast, so
 		// the status line keeps the default hotkey hint even though
 		// the pack was never reported ready.
-		const micButton = screen.getByRole("button", {
-			name: /start dictation/i,
-		});
-		fireEvent.click(micButton);
+		// Mic orb + dictation keycap share the toggle label; pick the orb.
+		const micButton = screen
+			.getAllByRole("button", { name: /start dictation/i })
+			.find((el) => el.getAttribute("data-testid") === "mic-toggle-button");
+		expect(micButton).toBeTruthy();
+		fireEvent.click(micButton as HTMLElement);
 
-		expect(await screen.findByText("or click to dictate")).toBeInTheDocument();
+		expect(await screen.findByText("Press")).toBeInTheDocument();
 		expect(screen.queryByText("Preparing offline engine…")).toBeNull();
 	});
 });
@@ -401,7 +403,7 @@ describe("Home keeps the status pill and the dynamic line derived from the same 
 		await renderHomeWithTitleBar();
 
 		// The normal dictate guidance is visible…
-		expect(screen.getByText("or click to dictate")).toBeTruthy();
+		expect(screen.getByText("Press")).toBeTruthy();
 		// …so the pill must agree (READY) instead of claiming ERROR.
 		await screen.findByText("READY");
 		expect(screen.queryByText("ERROR")).toBeNull();
@@ -441,7 +443,7 @@ describe("Home keeps the status pill and the dynamic line derived from the same 
 			useAppStore.setState({ recordingState: "idle", lastError: null });
 		});
 
-		expect(await screen.findByText("or click to dictate")).toBeTruthy();
+		expect(await screen.findByText("Press")).toBeTruthy();
 		expect(screen.queryByText("ERROR")).toBeNull();
 		expect(screen.getByText("READY")).toBeTruthy();
 	});

@@ -39,7 +39,6 @@ import StatCards from "@/components/dashboard/StatCards";
 import { StatsShareImage } from "@/components/dashboard/StatsShareImage";
 import { MeasuredSkeleton } from "@/components/feedback/MeasuredSkeleton";
 import { skeletonLoadingLabel } from "@/components/feedback/skeletons";
-import { HotkeyChips } from "@/components/hotkey/HotkeyChips";
 import { formatHotkey } from "@/components/hotkey/hotkey-utils";
 import { useLastUpdated } from "@/hooks/useLastUpdated";
 import { useLatestRef } from "@/hooks/useLatestRef";
@@ -58,7 +57,7 @@ import { HOTKEY_DEFAULT } from "@/pages/onboarding/lib/constants";
 import { useAppStore } from "@/stores/appStore";
 import type { LausuConfig } from "@/types/config";
 import type { HistoryRecord, TodayStats } from "@/types/ipc";
-import { MicToggleButton } from "./home/components/MicToggleButton";
+import { TwinOrbHero } from "./home/components/TwinOrbHero";
 import { useDictationToggle } from "./home/hooks/useDictationToggle";
 import { useDownloadProgressEvent } from "./home/hooks/useDownloadProgressEvent";
 import { useFirstRecordingCelebration } from "./home/hooks/useFirstRecordingCelebration";
@@ -70,8 +69,6 @@ import {
 	persistStats,
 } from "./home/lib/cache";
 import { SAMPLE_HOME_RECENT, SAMPLE_TODAY_STATS } from "./home/lib/sample";
-import { ExplorationLayout } from "./home-explorations/ExplorationLayout";
-import { useHomeExplorations } from "./home-explorations/store";
 
 export default function Home() {
 	// Subscribe to the store directly instead of receiving
@@ -101,9 +98,6 @@ export default function Home() {
 	// once at connect, kept fresh by every config_changed push and by
 	// Settings saves (mergeConfig), so revisiting Home paints the real
 	// hotkey first frame — no per-visit get_config, no chip flash.
-	// DEV exploration state (in-memory; Default = shipped Home below).
-	const explorations = useHomeExplorations();
-	const joinedCards = explorations.cards === "joined";
 	const storeHotkey = useAppStore((s) => s.config?.hotkey);
 	const hotkey = formatHotkey(storeHotkey ?? HOTKEY_DEFAULT);
 	// The live MM:SS recording timer renders in the title bar
@@ -488,7 +482,7 @@ export default function Home() {
 	//      chosen as the backend) → red "No model selected…" error.
 	//   2. Recording error with a message → red error text.
 	//   3. Transcribing / loading model → the inline status hint.
-	//   4. Otherwise → "Press <hotkey> or click to dictate".
+	//   4. Otherwise → "Press <hotkey>" (rendered by TwinOrbHero).
 	// Pack progress is deliberately NOT a branch here, it is a toast
 	// (usePackUpdateToast), so a background download never pushes
 	// this line around.
@@ -514,58 +508,6 @@ export default function Home() {
 	// `lastError`, hydrated atomically by `applyStatusWithReason` in
 	// useConnection.ts) — see `homeStatusKey` in ./home/lib/status.ts.
 
-	const heroDefaultNode = (
-		<>
-			<MicToggleButton
-				isRecording={isRecording}
-				disabled={micDisabled}
-				onClick={handleToggle}
-				label={isRecording ? t("home.stopDictation") : t("home.startDictation")}
-				disabledReason={micDisabledReason ?? undefined}
-				error={recordingState === "error" && !!lastError}
-			/>
-
-			{/* Single dynamic status line under the mic button, see the
-	                                `hint` computation above for the state → content mapping.
-	                                This is Home's ONE status live region: the title-bar pill is a
-	                                plain <div> (no implicit `status` role) and the recording
-	                                timer is role="timer" with explicit aria-live="off", so a
-	                                state change announces exactly once here, no double
-	                                announcements. Coarse transitions ("Recording started." /
-	                                "Ready." / …) are additionally covered by App.tsx's sr-only
-	                                region (app-level, visible on every page). Errors switch to
-	                                `role="alert"` so they're announced as alerts. */}
-			<output
-				aria-live="polite"
-				role={hint?.variant === "error" ? "alert" : undefined}
-				className={`flex items-center gap-2 text-xs-plus animate-fade-in ${
-					hint?.variant === "error"
-						? "text-destructive"
-						: "text-muted-foreground"
-				}`}
-			>
-				{hint ? (
-					noModelSelected && hint.variant === "error" ? (
-						<button
-							type="button"
-							onClick={() => navigate("models")}
-							className="inline-flex items-center gap-1 text-destructive underline decoration-destructive/50 underline-offset-4 transition-colors hover:decoration-destructive cursor-pointer"
-						>
-							{hint.text}
-						</button>
-					) : (
-						hint.text
-					)
-				) : (
-					<>
-						<span>{t("home.press")}</span>
-						<HotkeyChips keys={hotkey} />
-						<span>{t("home.pressOrClick")}</span>
-					</>
-				)}
-			</output>
-		</>
-	);
 	const statsNode = (
 		<>
 			{/* Measured wrap: the stats header + cards render from the sample
@@ -609,9 +551,6 @@ export default function Home() {
 								<StatCards stats={d} />
 							</>
 						);
-						if (joinedCards) {
-							return <div className="flex flex-col gap-0">{statsContent}</div>;
-						}
 						return (
 							<div
 								data-testid="home-stats-grouped-joined"
@@ -650,9 +589,6 @@ export default function Home() {
 							onFetchFullRecord={handleFetchFullRecord}
 						/>
 					);
-					if (joinedCards) {
-						return <div className="flex flex-col">{activityList}</div>;
-					}
 					return (
 						<div
 							data-testid="home-recent-grouped-joined"
@@ -695,10 +631,7 @@ export default function Home() {
 				</button>
 			)}
 
-			<ExplorationLayout
-				heroDefault={heroDefaultNode}
-				statsNode={statsNode}
-				recentNode={recentNode}
+			<TwinOrbHero
 				dictation={{
 					isRecording,
 					disabled: micDisabled,
@@ -714,8 +647,9 @@ export default function Home() {
 				noModelSelected={noModelSelected}
 				onOpenModels={() => navigate("models")}
 				pressText={t("home.press")}
-				orClickText={t("home.pressOrClick")}
 			/>
+			{statsNode}
+			{recentNode}
 
 			{/* Capture target portaled to <body> off-screen: no ancestor
 			    stacking context can ever paint it on screen. */}

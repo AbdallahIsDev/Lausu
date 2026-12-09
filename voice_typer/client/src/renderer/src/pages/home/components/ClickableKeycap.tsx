@@ -1,8 +1,5 @@
-// Clickable keycap for Home explorations: reuses the shipped Kbd chip
-// classes (shadow depth D = 4px, see components/common/Kbd.tsx).
-// Press: translateY(D) + shadow collapses to ~1px, total height constant.
-// Down ~60ms ease-out, up ~120ms ease-out. Up-inside triggers; leaving
-// while down cancels; Enter/Space trigger (keyboard focusable).
+// Clickable keycap: reuses the shipped Kbd chip classes (shadow depth
+// D = 4px, see components/common/Kbd.tsx). Down 60ms, up 120ms ease-out.
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { KBD_CHIP_CLASSES } from "@/components/common/Kbd";
@@ -10,30 +7,26 @@ import { cn } from "@/lib/utils";
 
 export const KEYCAP_DEPTH_PX = 4;
 
-interface ClickableKeycapProps {
-	children: ReactNode;
-	/** Activation handler: dictation = MicToggleButton path, assistant = preview cycle. */
+export interface ClickableKeycapProps {
+	label?: string;
+	children?: ReactNode;
+	ariaLabel?: string;
+	"aria-label"?: string;
 	onActivate: () => void;
-	/** Same disabled semantics as the dictation orb (aria-disabled, never activates). */
 	disabled?: boolean;
-	"aria-label": string;
-	/** Smaller variant (V3 assistant keycaps). */
-	small?: boolean;
 }
 
 export function ClickableKeycap({
+	label,
 	children,
+	ariaLabel,
+	"aria-label": ariaLabelAttr,
 	onActivate,
 	disabled = false,
-	"aria-label": ariaLabel,
-	small = false,
 }: ClickableKeycapProps) {
 	const [pressed, setPressed] = useState(false);
 	const cancelledRef = useRef(false);
 	const downRef = useRef(false);
-	// Pointer-up activates (leave-while-down cancels); the native click
-	// that follows a pointer press must not double-fire. Keyboard
-	// activation arrives as a native click with no pointer press.
 	const suppressClickRef = useRef(false);
 	const keyboardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -100,11 +93,16 @@ export function ClickableKeycap({
 		}
 	};
 
+	const content = children ?? label;
+	const effectiveAriaLabel =
+		ariaLabel ??
+		ariaLabelAttr ??
+		(typeof content === "string" ? content : undefined);
+
 	return (
 		<button
 			type="button"
-			tabIndex={disabled ? -1 : undefined}
-			aria-label={ariaLabel}
+			aria-label={effectiveAriaLabel}
 			aria-disabled={disabled || undefined}
 			data-testid="clickable-keycap"
 			data-pressed={pressed || undefined}
@@ -121,50 +119,57 @@ export function ClickableKeycap({
 			}}
 			className={cn(
 				KBD_CHIP_CLASSES,
-				// mb-1 in the base class reserves the 4px shadow space; keep it
-				// so press never reflows the hint line.
 				"inline-block cursor-pointer select-none transition-[transform,box-shadow,background-color] ease-out hover:brightness-110 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
 				pressed &&
 					"shadow-[0_1px_0_0_rgb(0_0_0/0.2)] dark:shadow-[0_1px_0_0_rgb(255_255_255/0.2)]",
-				small && "px-1.5 text-[11px]",
 				disabled && "cursor-not-allowed opacity-50",
 			)}
 		>
-			{children}
+			{content}
 		</button>
 	);
 }
 
-/** Renders a hotkey string ("Caps Lock", "Alt + Space") as clickable keycaps. */
+/** Renders one keycap per key ("Caps Lock", "Ctrl+Shift+V") incl. chords. */
 export function ClickableKeycaps({
 	keys,
 	onActivate,
 	disabled,
 	ariaLabel,
-	small,
 }: {
 	keys: string;
 	onActivate: () => void;
 	disabled?: boolean;
 	ariaLabel: string;
-	small?: boolean;
 }) {
-	const parts = keys
-		.split("+")
-		.map((k) => k.trim())
-		.filter(Boolean);
+	const alternatives = keys
+		.split(" / ")
+		.map((alt) =>
+			alt
+				.split("+")
+				.map((k) => k.trim())
+				.filter(Boolean),
+		)
+		.filter((parts) => parts.length > 0);
 	return (
 		<span className="inline-flex items-center gap-1">
-			{parts.map((part) => (
-				<ClickableKeycap
-					key={part}
-					onActivate={onActivate}
-					disabled={disabled}
-					aria-label={ariaLabel}
-					small={small}
-				>
-					{part}
-				</ClickableKeycap>
+			{alternatives.map((parts, altIndex) => (
+				<span key={parts.join("+")} className="inline-flex items-center gap-1">
+					{altIndex > 0 && (
+						<span aria-hidden className="text-xs text-muted-foreground">
+							{" / "}
+						</span>
+					)}
+					{parts.map((part) => (
+						<ClickableKeycap
+							key={part}
+							label={part}
+							onActivate={onActivate}
+							disabled={disabled}
+							ariaLabel={ariaLabel}
+						/>
+					))}
+				</span>
 			))}
 		</span>
 	);
