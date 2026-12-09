@@ -5,11 +5,8 @@ import type * as React from "react";
 import { cn } from "#utils";
 
 // Borderless pair for variants that must paint NO border in EITHER
-// scheme. `dark:border-transparent` is REQUIRED alongside
-// `border-transparent`: the Button base carries
-// `dark:border-border/10`, and a class-variant dark rule outranks a
-// plain utility, so in dark mode the border came back and the
-// variants rendered as outlined boxes.
+// scheme: `dark:border-transparent` stays alongside the plain one
+// so no scheme rule can resurrect the base border.
 const borderless = "border-transparent dark:border-transparent";
 
 const buttonVariants = cva(
@@ -24,19 +21,14 @@ const buttonVariants = cva(
 	// RADIUS 8px (2026-10-02): buttons are 0.5rem while panels/cards
 	// stay on the 10px --radius; a button is a smaller object and the
 	// tighter corner reads as "control", not "surface".
-	// BORDER: 1px, black-at-8% in light / white-at-10% in dark (the
-	// border token is pure black/white, the alpha is the modifier, so
-	// "#000000/8" and "#FFFFFF/10" are one pair of classes). The accent
-	// blue variant opts out in BOTH schemes via `borderless`.
-	"group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-border/8 dark:border-border/10 bg-clip-padding text-sm font-medium leading-[1.3] whitespace-nowrap transition outline-hidden select-none cursor-pointer focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring active:not-aria-[haspopup]:translate-y-px disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	// BORDER: 1px, base border color at 12% light / 8% dark.
+	// The accent blue variant opts out via `borderless`.
+	"group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-border/[0.12] dark:border-border/[0.08] bg-clip-padding text-sm font-medium leading-[1.3] whitespace-nowrap transition outline-hidden select-none cursor-pointer focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring active:not-aria-[haspopup]:translate-y-px disabled:cursor-not-allowed disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
 		variants: {
 			variant: {
-				// Accent blue: the one button with NO border (2026-10-02).
-				// `borderless` covers dark mode too — a bare
-				// `border-transparent` loses to the base's
-				// `dark:border-border/10` and the CTA rendered
-				// outlined in dark themes.
+				// Accent blue: the one button with NO border (2026-10-02);
+				// `borderless` covers both schemes.
 				default: `${borderless} bg-primary text-primary-foreground hover:bg-primary/80`,
 				// Neutral button (2026-10-02): fill #FFFFFF/5 in dark and
 				// #000000/5 in light — one class, `bg-border/5`, because the
@@ -62,23 +54,25 @@ const buttonVariants = cva(
 			},
 			size: {
 				default:
-					// CONSISTENT BUTTON SIZING (2026-08-28): every text
-					// button shares the same h-fit/w-fit box, px-3 py-1.5
-					// h-6/h-8/h-10 heights and px-2/px-2.5/px-4 paddings
-					// made buttons of different sizes look inconsistent
-					// app-wide. The `size` variants still form a real
-					// scale: xs / sm / lg scale padding + font for dense
-					// or prominent contexts, and the icon variants use
-					// distinct square sizes (24/32/36/40px) so a compact
-					// toolbar can request a genuinely smaller button.
-					"h-fit w-fit gap-2 px-3 py-1.5",
-				xs: "h-fit w-fit gap-1 px-2.5 py-1 text-xs [&_svg:not([class*='size-'])]:size-3",
-				sm: "h-fit w-fit gap-1 px-3 py-1.5",
-				lg: "h-fit w-fit gap-2 px-4 py-2",
+					// Fixed heights, no py-*: xs 28, sm/default 32, lg 36, xl 40.
+					// Icon sizes are square at the same heights (icon-xs 24 pre-existing).
+					"h-8 w-fit gap-2 px-3",
+				xs: "h-7 w-fit gap-1 px-2.5 text-xs [&_svg:not([class*='size-'])]:size-3",
+				sm: "h-8 w-fit gap-1 px-3",
+				lg: "h-9 w-fit gap-2 px-4",
+				xl: "h-10 w-fit gap-2 px-4",
 				icon: "size-9",
 				"icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
 				"icon-sm": "size-8",
 				"icon-lg": "size-10",
+				// Intentional exceptions — preserved dimensions:
+				// titlebar = ToolbarButton's 24px square (titleBarButtons.tsx).
+				titlebar: "size-6",
+				// row-action = icon-xs's 24px square with 12px glyphs.
+				"row-action": "size-6 [&_svg:not([class*='size-'])]:size-3",
+				// compact = 24px dense text button (toggle-segment height).
+				compact:
+					"h-6 w-fit gap-1 px-2.5 text-xs [&_svg:not([class*='size-'])]:size-3",
 			},
 		},
 		defaultVariants: {

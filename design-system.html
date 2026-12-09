@@ -210,8 +210,8 @@ body.compare #compare{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-
  font-size:.65rem;color:var(--muted-foreground)}
 
 /* ── Button ── */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
- border:1px solid transparent;border-radius:var(--radius-lg);padding:6px 12px;
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;
+ border:1px solid transparent;border-radius:var(--radius-lg);padding:0 12px;
  font-family:inherit;font-size:.875rem;font-weight:500;line-height:1.3;
  cursor:pointer;user-select:none;white-space:nowrap;
  transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s,opacity .15s}
@@ -222,7 +222,7 @@ body.compare #compare{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-
 .btn-default:hover{background:color-mix(in oklch,var(--primary) 80%,transparent)}
 .btn-secondary{background:var(--muted);color:var(--foreground)}
 .btn-secondary:hover{background:color-mix(in oklch,var(--muted),var(--foreground) 5%)}
-.btn-outline{border-color:color-mix(in oklch,var(--border) 8%,transparent);background:var(--background)}
+.btn-outline{border-color:color-mix(in oklch,var(--border) 12%,transparent);background:var(--background)}
 /* ActionButtonsGroup: the GROUP owns surface + radius, members are bare. */
 .btn-group{display:flex;align-items:stretch;overflow:hidden;border-radius:var(--radius-lg);
  border:1px solid color-mix(in oklch,var(--border) 8%,transparent);
@@ -231,7 +231,7 @@ body.compare #compare{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-
 .btn-group>.btn{border:0;border-radius:0;background:transparent}
 .btn-group>.btn:hover{background:color-mix(in oklch,var(--border) 8%,transparent)}
 .btn-outline:hover{background:var(--muted);color:var(--foreground)}
-:is(.dark,.tokens-dark) .btn-outline{background:transparent}
+:is(.dark,.tokens-dark) .btn-outline{background:transparent;border-color:color-mix(in oklch,var(--border) 8%,transparent)}
 :is(.dark,.tokens-dark) .btn-outline:hover{background:color-mix(in oklch,var(--input) 30%,transparent)}
 .btn-ghost{background:transparent;color:inherit}
 .btn-ghost:hover{background:var(--muted);color:var(--foreground)}
@@ -247,9 +247,10 @@ body.compare #compare{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-
 .btn-warning-solid-label{color:var(--foreground)}
 .btn-link{background:transparent;color:var(--primary);border-color:transparent;padding:0;text-decoration-color:var(--primary);text-underline-offset:4px}
 .btn-link:hover{text-decoration:underline;text-underline-offset:4px}
-.btn-xs{padding:4px 10px;gap:4px;font-size:.75rem}
-.btn-sm{padding:6px 12px;gap:4px}
-.btn-lg{padding:8px 16px;gap:8px}
+.btn-xs{height:28px;padding:0 10px;gap:4px;font-size:.75rem}
+.btn-sm{height:32px;padding:0 12px;gap:4px}
+.btn-lg{height:36px;padding:0 16px;gap:8px}
+.btn-xl{height:40px;padding:0 16px;gap:8px}
 .btn-icon{width:36px;height:36px;padding:0;border-radius:var(--radius-lg)}
 .btn-icon-xs{width:24px;height:24px;padding:0}
 .btn-icon-sm{width:32px;height:32px;padding:0}
@@ -658,7 +659,7 @@ function renderButtons(){
   ["ghost","btn-ghost"],["destructive (tint)","btn-destructive"],["warning","btn-warning"],
   ["destructive (solid, ConfirmDialog)","btn-destructive-solid"],["link","btn-link"]]
   .map(([label,cls])=>`<button type="button" class="btn ${cls}">${label}</button>`).join("");
- const sizes=[["xs","btn-xs"],["sm","btn-sm"],["default",""],["lg","btn-lg"],
+ const sizes=[["xs","btn-xs"],["sm","btn-sm"],["default",""],["lg","btn-lg"],["xl","btn-xl"],
   ["icon-xs","btn-icon-xs"],["icon-sm","btn-icon-sm"],["icon","btn-icon"],["icon-lg","btn-icon-lg"]]
   .map(([label,cls])=>{const icon=cls.includes("icon");
    return `<button type="button" class="btn btn-default ${cls}"${icon?' aria-label="Icon button" title="Icon button"':""}>${icon?"●":label}</button>`;}).join("");
