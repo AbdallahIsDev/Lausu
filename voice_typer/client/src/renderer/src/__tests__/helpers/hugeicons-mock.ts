@@ -94,6 +94,7 @@ const hugeiconsMock = {
 	MicOff01Icon: make("MicOff01Icon"),
 	MinusSignIcon: make("MinusSignIcon"),
 	Moon02Icon: make("Moon02Icon"),
+	MoreHorizontalIcon: make("MoreHorizontalIcon"),
 	MoreVerticalIcon: make("MoreVerticalIcon"),
 	MoveIcon: make("MoveIcon"),
 	MultiplicationSignCircleIcon: make("MultiplicationSignCircleIcon"),

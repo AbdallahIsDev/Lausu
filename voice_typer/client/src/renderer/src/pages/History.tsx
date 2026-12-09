@@ -232,24 +232,7 @@ export default function HistoryPage() {
 	return (
 		<>
 			<div className={PAGE_SHELL_CLASS}>
-				{historyLayout === "default" ? (
-					<PageHeading
-						title={t("history.title")}
-						description={buildHistoryTodaySubtitle(stats)}
-					>
-						{/* Freshness + manual refresh ride the heading's own row,
-					    top right — the slot the Analytics page already uses
-					    for the same control. They used to open the list
-					    section, which cost a whole row between the controls
-					    and the card to restate a heading the controls had
-					    already made obvious. */}
-						<LastUpdatedIndicator
-							agoLabel={agoLabel}
-							onRefresh={handleManualRefresh}
-							refreshing={refreshing}
-						/>
-					</PageHeading>
-				) : (
+				{historyLayout === "h5" ? (
 					<HistoryExplorationHeading
 						layout={historyLayout}
 						title={t("history.title")}
@@ -267,6 +250,28 @@ export default function HistoryPage() {
 							exportDisabled: records.length === 0,
 						}}
 					/>
+				) : (
+					// Default and H3 share this heading verbatim (title +
+					// subtitle + reload only, row 1). Rendering the same
+					// PageHeading subtree for both keeps the reload button
+					// mounted across a layout switch, so an in-flight
+					// rotation keeps its turn instead of restarting.
+					<PageHeading
+						title={t("history.title")}
+						description={buildHistoryTodaySubtitle(stats)}
+					>
+						{/* Freshness + manual refresh ride the heading's own row,
+					    top right — the slot the Analytics page already uses
+					    for the same control. They used to open the list
+					    section, which cost a whole row between the controls
+					    and the card to restate a heading the controls had
+					    already made obvious. */}
+						<LastUpdatedIndicator
+							agoLabel={agoLabel}
+							onRefresh={handleManualRefresh}
+							refreshing={refreshing}
+						/>
+					</PageHeading>
 				)}
 
 				{/* Controls and the list are ONE block: the page root's

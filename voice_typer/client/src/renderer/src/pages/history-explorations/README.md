@@ -37,8 +37,10 @@ render `history.noTranscriptionsToday`.
 
 ## Layouts
 
-- H3: reload + "more" menu (shared DropdownMenu: Export format submenu,
-  divider, destructive Clear All last); Favorites + sort below.
+- H3: heading identical to Default (title + reload only); below it,
+  Favorites + sort left and a square "more" button far right
+  (`ms-auto`; shared DropdownMenu: Export format submenu, divider,
+  destructive Clear All last).
 - H5: one icon-only row right of the title (Favorites, sort, Export,
   divider, Clear All, reload last) with shared `ui/tooltip` tooltips.
 

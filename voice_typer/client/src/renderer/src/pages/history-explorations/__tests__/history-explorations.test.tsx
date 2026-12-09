@@ -78,6 +78,22 @@ function sampleRecord(overrides: Partial<HistoryRecord> = {}): HistoryRecord {
 	};
 }
 
+function installEmptyMock() {
+	mockCall.mockImplementation((type: string) => {
+		if (type === "get_history") return Promise.resolve([]);
+		if (type === "get_favorites") return Promise.resolve([]);
+		if (type === "get_today_stats")
+			return Promise.resolve({
+				count: 0,
+				chars: 0,
+				word_count: 0,
+				duration: 0,
+			});
+		if (type === "get_history_count") return Promise.resolve({ count: 0 });
+		return Promise.resolve({});
+	});
+}
+
 function installMock(todayStats: TodayStats = stats) {
 	mockCall.mockImplementation((type: string) => {
 		if (type === "get_history")
@@ -127,6 +143,9 @@ function reloadBtn() {
 }
 function sortTrigger() {
 	return screen.getByRole("combobox", { name: t("common.sortAria") });
+}
+function dotsBtn() {
+	return screen.getByRole("button", { name: t("history.moreActions") });
 }
 
 function assertOrder(...els: HTMLElement[]) {
@@ -217,7 +236,7 @@ describe("History page layouts", () => {
 		expect(favBtn().textContent?.trim()).toBe(t("history.favorites"));
 	});
 
-	it("h3: more menu carries export + clear-all; toolbar keeps favorites + sort only", async () => {
+	it("h3: reload alone on heading row (Default props); dots far right of toolbar row, 32px square; menu carries export + clear-all", async () => {
 		installMock();
 		const { HistoryPage, store } = await loadModules();
 		store.setHomeExplorations({ historyLayout: "h3" });
@@ -231,12 +250,26 @@ describe("History page layouts", () => {
 		expect(
 			screen.queryByRole("button", { name: t("history.clearAllAria") }),
 		).toBeNull();
-		assertOrder(reloadBtn(), favBtn(), sortTrigger());
+		// DOM order: heading reload (row 1) → favorites → sort → dots (row 2 far right).
+		assertOrder(reloadBtn(), favBtn(), sortTrigger(), dotsBtn());
 
-		const user = userEvent.setup();
-		await user.click(
-			screen.getByRole("button", { name: t("history.moreActions") }),
+		// Reload keeps the Default LastUpdatedIndicator props: native title
+		// tooltip (H5's tooltip-only reload has none).
+		expect(reloadBtn().getAttribute("title")).toContain(
+			t("common.refreshAria"),
 		);
+
+		// Square trigger at the toolbar row height: sort is h-8 (32px) and
+		// the dots button is size-8 (32x32); ms-auto pins it far right.
+		expect(sortTrigger().className).toContain("data-[size=sm]:h-8");
+		expect(dotsBtn().className).toContain("size-8");
+		expect(dotsBtn().className).toContain("ms-auto");
+		expect(dotsBtn().getAttribute("aria-haspopup")).toBe("menu");
+		expect(dotsBtn().getAttribute("aria-expanded")).toBe("false");
+
+		const dots = dotsBtn();
+		const user = userEvent.setup();
+		await user.click(dots);
 		const exportItem = await screen.findByRole("menuitem", {
 			name: t("exportFormat.export"),
 		});
@@ -244,9 +277,117 @@ describe("History page layouts", () => {
 			name: t("history.clearAll"),
 		});
 		assertOrder(exportItem, clearItem);
+		// While the menu is open Radix aria-hides the page outside it, so
+		// re-querying the button by role fails; assert on the captured node.
+		expect(dots.getAttribute("aria-expanded")).toBe("true");
 
 		await user.click(clearItem);
 		await screen.findByText(t("history.clearAllHistory"));
+	});
+
+	it("h3 keyboard: ArrowDown opens and focuses first item, arrows move, Escape closes and refocuses dots", async () => {
+		installMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h3" });
+		renderPage(HistoryPage);
+		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
+
+		const dots = dotsBtn();
+		const user = userEvent.setup();
+		dots.focus();
+		await user.keyboard("{ArrowDown}");
+
+		const exportItem = await screen.findByRole("menuitem", {
+			name: t("exportFormat.export"),
+		});
+		const clearItem = await screen.findByRole("menuitem", {
+			name: t("history.clearAll"),
+		});
+		// Keyboard-open (ArrowDown on the trigger) focuses the first item.
+		await waitFor(() => expect(exportItem).toHaveFocus());
+		await user.keyboard("{ArrowDown}");
+		await waitFor(() => expect(clearItem).toHaveFocus());
+		// Loop wraps (shared dropdown wrapper loop=true).
+		await user.keyboard("{ArrowDown}");
+		await waitFor(() => expect(exportItem).toHaveFocus());
+
+		await user.keyboard("{Escape}");
+		expect(screen.queryByRole("menu")).toBeNull();
+		await waitFor(() => expect(dots).toHaveFocus());
+		expect(dots.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	it("h3 keyboard: Enter and Space open the menu; Tab from sort reaches dots next", async () => {
+		installMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h3" });
+		renderPage(HistoryPage);
+		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
+
+		const user = userEvent.setup();
+
+		// Tab order follows DOM/visual order: sort → dots (last in row).
+		sortTrigger().focus();
+		await user.tab();
+		expect(dotsBtn()).toHaveFocus();
+
+		await user.keyboard("{Enter}");
+		expect(
+			await screen.findByRole("menuitem", { name: t("exportFormat.export") }),
+		).toBeTruthy();
+		await user.keyboard("{Escape}");
+		expect(screen.queryByRole("menu")).toBeNull();
+
+		await waitFor(() => expect(dotsBtn()).toHaveFocus());
+		await user.keyboard(" ");
+		expect(
+			await screen.findByRole("menuitem", { name: t("history.clearAll") }),
+		).toBeTruthy();
+		await user.keyboard("{Escape}");
+		expect(screen.queryByRole("menu")).toBeNull();
+	});
+
+	it("h3: export submenu disabled at zero records, clear-all stays enabled", async () => {
+		installEmptyMock();
+		const { HistoryPage, store } = await loadModules();
+		store.setHomeExplorations({ historyLayout: "h3" });
+		renderPage(HistoryPage);
+		await waitFor(() =>
+			expect(screen.getByText(t("history.noTranscriptions"))).toBeTruthy(),
+		);
+
+		const user = userEvent.setup();
+		await user.click(dotsBtn());
+		const exportItem = await screen.findByRole("menuitem", {
+			name: t("exportFormat.export"),
+		});
+		const clearItem = await screen.findByRole("menuitem", {
+			name: t("history.clearAll"),
+		});
+		expect(exportItem.getAttribute("data-disabled")).not.toBeNull();
+		expect(clearItem.getAttribute("data-disabled")).toBeNull();
+	});
+
+	it("switching default <-> h3 keeps heading reload + list row nodes mounted (spin state survives)", async () => {
+		installMock();
+		const { HistoryPage, store } = await loadModules();
+		renderPage(HistoryPage);
+		await waitFor(() => expect(screen.getByText("newer text")).toBeTruthy());
+
+		const reload = reloadBtn();
+		const iconSpan = screen.getByTestId("reload-button-icon");
+		const row = screen.getByText("newer text");
+
+		const { act } = await import("@testing-library/react");
+		act(() => store.setHomeExplorations({ historyLayout: "h3" }));
+		expect(reloadBtn()).toBe(reload);
+		expect(screen.getByTestId("reload-button-icon")).toBe(iconSpan);
+		expect(screen.getByText("newer text")).toBe(row);
+
+		act(() => store.setHomeExplorations({ historyLayout: "default" }));
+		expect(reloadBtn()).toBe(reload);
+		expect(screen.getByTestId("reload-button-icon")).toBe(iconSpan);
+		expect(screen.getByText("newer text")).toBe(row);
 	});
 
 	it("h5: icon-only row right (favorites, sort, export, divider, clear-all, reload last), no title attrs", async () => {

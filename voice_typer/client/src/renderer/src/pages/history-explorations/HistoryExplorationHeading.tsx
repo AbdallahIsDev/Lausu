@@ -1,7 +1,7 @@
-// History heading variants H3/H5 (explorations). Arrangement only: the
-// same title/subtitle strings, handlers and shared controls as the default
-// heading. Both reuse PageHeading.
-import { LastUpdatedIndicator } from "@/components/common/LastUpdatedIndicator";
+// History heading variant H5 (exploration). Arrangement only: the same
+// title/subtitle strings, handlers and shared controls as the default
+// heading. (H3's heading is the shared default PageHeading in
+// History.tsx; only its toolbar row differs.)
 import PageHeading from "@/components/common/PageHeading";
 import { ReloadButton } from "@/components/common/ReloadButton";
 import {
@@ -15,12 +15,11 @@ import {
 	ExportIconMenu,
 	FavoritesIconButton,
 	type HistoryExplorationActions,
-	MoreActionsMenu,
 	SortIconSelect,
 } from "./HistoryExplorationControls";
 
 export interface HistoryExplorationHeadingProps {
-	layout: "h3" | "h5";
+	layout: "h5";
 	title: string;
 	description: string;
 	agoLabel: string;
@@ -57,7 +56,6 @@ function IconReload({
 }
 
 export function HistoryExplorationHeading({
-	layout,
 	title,
 	description,
 	agoLabel,
@@ -65,23 +63,6 @@ export function HistoryExplorationHeading({
 	refreshing,
 	actions,
 }: HistoryExplorationHeadingProps) {
-	if (layout === "h3") {
-		return (
-			<PageHeading title={title} description={description}>
-				<LastUpdatedIndicator
-					agoLabel={agoLabel}
-					onRefresh={onRefresh}
-					refreshing={refreshing}
-				/>
-				<MoreActionsMenu
-					onClearAll={actions.onClearAll}
-					onExport={actions.onExport}
-					exportDisabled={actions.exportDisabled}
-				/>
-			</PageHeading>
-		);
-	}
-
 	// h5: every control icon-only on the heading's right row.
 	return (
 		<PageHeading title={title} description={description}>

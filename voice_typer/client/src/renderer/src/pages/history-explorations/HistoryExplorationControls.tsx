@@ -5,7 +5,7 @@
 import {
 	Delete01Icon,
 	Download01Icon,
-	MoreVerticalIcon,
+	MoreHorizontalIcon,
 	Sorting01Icon,
 	StarIcon,
 } from "@hugeicons/core-free-icons";
@@ -217,7 +217,12 @@ export function ExportIconMenu({
 	);
 }
 
-/** H3 "more" menu: Export (format submenu), divider, Clear All last destructively. */
+/**
+ * H3 far-right "more" menu: Export (format submenu), divider, Clear All
+ * last destructively. Square 32px trigger (`icon-sm` = size-8, the h-8
+ * row height of the Favorites/SortSelect buttons beside it); `ms-auto`
+ * keeps it at the row's far end, including a wrapped last line.
+ */
 export function MoreActionsMenu({
 	onClearAll,
 	onExport,
@@ -228,45 +233,50 @@ export function MoreActionsMenu({
 >) {
 	const label = t("history.moreActions");
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button
-					variant="outline"
-					size="sm"
-					aria-label={label}
-					className="text-muted-foreground hover:text-foreground"
-				>
-					<HugeiconsIcon
-						icon={MoreVerticalIcon}
-						strokeWidth={2}
-						className="h-4 w-4"
-					/>
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" aria-label={label}>
-				<DropdownMenuSub>
-					<DropdownMenuSubTrigger disabled={exportDisabled}>
-						{t("exportFormat.export")}
-					</DropdownMenuSubTrigger>
-					<DropdownMenuSubContent>
-						<DropdownMenuItem onSelect={() => onExport("json")}>
-							{t("exportFormat.json")}
-						</DropdownMenuItem>
-						<DropdownMenuItem onSelect={() => onExport("csv")}>
-							{t("exportFormat.csv")}
-						</DropdownMenuItem>
-					</DropdownMenuSubContent>
-				</DropdownMenuSub>
-				<DropdownMenuSeparator />
-				<DropdownMenuItem variant="destructive" onSelect={onClearAll}>
-					<HugeiconsIcon
-						icon={Delete01Icon}
-						strokeWidth={2}
-						className="h-4 w-4"
-					/>
-					{t("history.clearAll")}
-				</DropdownMenuItem>
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<Tooltip>
+			<DropdownMenu>
+				<TooltipTrigger asChild>
+					<DropdownMenuTrigger asChild>
+						<Button
+							variant="outline"
+							size="icon-sm"
+							aria-label={label}
+							className="ms-auto text-muted-foreground hover:text-foreground"
+						>
+							<HugeiconsIcon
+								icon={MoreHorizontalIcon}
+								strokeWidth={2}
+								className="h-4 w-4"
+							/>
+						</Button>
+					</DropdownMenuTrigger>
+				</TooltipTrigger>
+				<DropdownMenuContent align="end" aria-label={label}>
+					<DropdownMenuSub>
+						<DropdownMenuSubTrigger disabled={exportDisabled}>
+							{t("exportFormat.export")}
+						</DropdownMenuSubTrigger>
+						<DropdownMenuSubContent>
+							<DropdownMenuItem onSelect={() => onExport("json")}>
+								{t("exportFormat.json")}
+							</DropdownMenuItem>
+							<DropdownMenuItem onSelect={() => onExport("csv")}>
+								{t("exportFormat.csv")}
+							</DropdownMenuItem>
+						</DropdownMenuSubContent>
+					</DropdownMenuSub>
+					<DropdownMenuSeparator />
+					<DropdownMenuItem variant="destructive" onSelect={onClearAll}>
+						<HugeiconsIcon
+							icon={Delete01Icon}
+							strokeWidth={2}
+							className="h-4 w-4"
+						/>
+						{t("history.clearAll")}
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+			<TooltipContent>{label}</TooltipContent>
+		</Tooltip>
 	);
 }

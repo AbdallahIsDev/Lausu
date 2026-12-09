@@ -1,10 +1,12 @@
-// History toolbar variant H3 (exploration): Favorites + sort below the
-// heading (Export + Clear All live in the heading's "more" menu). H5
-// renders no toolbar: all controls live in the heading's icon row.
+// History toolbar variant H3 (exploration): Favorites + sort on the
+// left, the "more" (Export/Clear All) menu pinned far right by ms-auto
+// (stays at the line end when the row wraps). H5 renders no toolbar:
+// all controls live in the heading's icon row.
 import { SortSelect } from "@/components/common/SortSelect";
 import {
 	FavoritesButton,
 	type HistoryExplorationActions,
+	MoreActionsMenu,
 } from "./HistoryExplorationControls";
 
 export function HistoryExplorationToolbar({
@@ -28,6 +30,11 @@ export function HistoryExplorationToolbar({
 					onValueChange={actions.onSortChange}
 				/>
 			</div>
+			<MoreActionsMenu
+				onClearAll={actions.onClearAll}
+				onExport={actions.onExport}
+				exportDisabled={actions.exportDisabled}
+			/>
 		</div>
 	);
 }
