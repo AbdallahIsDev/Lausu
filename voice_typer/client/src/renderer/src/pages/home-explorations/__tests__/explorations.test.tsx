@@ -15,7 +15,6 @@ import { formatHotkey } from "@/components/hotkey/hotkey-utils";
 import { AssistantOrb } from "@/pages/home/components/AssistantOrb";
 import { ClickableKeycap } from "@/pages/home/components/ClickableKeycap";
 import {
-	ORB_TEXT_GAP,
 	TwinOrbHero,
 	type TwinOrbHeroProps,
 } from "@/pages/home/components/TwinOrbHero";
@@ -338,14 +337,13 @@ describe("TwinOrbHero", () => {
 	it("layout: columns size to content (no flex-1), responsive row gap, column gap 12px", () => {
 		setHomeExplorations({ showAssistant: true });
 		render(<TwinOrbHero {...makeHeroProps()} />);
-		expect(ORB_TEXT_GAP).toBe(12);
 		const hero = screen.getByTestId("home-twin-orb-hero");
 		expect(hero.className).toContain("gap-16");
 		expect(hero.className).toContain("lg:gap-24");
 		for (const id of ["home-dictation-column", "home-assistant-column"]) {
 			const column = screen.getByTestId(id);
 			expect(column.className).not.toContain("flex-1");
-			expect(column.style.gap).toBe("12px");
+			expect(column.className).toContain("gap-3");
 		}
 	});
 
