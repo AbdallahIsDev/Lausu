@@ -435,3 +435,10 @@ Heartbeat-liveness respawn is the one path allowed to pass `None`.
 Handle lock held across take+spawn+store to prevent interleaved reconnects
 from leaking tasks. `abort_heartbeat` is shared by both shutdown paths.
 15s outer timeout cancels dispatch_inner; PendingEntryGuard cleans pending.
+The interval uses `MissedTickBehavior::Delay` (suspend-safe): the default
+Burst fired ~1600 queued ticks back-to-back after a 4.5h sleep, flooding
+the sidecar past its 100/10s heartbeat cap; dropped beats timed out while
+accepted ones reset the miss counter, so it pinned at #1/3 forever. The
+renderer watchdog and the Python predecessor watchdog share the same
+suspend rule (C-SUSPEND-1): power-monitor resume rebases their clocks, and
+a >10x-threshold gap rebases once instead of firing a false stall/quit.

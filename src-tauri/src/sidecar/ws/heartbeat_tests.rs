@@ -163,6 +163,28 @@ async fn test_ue8_f10_abort_heartbeat_on_fresh_state_is_noop() {
     );
 }
 
+// suspend burst guard ────────────────────
+
+/// After a long suspend the tokio interval holds one pending tick per
+/// missed period; the default Burst behavior fires them all
+/// back-to-back on wake (field log: ~1600 heartbeats flooded the
+/// sidecar in seconds, tripped its rate cap, and the miss counter
+/// never reached the respawn threshold). The heartbeat interval must
+/// therefore use MissedTickBehavior::Delay: one late tick, then a
+/// full period.
+#[tokio::test(start_paused = true)]
+async fn test_heartbeat_interval_does_not_burst_after_long_gap() {
+    use futures_util::FutureExt;
+    let mut interval = new_heartbeat_interval();
+    interval.tick().await; // first tick completes immediately
+    tokio::time::advance(Duration::from_secs(3600)).await;
+    interval.tick().await; // the single pending tick fires once
+    assert!(
+        interval.tick().now_or_never().is_none(),
+        "heartbeat interval must not burst-fire missed ticks after a long gap"
+    );
+}
+
 // dispatch cancellation cleans up its pending entry ────────────────────
 
 /// Cancelling an in-flight `dispatch_inner` future, exactly what the

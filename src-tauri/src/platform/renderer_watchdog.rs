@@ -5,6 +5,12 @@ pub(crate) const HEARTBEAT_INTERVAL_SECS: u64 = 10;
 
 pub(crate) const STALL_THRESHOLD_SECS: u64 = 30;
 
+/// A stale gap beyond this (10x the stall threshold) is treated as a
+/// suspend/resume or a long freeze that already recovered: the stall
+/// clock is rebased instead of reporting a stall. Still silent after
+/// the rebase reports normally one threshold later.
+pub(crate) const LONG_GAP_REBASE_SECS: u64 = STALL_THRESHOLD_SECS * 10;
+
 /// How often the watchdog evaluates the heartbeat.
 const WATCHDOG_TICK_SECS: u64 = 5;
 
@@ -17,6 +23,9 @@ pub(crate) struct HeartbeatState {
     /// Whether the current stall episode has already been logged (one
     /// ERROR per episode, cleared when heartbeats resume).
     stalled: Mutex<bool>,
+    /// True while the OS reports the machine suspended (power
+    /// monitor): the watchdog skips evaluation entirely.
+    suspended: Mutex<bool>,
 }
 
 impl HeartbeatState {
@@ -47,6 +56,32 @@ impl HeartbeatState {
         *flag = false;
         was
     }
+
+    pub(crate) fn set_suspended(&self, suspended: bool) {
+        *crate::state::lock(&self.suspended) = suspended;
+    }
+
+    pub(crate) fn is_suspended(&self) -> bool {
+        *crate::state::lock(&self.suspended)
+    }
+
+    /// Reduce a long-gap heartbeat timestamp to now (suspend/freeze
+    /// recovery): the pre-sleep age must not read as a fresh stall.
+    fn rebase_clock(&self) {
+        *crate::state::lock(&self.last) = Some(Instant::now());
+    }
+
+    /// OS resume: monotonic time kept counting through suspend, so
+    /// restart the stall clock from now and clear any episode state.
+    /// A state with no heartbeat yet stays untouched (the first beat
+    /// establishes the clock normally).
+    pub(crate) fn rebase_on_resume(&self) {
+        if crate::state::lock(&self.last).is_some() {
+            self.rebase_clock();
+        }
+        *crate::state::lock(&self.stalled) = false;
+        self.set_suspended(false);
+    }
 }
 
 /// What the watchdog should do on one tick. Pure so the policy is
@@ -64,6 +99,13 @@ pub(crate) enum WatchdogAction {
     },
     /// Heartbeats resumed after a reported stall: log the recovery.
     ReportRecovery,
+    /// The silence is far past any plausible stall (suspend/freeze
+    /// recovery): rebase the stall clock, log a warning, and report
+    /// only if the silence continues past a fresh threshold.
+    RebaseGap {
+        /// Seconds since the last heartbeat (for the log line).
+        stale_secs: u64,
+    },
 }
 
 pub(crate) fn watchdog_decision(
@@ -85,6 +127,10 @@ pub(crate) fn watchdog_decision(
     if stale > threshold {
         if already_stalled {
             WatchdogAction::Idle
+        } else if stale.as_secs() > LONG_GAP_REBASE_SECS {
+            WatchdogAction::RebaseGap {
+                stale_secs: stale.as_secs(),
+            }
         } else {
             WatchdogAction::ReportStall {
                 stale_secs: stale.as_secs(),
@@ -114,7 +160,7 @@ pub(crate) fn spawn_watchdog(app: &tauri::AppHandle) {
                 Some(window) => {
                     let visible = window.is_visible().unwrap_or(false);
                     let minimized = window.is_minimized().unwrap_or(false);
-                    visible && !minimized
+                    visible && !minimized && !state.is_suspended()
                 }
                 None => false,
             };
@@ -135,6 +181,16 @@ pub(crate) fn spawn_watchdog(app: &tauri::AppHandle) {
                 WatchdogAction::ReportRecovery => {
                     state.clear_stalled();
                     log::info!("[RENDERER-WATCHDOG] webview heartbeats resumed");
+                }
+                WatchdogAction::RebaseGap { stale_secs } => {
+                    state.rebase_clock();
+                    log::warn!(
+                        "[RENDERER-WATCHDOG] long heartbeat gap {}s (threshold={}s) \
+                         -- likely suspend/resume or a recovered freeze; stall clock \
+                         rebased, will report if heartbeats stay silent",
+                        stale_secs,
+                        STALL_THRESHOLD_SECS
+                    );
                 }
             }
         }

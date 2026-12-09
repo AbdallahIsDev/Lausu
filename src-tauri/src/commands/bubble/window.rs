@@ -165,6 +165,8 @@ fn reassert_log_due() -> bool {
 pub(crate) fn start_bubble_reconciler(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(std::time::Duration::from_secs(2));
+        // Delay, not Burst: a post-suspend burst would spin the reconciler.
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
             reconcile_bubble_visibility(&app);

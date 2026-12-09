@@ -26,6 +26,15 @@ pub(crate) async fn abort_heartbeat(state: &Arc<SidecarState>) {
     }
 }
 
+/// Heartbeat period with suspend-safe missed-tick handling: Delay,
+/// not the default Burst — after a suspend Burst would fire one tick
+/// per missed period back-to-back and flood the sidecar.
+fn new_heartbeat_interval() -> tokio::time::Interval {
+    let mut interval = tokio::time::interval(Duration::from_secs(HEARTBEAT_INTERVAL_SECS));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    interval
+}
+
 /// Spawn the Tauri-side heartbeat task.
 /// Detects app-level sidecar hangs (GIL / infinite loop) that keep the
 /// socket open but stop responding. On N consecutive misses → respawn.
@@ -50,8 +59,7 @@ pub(super) async fn spawn_heartbeat_task(
         let handle: tauri::async_runtime::JoinHandle<()> = tauri::async_runtime::spawn(
             async move {
                 let mut missed: u32 = 0;
-                let mut interval =
-                    tokio::time::interval(Duration::from_secs(HEARTBEAT_INTERVAL_SECS));
+                let mut interval = new_heartbeat_interval();
                 loop {
                     if heartbeat_state_for_task
                         .shutting_down

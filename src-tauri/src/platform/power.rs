@@ -41,6 +41,7 @@
 use crate::state::SidecarState;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
+use tauri::Manager;
 
 /// Coarse power state, encoded for lock-free observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -246,6 +247,18 @@ pub(crate) fn handle_power_event(
     event: PowerEvent,
 ) -> PowerAction {
     let action = monitor.apply(event);
+    // The renderer watchdog shares the suspend timeline: monotonic
+    // ages across a sleep are meaningless, so suspend pauses it and
+    // resume rebases its stall clock.
+    if let Some(heartbeat) =
+        app.try_state::<Arc<crate::platform::renderer_watchdog::HeartbeatState>>()
+    {
+        match event {
+            PowerEvent::Suspend => heartbeat.set_suspended(true),
+            PowerEvent::Resume => heartbeat.rebase_on_resume(),
+            PowerEvent::OnBattery => {}
+        }
+    }
     match event {
         PowerEvent::Suspend => log::info!(
             "[POWER] suspend received; action={action:?} state={:?}",

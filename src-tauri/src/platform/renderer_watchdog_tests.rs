@@ -12,7 +12,7 @@
 
 use super::{
     watchdog_decision, HeartbeatState, WatchdogAction, HEARTBEAT_INTERVAL_SECS,
-    STALL_THRESHOLD_SECS,
+    LONG_GAP_REBASE_SECS, STALL_THRESHOLD_SECS,
 };
 use std::time::{Duration, Instant};
 
@@ -151,4 +151,74 @@ fn test_ts_heartbeat_interval_matches_rust() {
     );
     // And the watchdog's threshold must stay the documented multiple.
     assert_eq!(STALL_THRESHOLD_SECS, HEARTBEAT_INTERVAL_SECS * 3);
+}
+
+// suspend/resume gap handling ────────────────────
+
+#[test]
+fn test_long_gap_rebases_instead_of_reporting_stall() {
+    // Suspend: the monotonic clock kept counting while the machine was
+    // asleep (16285s in the field log), so the first tick after wake
+    // sees a stale gap orders of magnitude past the stall threshold.
+    // That is a suspend/resume (or a long freeze that recovered), not a
+    // fresh stall: rebase the clock and only report if the silence
+    // continues past a new threshold window.
+    let now = Instant::now();
+    let last = now - Duration::from_secs(LONG_GAP_REBASE_SECS + 60);
+    match watchdog_decision(Some(last), false, true, now, threshold()) {
+        WatchdogAction::RebaseGap { stale_secs } => {
+            assert_eq!(stale_secs, LONG_GAP_REBASE_SECS + 60);
+        }
+        other => panic!("expected a gap rebase, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_long_gap_mid_stall_episode_stays_idle() {
+    // Already reported: a very long continuing silence must not rebase
+    // (that would clear the episode) nor re-report.
+    let now = Instant::now();
+    let last = now - Duration::from_secs(LONG_GAP_REBASE_SECS + 60);
+    assert_eq!(
+        watchdog_decision(Some(last), true, true, now, threshold()),
+        WatchdogAction::Idle
+    );
+}
+
+#[test]
+fn test_long_gap_relationship_to_threshold() {
+    // The rebase sits far past the stall threshold so ordinary freezes
+    // (tens of seconds) keep the existing ERROR behavior.
+    assert_eq!(LONG_GAP_REBASE_SECS, STALL_THRESHOLD_SECS * 10);
+}
+
+#[test]
+fn test_rebase_on_resume_clears_stall_and_rebases_clock() {
+    let state = HeartbeatState::new();
+    assert!(!state.is_suspended());
+    state.record();
+    state.mark_stalled();
+    state.set_suspended(true);
+    assert!(state.is_suspended());
+    state.rebase_on_resume();
+    assert!(
+        !state.is_suspended(),
+        "resume must clear the suspended flag"
+    );
+    let (last, stalled) = state.snapshot();
+    assert!(!stalled, "resume must clear the stall episode flag");
+    assert_eq!(
+        watchdog_decision(last, stalled, true, Instant::now(), threshold()),
+        WatchdogAction::Idle,
+        "a rebased heartbeat is fresh: no stall report after resume"
+    );
+}
+
+#[test]
+fn test_rebase_on_resume_without_any_heartbeat_is_noop() {
+    let state = HeartbeatState::new();
+    state.rebase_on_resume();
+    let (last, stalled) = state.snapshot();
+    assert!(last.is_none());
+    assert!(!stalled);
 }

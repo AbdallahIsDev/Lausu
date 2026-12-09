@@ -201,3 +201,7 @@ panic = "warn"
 todo = "warn"
 unimplemented = "warn"
 unreachable = "warn"
+
+[dev-dependencies]
+# Paused-clock tests (tokio::time::advance) for suspend-gap behavior.
+tokio = { version = "1", features = ["test-util"] }
