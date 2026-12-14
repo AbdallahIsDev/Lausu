@@ -43,7 +43,7 @@ jobs:
         working-directory: voice_typer/client
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -97,7 +97,7 @@ jobs:
 
       - name: Upload Vitest JUnit results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: vitest-junit
           path: voice_typer/client/vitest-junit.xml
