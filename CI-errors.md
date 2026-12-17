@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-16T16:43:26Z
+> Generated: 2026-12-17T12:20:34Z
 > Data branch commit: `83d359c`
 
 ## Currently failing
@@ -567,21 +567,6 @@
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
 - Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 34. Build installer — failure
-
-- Run: [47884040653](https://github.com/AbdallahIsDev/Lausu/actions/runs/47884040653) (attempt 1)
-- Event: push · Branch: main
-- Commit: `d808f12` — fix(hotkey): align _make_dictation_callback stub signature with generation param (mypy misc ratchet)
 - Job: (job details unavailable) · Leg: n/a
 - Step: 
 - Category: other
