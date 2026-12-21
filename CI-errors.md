@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-21T09:52:31Z
+> Generated: 2026-12-21T09:59:43Z
 > Data branch commit: `83d359c`
 
 ## Currently failing
@@ -417,17 +417,47 @@
 - Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
 - Event: push · Branch: main
 - Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: smoke-cargo-check · Leg: ubuntu-22.04
+- Step: cargo test (Tauri Rust host unit tests)
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 24. Build Linux — failure
+
+- Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
+- Event: push · Branch: main
+- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Job: Security audit · Leg: n/a
+- Step: (job-level failure)
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 24. Build installer — failure
+### 25. Build Linux — failure
+
+- Run: [48308743041](https://github.com/AbdallahIsDev/Lausu/actions/runs/48308743041) (attempt 1)
+- Event: push · Branch: main
+- Commit: `e46b982` — test(home): align TwinOrbHero layout test with owner-tuned gap classes
+- Job: Test results · Leg: n/a
+- Step: (job-level failure)
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 26. Build installer — failure
 
 - Run: [48139048900](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048900) (attempt 1)
 - Event: push · Branch: main
@@ -442,7 +472,7 @@
 (no job log available)
 ```
 
-### 25. Perf regression — failure
+### 27. Perf regression — failure
 
 - Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
 - Event: push · Branch: main
@@ -457,7 +487,7 @@
 (no job log available)
 ```
 
-### 26. CI error collector — failure
+### 28. CI error collector — failure
 
 - Run: [47935973210](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935973210) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -472,7 +502,7 @@
 (no job log available)
 ```
 
-### 27. Build installer — failure
+### 29. Build installer — failure
 
 - Run: [47935850252](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935850252) (attempt 1)
 - Event: schedule · Branch: main
@@ -487,7 +517,7 @@
 (no job log available)
 ```
 
-### 28. Build installer — failure
+### 30. Build installer — failure
 
 - Run: [47917450840](https://github.com/AbdallahIsDev/Lausu/actions/runs/47917450840) (attempt 1)
 - Event: push · Branch: main
@@ -502,7 +532,7 @@
 (no job log available)
 ```
 
-### 29. CI error collector — failure
+### 31. CI error collector — failure
 
 - Run: [47910024438](https://github.com/AbdallahIsDev/Lausu/actions/runs/47910024438) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -517,7 +547,7 @@
 (no job log available)
 ```
 
-### 30. Build installer — failure
+### 32. Build installer — failure
 
 - Run: [47908849228](https://github.com/AbdallahIsDev/Lausu/actions/runs/47908849228) (attempt 1)
 - Event: push · Branch: main
@@ -532,7 +562,7 @@
 (no job log available)
 ```
 
-### 31. CI error collector — failure
+### 33. CI error collector — failure
 
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -547,7 +577,7 @@
 (no job log available)
 ```
 
-### 32. CI error collector — failure
+### 34. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -562,7 +592,7 @@
 (no job log available)
 ```
 
-### 33. Build installer — failure
+### 35. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
