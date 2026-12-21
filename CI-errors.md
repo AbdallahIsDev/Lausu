@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-21T10:10:00Z
+> Generated: 2026-12-21T10:12:37Z
 > Data branch commit: `83d359c`
 
 ## Currently failing
@@ -537,14 +537,14 @@
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 32. CI error collector — failure
@@ -552,29 +552,149 @@
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
-### 33. Build installer — failure
+### 33. CI error collector — failure
+
+- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Security audit · Leg: n/a
+- Step: (job-level failure)
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 34. Build installer — failure
 
 - Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
 - Event: push · Branch: main
 - Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: test (ubuntu-22.04, 3.13) · Leg: ubuntu-22.04, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 35. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: Pre-commit hygiene · Leg: ubuntu-22.04
+- Step: Run pre-commit hygiene hooks
+- Category: pre-commit hygiene
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 36. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: Rust clippy + cargo audit · Leg: ubuntu-22.04
+- Step: Run rustsec/audit-check@v2
+- Category: cargo test/clippy/audit
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 37. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: test (windows-2022, 3.12, 0) · Leg: windows-2022, 3.12, 0
+- Step: Run windows shard tests
 - Category: other
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
+```
+
+### 38. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: test (windows-2022, 3.13, 1) · Leg: windows-2022, 3.13, 1
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 39. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: test (ubuntu-22.04, 3.12) · Leg: ubuntu-22.04, 3.12
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 40. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: test (windows-2022, 3.11, 1) · Leg: windows-2022, 3.11, 1
+- Step: Run windows shard tests
+- Category: other
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 41. Build installer — failure
+
+- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
+- Event: push · Branch: main
+- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
+- Job: test (macos-15, 3.13) · Leg: macos-15, 3.13
+- Step: Run tests with coverage
+- Category: pytest
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
 ```
 
 ## Resolved recently
@@ -632,15 +752,15 @@
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 - Fixed by: [47905823223](https://github.com/AbdallahIsDev/Lausu/actions/runs/47905823223) (success)
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
 ```
 
 ### 5. CI error collector — failure
@@ -648,13 +768,29 @@
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
 - Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
 - Category: other
 - Fixed by: [47904755640](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904755640) (success)
 
 - Error excerpt:
 
 ```text
-(no job log available)
+(job log unavailable: HTTP 403)
+```
+
+### 6. CI error collector — failure
+
+- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
+- Job: Security audit · Leg: n/a
+- Step: (job-level failure)
+- Category: other
+- Fixed by: [47904755640](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904755640) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
 ```
