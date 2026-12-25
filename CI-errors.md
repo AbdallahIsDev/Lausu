@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-24T13:12:04Z
+> Generated: 2026-12-25T13:06:41Z
 > Data branch commit: `83d359c`
 
 ## Currently failing
@@ -639,7 +639,23 @@
 
 ## Resolved recently
 
-### 1. Perf regression — failure
+### 1. CI error collector — failure
+
+- Run: [51340438228](https://github.com/AbdallahIsDev/Lausu/actions/runs/51340438228) (attempt 1)
+- Event: workflow_run · Branch: main
+- Commit: `83d359c` — chore(asr): bump transcribe.cpp runner pin v0.4.2 -> v0.6.0 (ABI additive: transcript_style, metadata_only)
+- Job: Collect CI failures into ci-reports · Leg: ubuntu-22.04
+- Step: Generate report from main sources
+- Category: other
+- Fixed by: [51592095459](https://github.com/AbdallahIsDev/Lausu/actions/runs/51592095459) (success)
+
+- Error excerpt:
+
+```text
+(job log unavailable: HTTP 403)
+```
+
+### 2. Perf regression — failure
 
 - Run: [48139048720](https://github.com/AbdallahIsDev/Lausu/actions/runs/48139048720) (attempt 1)
 - Event: push · Branch: main
@@ -655,7 +671,7 @@
 (no job log available)
 ```
 
-### 2. CI error collector — failure
+### 3. CI error collector — failure
 
 - Run: [47935973210](https://github.com/AbdallahIsDev/Lausu/actions/runs/47935973210) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -671,7 +687,7 @@
 (no job log available)
 ```
 
-### 3. CI error collector — failure
+### 4. CI error collector — failure
 
 - Run: [47910024438](https://github.com/AbdallahIsDev/Lausu/actions/runs/47910024438) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -687,7 +703,7 @@
 (no job log available)
 ```
 
-### 4. CI error collector — failure
+### 5. CI error collector — failure
 
 - Run: [47904967523](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904967523) (attempt 1)
 - Event: workflow_run · Branch: main
@@ -703,7 +719,7 @@
 (no job log available)
 ```
 
-### 5. CI error collector — failure
+### 6. CI error collector — failure
 
 - Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
 - Event: workflow_run · Branch: main
