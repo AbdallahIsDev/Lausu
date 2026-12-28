@@ -1,6 +1,6 @@
 # CI Errors
 
-> Generated: 2026-12-27T12:35:57Z
+> Generated: 2026-12-28T09:51:20Z
 > Data branch commit: `83d359c`
 
 ## Currently failing
@@ -607,36 +607,6 @@
 (no job log available)
 ```
 
-### 36. CI error collector — failure
-
-- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 37. Build installer — failure
-
-- Run: [47903770531](https://github.com/AbdallahIsDev/Lausu/actions/runs/47903770531) (attempt 1)
-- Event: push · Branch: main
-- Commit: `8e357ab` — Merge pull request #193 from AbdallahIsDev/fix/info-tooltip-click-stays
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
 ## Resolved recently
 
 ### 1. CI error collector — failure
@@ -712,22 +682,6 @@
 - Step: 
 - Category: other
 - Fixed by: [47905823223](https://github.com/AbdallahIsDev/Lausu/actions/runs/47905823223) (success)
-
-- Error excerpt:
-
-```text
-(no job log available)
-```
-
-### 6. CI error collector — failure
-
-- Run: [47904539746](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904539746) (attempt 1)
-- Event: workflow_run · Branch: main
-- Commit: `e8d6ced` — Merge pull request #194 from AbdallahIsDev/fix/info-tooltip-leave-closes
-- Job: (job details unavailable) · Leg: n/a
-- Step: 
-- Category: other
-- Fixed by: [47904755640](https://github.com/AbdallahIsDev/Lausu/actions/runs/47904755640) (success)
 
 - Error excerpt:
 
